@@ -419,7 +419,7 @@ void resolveCityCoordsIfNeeded() {
   }
 }
 // =========================================================================
-// БЛОК 6: ПОГОДА OPEN-METEO И ИИ (GIGACHAT СБЕР + КИТАЙСКИЕ ИИ)
+// БЛОК 6: ПОГОДА OPEN-METEO И ИИ (Z.AI GLM-4-FLASH + GIGACHAT / DEEPSEEK / QWEN)
 // =========================================================================
 String gigaAccessToken = "";
 unsigned long gigaTokenExpires = 0;
@@ -480,8 +480,6 @@ void getWeatherAndForecast() {
 bool refreshGigaChatToken(int timeoutMs) {
   if (gigaAccessToken.length() > 20 && millis() < gigaTokenExpires) return true;
   if (aiApiKey.isEmpty()) { lastAiError = "Пустой ключ"; return false; }
-
-  WiFi.config(WiFi.localIP(), WiFi.gatewayIP(), WiFi.subnetMask(), IPAddress(77, 88, 8, 8), IPAddress(8, 8, 8, 8));
 
   IPAddress targetIp;
   if (!WiFi.hostByName("ngw.devices.sberbank.ru", targetIp)) {
@@ -557,7 +555,8 @@ String askPollinationsAI(String prompt, int timeoutMs) {
     apiUrl = String("https://") + "dashscope-intl." + "aliyuncs." + "com/compatible-mode/v1/chat/completions";
     apiModel = "qwen-turbo";
   } else {
-    apiUrl = String("https://") + "open." + "bigmodel." + "cn/api/paas/v4/chat/completions";
+    // Обновлённый официальный шлюз Zhipu AI после ребрендинга на z.ai (порт 443)
+    apiUrl = String("https://") + "api." + "z." + "ai/api/paas/v4/chat/completions";
     apiModel = "glm-4-flash";
   }
 
@@ -606,6 +605,7 @@ String askPollinationsAI(String prompt, int timeoutMs) {
   }
   return "";
 }
+
 // =========================================================================
 // БЛОК 7: ГЕНЕРАЦИЯ ШУТОК И 8 ПИКСЕЛЬ-АРТОВ ОТ ИИ (С ОФЛАЙН-РЕЗЕРВОМ)
 // =========================================================================
