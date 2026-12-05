@@ -1186,16 +1186,45 @@ void drawRpsPage() {
   u8g2_for_adafruit_gfx.print("Тап: бросить ещё раз");
 }
 // =========================================================================
-// БЛОК 13: 5 СМЕНЯЮЩИХСЯ СКРИНСЕЙВЕРОВ (ВКЛЮЧАЯ НОВОГОДНИЙ С ЁЛКОЙ И СНЕГОМ)
+// БЛОК 13: СКРИНСЕЙВЕРЫ (4 БАЗОВЫХ + ПРАЗДНИЧНЫЕ СТРОГО В СВОИ ДАТЫ)
 // =========================================================================
+int getHolidayScreenCode() {
+  struct tm t;
+  if (!getFastLocalTime(&t)) return 0; // Пока нет точного времени — только базовые заставки
+  int m = t.tm_mon + 1; // Месяц 1..12
+  int d = t.tm_mday;    // День 1..31
+
+  // 1. Рождество: 6 и 7 января
+  if (m == 1 && (d == 6 || d == 7)) return 5;
+  // 2. Новый год: с 25 декабря по 10 января
+  if ((m == 12 && d >= 25) || (m == 1 && d <= 10)) return 1;
+  // 3. 23 февраля: День защитника Отечества
+  if (m == 2 && d == 23) return 2;
+  // 4. 8 марта: Международный женский день
+  if (m == 3 && d == 8) return 3;
+  // 5. 9 мая: День Победы
+  if (m == 5 && d == 9) return 4;
+  // 6. 12 июня: День России
+  if (m == 6 && d == 12) return 6;
+  // 7. 6 июля: День рождения Агуши
+  if (m == 7 && d == 6) return 7;
+
+  return 0; // Обычный день
+}
+
 void drawScreensaverMode() {
   unsigned long now = millis();
+  int holidayCode = getHolidayScreenCode();
+  int totalSavers = (holidayCode > 0) ? 5 : 4; // В праздники 5 заставок, в обычные дни — 4
+
+  if (screensaverType >= totalSavers) screensaverType = 0;
   if (now - lastScreensaverSwitch > 20000UL) {
     lastScreensaverSwitch = now;
-    screensaverType = (screensaverType + 1) % 5;
+    screensaverType = (screensaverType + 1) % totalSavers;
   }
 
   if (screensaverType == 0) {
+    // 1. Полёт сквозь звёзды
     static float sx[28], sy[28], sz[28];
     static bool starsInit = false;
     if (!starsInit) {
@@ -1215,6 +1244,7 @@ void drawScreensaverMode() {
       }
     }
   } else if (screensaverType == 1) {
+    // 2. Цифровой дождь (Матрица)
     static int dropY[16];
     static bool matInit = false;
     if (!matInit) {
@@ -1231,6 +1261,7 @@ void drawScreensaverMode() {
       }
     }
   } else if (screensaverType == 2) {
+    // 3. Прыгающий логотип AGUSHA
     static float bx = 20, by = 20, vx = 1.6, vy = 1.2;
     bx += vx; by += vy;
     if (bx <= 2 || bx >= 86) vx = -vx;
@@ -1238,6 +1269,7 @@ void drawScreensaverMode() {
     display.drawRoundRect((int)bx - 2, (int)by - 2, 42, 13, 3, SSD1306_WHITE);
     display.setFont(NULL); display.setCursor((int)bx + 1, (int)by + 1); display.print("AGUSHA");
   } else if (screensaverType == 3) {
+    // 4. Живая аудиоволна
     float phase = now / 220.0;
     for (int x = 0; x < 128; x += 2) {
       int y1 = 32 + (int)(sin(x * 0.08 + phase) * 18.0);
@@ -1246,48 +1278,100 @@ void drawScreensaverMode() {
       display.drawLine(x, y2, x, 32, SSD1306_WHITE);
     }
   } else {
-    static int snowX[24], snowY[24];
-    static bool snowInit = false;
-    if (!snowInit) {
-      for (int i = 0; i < 24; i++) { snowX[i] = random(0, 128); snowY[i] = random(0, 64); }
-      snowInit = true;
-    }
-    for (int i = 0; i < 24; i++) {
-      snowY[i] += 1 + (i % 2);
-      snowX[i] += (int)(sin((now / 300.0) + i) * 1.2);
-      if (snowY[i] > 62) { snowY[i] = 0; snowX[i] = random(0, 128); }
-      if (snowX[i] < 0) snowX[i] += 128;
-      if (snowX[i] >= 128) snowX[i] -= 128;
-      display.drawPixel(snowX[i], snowY[i], SSD1306_WHITE);
-    }
-    display.fillRect(0, 61, 128, 3, SSD1306_WHITE);
-
-    display.fillTriangle(24, 14, 12, 28, 36, 28, SSD1306_WHITE);
-    display.fillTriangle(24, 23, 9,  40, 39, 40, SSD1306_WHITE);
-    display.fillTriangle(24, 34, 6,  54, 42, 54, SSD1306_WHITE);
-    display.fillRect(21, 54, 6, 7, SSD1306_WHITE);
-
-    if ((now / 350) % 2 == 0) {
-      display.drawLine(24, 6, 24, 12, SSD1306_WHITE);
-      display.drawLine(21, 9, 27, 9, SSD1306_WHITE);
-      display.fillCircle(20, 25, 1, SSD1306_BLACK);
-      display.fillCircle(28, 36, 1, SSD1306_BLACK);
-      display.fillCircle(17, 48, 1, SSD1306_BLACK);
-    } else {
-      display.fillCircle(27, 25, 1, SSD1306_BLACK);
-      display.fillCircle(19, 36, 1, SSD1306_BLACK);
-      display.fillCircle(31, 48, 1, SSD1306_BLACK);
-    }
-
+    // 5. Праздничный скринсейвер (включается строго в свой праздник)
     u8g2_for_adafruit_gfx.setFont(u8g2_font_6x12_t_cyrillic);
     u8g2_for_adafruit_gfx.setFontMode(1);
     u8g2_for_adafruit_gfx.setForegroundColor(SSD1306_WHITE);
-    u8g2_for_adafruit_gfx.setCursor(54, 28);
-    u8g2_for_adafruit_gfx.print("С НОВЫМ");
-    u8g2_for_adafruit_gfx.setCursor(58, 43);
-    u8g2_for_adafruit_gfx.print("ГОДОМ!");
+
+    if (holidayCode == 1) {
+      // НОВЫЙ ГОД (25 декабря - 10 января, кроме 6-7 января)
+      static int snowX[24], snowY[24];
+      static bool snowInit = false;
+      if (!snowInit) {
+        for (int i = 0; i < 24; i++) { snowX[i] = random(0, 128); snowY[i] = random(0, 64); }
+        snowInit = true;
+      }
+      for (int i = 0; i < 24; i++) {
+        snowY[i] += 1 + (i % 2);
+        snowX[i] += (int)(sin((now / 300.0) + i) * 1.2);
+        if (snowY[i] > 62) { snowY[i] = 0; snowX[i] = random(0, 128); }
+        if (snowX[i] < 0) snowX[i] += 128;
+        if (snowX[i] >= 128) snowX[i] -= 128;
+        display.drawPixel(snowX[i], snowY[i], SSD1306_WHITE);
+      }
+      display.fillRect(0, 61, 128, 3, SSD1306_WHITE);
+      display.fillTriangle(24, 14, 12, 28, 36, 28, SSD1306_WHITE);
+      display.fillTriangle(24, 23, 9,  40, 39, 40, SSD1306_WHITE);
+      display.fillTriangle(24, 34, 6,  54, 42, 54, SSD1306_WHITE);
+      display.fillRect(21, 54, 6, 7, SSD1306_WHITE);
+      if ((now / 350) % 2 == 0) {
+        display.drawLine(24, 6, 24, 12, SSD1306_WHITE);
+        display.drawLine(21, 9, 27, 9, SSD1306_WHITE);
+        display.fillCircle(20, 25, 1, SSD1306_BLACK);
+        display.fillCircle(28, 36, 1, SSD1306_BLACK);
+      } else {
+        display.fillCircle(27, 25, 1, SSD1306_BLACK);
+        display.fillCircle(19, 36, 1, SSD1306_BLACK);
+      }
+      u8g2_for_adafruit_gfx.setCursor(54, 28); u8g2_for_adafruit_gfx.print("С НОВЫМ");
+      u8g2_for_adafruit_gfx.setCursor(58, 43); u8g2_for_adafruit_gfx.print("ГОДОМ!");
+    } else if (holidayCode == 5) {
+      // РОЖДЕСТВО (6 - 7 января): СНЕГОПАД И РОЖДЕСТВЕНСКАЯ ЗВЕЗДА
+      static int rSnowX[20], rSnowY[20];
+      static bool rSnowInit = false;
+      if (!rSnowInit) {
+        for (int i = 0; i < 20; i++) { rSnowX[i] = random(0, 128); rSnowY[i] = random(0, 64); }
+        rSnowInit = true;
+      }
+      for (int i = 0; i < 20; i++) {
+        rSnowY[i] += 1;
+        if (rSnowY[i] > 63) { rSnowY[i] = 0; rSnowX[i] = random(0, 128); }
+        display.drawPixel(rSnowX[i], rSnowY[i], SSD1306_WHITE);
+      }
+      int r = ((now / 300) % 2 == 0) ? 10 : 7;
+      display.drawLine(64, 18 - r, 64, 18 + r, SSD1306_WHITE);
+      display.drawLine(64 - r, 18, 64 + r, 18, SSD1306_WHITE);
+      display.drawLine(64 - r + 3, 18 - r + 3, 64 + r - 3, 18 + r - 3, SSD1306_WHITE);
+      display.drawLine(64 - r + 3, 18 + r - 3, 64 + r - 3, 18 - r + 3, SSD1306_WHITE);
+      u8g2_for_adafruit_gfx.setCursor(26, 48); u8g2_for_adafruit_gfx.print("С РОЖДЕСТВОМ!");
+    } else if (holidayCode == 2 || holidayCode == 4 || holidayCode == 6) {
+      // САЛЮТ НА 23 ФЕВРАЛЯ, 9 МАЯ И 12 ИЮНЯ (ДЕНЬ РОССИИ)
+      int phase = (now / 80) % 16;
+      int cx1 = 26, cy1 = 22, cx2 = 102, cy2 = 18;
+      for (int a = 0; a < 8; a++) {
+        float ang = a * 0.785;
+        display.drawPixel(cx1 + (int)(cos(ang) * phase), cy1 + (int)(sin(ang) * phase), SSD1306_WHITE);
+        display.drawPixel(cx2 + (int)(cos(ang) * (15 - phase)), cy2 + (int)(sin(ang) * (15 - phase)), SSD1306_WHITE);
+      }
+      if (holidayCode == 2) {
+        u8g2_for_adafruit_gfx.setCursor(28, 48); u8g2_for_adafruit_gfx.print("С 23 ФЕВРАЛЯ!");
+      } else if (holidayCode == 4) {
+        u8g2_for_adafruit_gfx.setCursor(24, 48); u8g2_for_adafruit_gfx.print("С ДНЁМ ПОБЕДЫ!");
+      } else {
+        u8g2_for_adafruit_gfx.setCursor(24, 48); u8g2_for_adafruit_gfx.print("С ДНЁМ РОССИИ!");
+      }
+    } else if (holidayCode == 3) {
+      // 8 МАРТА: СЕРДЕЧКИ И ПОЗДРАВЛЕНИЕ
+      int pulse = (sin(now / 180.0) > 0) ? 2 : 0;
+      display.drawBitmap(14, 18 - pulse, bmp_heart, 16, 16, SSD1306_WHITE);
+      display.drawBitmap(98, 18 + pulse, bmp_heart, 16, 16, SSD1306_WHITE);
+      u8g2_for_adafruit_gfx.setCursor(36, 36); u8g2_for_adafruit_gfx.print("С 8 МАРТА!");
+    } else if (holidayCode == 7) {
+      // 6 ИЮЛЯ: ДЕНЬ РОЖДЕНИЯ АГУШИ (ТОРТ СО СВЕЧКАМИ И ПОЗДРАВЛЕНИЕ)
+      display.fillRect(46, 26, 36, 9, SSD1306_WHITE);
+      display.fillRect(40, 35, 48, 11, SSD1306_WHITE);
+      display.drawLine(40, 38, 87, 38, SSD1306_BLACK);
+      int flame = ((now / 250) % 2 == 0) ? 2 : 1;
+      for (int cx : {52, 64, 76}) {
+        display.drawLine(cx, 20, cx, 25, SSD1306_WHITE);
+        display.fillCircle(cx, 17, flame, SSD1306_WHITE);
+      }
+      u8g2_for_adafruit_gfx.setCursor(6, 59);
+      u8g2_for_adafruit_gfx.print("С ДНЁМ РОЖДЕНИЯ, АГУША!");
+    }
   }
 }
+
 // =========================================================================
 // БЛОК 14: ВЕБ-ПРИЛОЖЕНИЕ AGUSHA APP (ПУЛЬТ, ЗВУК, ЧАТ И КЛЮЧ ИИ)
 // =========================================================================
