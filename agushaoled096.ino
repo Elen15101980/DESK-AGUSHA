@@ -1,4 +1,4 @@
-// =========================================================================
+// ================= ========================================================
 // ЧАСТЬ 1/16: БИБЛИОТЕКИ, ПИНЫ OLED 128x64 И БАЗОВЫЕ ПЕРЕМЕННЫЕ
 // =========================================================================
 #include <WiFi.h>
@@ -644,7 +644,7 @@ String askPollinationsAI(String prompt, int timeoutMs) {
 }
 
 // =========================================================================
-// БЛОК 7: ГЕНЕРАЦИЯ ШУТОК И 8 ПИКСЕЛЬ-АРТОВ ОТ ИИ (С ОФЛАЙН-РЕЗЕРВОМ)
+// БЛОК 7: ГЕНЕРАЦИЯ ШУТОК И ПИКСЕЛЬ-АРТОВ ОТ ИИ (С ОФЛАЙН-РЕЗЕРВОМ)
 // =========================================================================
 uint8_t aiCatGrid[16][32];
 bool hasAiCat = false;
@@ -685,7 +685,7 @@ void fetchAiThought() {
   String prompt = "Напиши одну короткую смешную шутку " + themes[random(0, 6)] +
                   " от лица мини-робота. Строго 1 предложение, без смайлов и кавычек.";
 
-  String reply = askPollinationsAI(prompt, 12000);
+  String reply = askPollinationsAI(prompt, 15000);
   bool hasCyr = (reply.indexOf((char)0xD0) >= 0 || reply.indexOf((char)0xD1) >= 0);
 
   if (hasCyr && reply.length() >= 8) {
@@ -708,11 +708,11 @@ void fetchAiCatArt() {
   bool ok = false;
   memset(aiCatGrid, 0, sizeof(aiCatGrid));
 
-  String subjects[] = { "кота", "робота", "сердечко", "ракету", "привидение", "звезду", "смайлик", "домик" };
+  String subjects[] = { "кота", "робота", "сердце", "ракету", "звезду", "смайлик", "ёлку", "домик" };
   String prompt = "Нарисуй пиксель-арт: " + subjects[random(0, 8)] +
-                  ". Выведи ровно 16 строк по 32 символа в каждой, используя только # (белый пиксель) и . (пусто). Без объяснений.";
+                  ". Выведи строго 16 строк по 16 символов, используя только # (белый) и . (пусто). Никакого текста.";
 
-  String body = askPollinationsAI(prompt, 14000);
+  String body = askPollinationsAI(prompt, 18000);
   String cleanPixels = "";
   for (size_t i = 0; i < body.length(); i++) {
     char c = body[i];
@@ -720,6 +720,7 @@ void fetchAiCatArt() {
     else if (c == '.' || c == '0' || c == '_') cleanPixels += '.';
   }
 
+  // Если ИИ прислал полную матрицу 16x32 (512 символов)
   if (cleanPixels.length() >= 512) {
     int filled = 0;
     for (int r = 0; r < 16; r++) {
@@ -729,7 +730,20 @@ void fetchAiCatArt() {
         filled += val;
       }
     }
-    if (filled >= 15 && filled <= 480) ok = true;
+    if (filled >= 12 && filled <= 490) ok = true;
+  }
+  // Если ИИ прислал компактную матрицу 16x16 (256 символов) — растягиваем 2x по ширине для идеальных пропорций!
+  else if (cleanPixels.length() >= 256) {
+    int filled = 0;
+    for (int r = 0; r < 16; r++) {
+      for (int c = 0; c < 16; c++) {
+        uint8_t val = (cleanPixels[r * 16 + c] == '#') ? 1 : 0;
+        aiCatGrid[r][c * 2]     = val;
+        aiCatGrid[r][c * 2 + 1] = val;
+        filled += val;
+      }
+    }
+    if (filled >= 8 && filled <= 245) ok = true;
   }
 
   if (!ok) {
@@ -1113,46 +1127,42 @@ void drawForecastPage() {
 // БЛОК 12: ШУТКА ИИ БЕГУЩЕЙ СТРОКОЙ (ЭКРАН 3), АРТ (ЭКРАН 4), ИГРА (ЭКРАН 5)
 // =========================================================================
 int aiScrollX = 128;
+int cachedScrollWidth = 120;
 String lastScrolledText = "";
 unsigned long lastScrollTick = 0;
 
-void resetAiScroll() {
-  aiScrollX = 128;
-  lastScrolledText = "";
-}
-
 void drawAiThoughtPage() {
   unsigned long now = millis();
-  if (aiThought != lastScrolledText) {
-    lastScrolledText = aiThought;
-    aiScrollX = 128;
-  }
-
-  display.drawRoundRect(0, 0, 128, 64, 4, SSD1306_WHITE);
   u8g2_for_adafruit_gfx.setFont(u8g2_font_6x12_t_cyrillic);
   u8g2_for_adafruit_gfx.setFontMode(1);
   u8g2_for_adafruit_gfx.setForegroundColor(SSD1306_WHITE);
 
+  if (aiThought != lastScrolledText) {
+    lastScrolledText = aiThought;
+    aiScrollX = 128;
+    cachedScrollWidth = u8g2_for_adafruit_gfx.getUTF8Width(lastScrolledText.c_str());
+    if (cachedScrollWidth < 40) cachedScrollWidth = lastScrolledText.length() * 6;
+  }
+
+  display.drawRoundRect(0, 0, 128, 64, 4, SSD1306_WHITE);
   u8g2_for_adafruit_gfx.setCursor(6, 12);
   u8g2_for_adafruit_gfx.print("ОТВЕТ / ШУТКА ИИ:");
   display.drawLine(4, 15, 123, 15, SSD1306_WHITE);
 
-  // Отрисовка бегущей строки в центральной зоне экрана
-  int textWidth = u8g2_for_adafruit_gfx.getUTF8Width(aiThought.c_str());
+  // Отрисовка бегущей строки
   u8g2_for_adafruit_gfx.setCursor(aiScrollX, 38);
-  u8g2_for_adafruit_gfx.print(aiThought);
+  u8g2_for_adafruit_gfx.print(lastScrolledText);
 
-  // Очищаем края рамки, чтобы буквы не вылезали за границы скругления
+  // Очищаем края рамки
   display.fillRect(0, 20, 4, 26, SSD1306_BLACK);
   display.fillRect(124, 20, 4, 26, SSD1306_BLACK);
   display.drawFastVLine(0, 20, 26, SSD1306_WHITE);
   display.drawFastVLine(127, 20, 26, SSD1306_WHITE);
 
-  // Сдвиг текста каждые 25 мс (скорость 2 пикселя за шаг)
-  if (now - lastScrollTick > 25) {
+  if (now - lastScrollTick > 30) {
     lastScrollTick = now;
     aiScrollX -= 2;
-    if (aiScrollX < -textWidth - 15) {
+    if (aiScrollX < -cachedScrollWidth - 15) {
       aiScrollX = 128;
     }
   }
@@ -1848,7 +1858,7 @@ void loop() {
     lastNightState = currentNightState;
     highBrightness = (currentNightState == 0);
     display.ssd1306_command(0x81);
-    display.ssd1306_command(highBrightness ? 255 : 1);
+    display.ssd1306_command(highBrightness ? 255 : 20);
   }
 
   updateTamagotchiNeeds();
