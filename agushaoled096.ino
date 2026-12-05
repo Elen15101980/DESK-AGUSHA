@@ -1,5 +1,5 @@
 // =========================================================================
-// ЧАСТЬ 1/16: БИБЛИОТЕКИ, ПИНЫ OLED 128x64 И БАЗОВЫЕ ПЕРЕМЕННЫЕ
+// БЛОК 1: БИБЛИОТЕКИ, ПИНЫ OLED 128x64 И БАЗОВЫЕ ПЕРЕМЕННЫЕ
 // =========================================================================
 #include <WiFi.h>
 #include <WebServer.h>
@@ -37,7 +37,7 @@ void drawUltraProEye(Eye& e, bool isLeft);
 void startRpsGame();
 void drawAiThoughtPage();
 // =========================================================================
-// БЛОК 2А: ИКОНКИ ДЛЯ ИГРЫ И ПОГОДЫ (PROGMEM)
+// БЛОК 2: БИТОВЫЕ ИКОНКИ ДЛЯ ИГРЫ, ПОГОДЫ И ЭМОЦИЙ (PROGMEM)
 // =========================================================================
 const unsigned char bmp_rock[] PROGMEM = {
   0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x7e, 0x00, 0x03, 0xff, 0xc0, 0x07, 0xff, 0xe0, 0x0f,
@@ -63,9 +63,6 @@ const unsigned char bmp_paper[] PROGMEM = {
 const unsigned char bmp_clear[] PROGMEM = { 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x80, 0x00, 0x00, 0x01, 0x80, 0x00, 0x00, 0x01, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x03, 0xc0, 0x80, 0x00, 0x0f, 0xf0, 0x00, 0x00, 0x3f, 0xfc, 0x00, 0x00, 0x7f, 0xfe, 0x00, 0x00, 0xff, 0xff, 0x00, 0x06, 0xff, 0xff, 0x60, 0x06, 0xff, 0xff, 0x60, 0x06, 0xff, 0xff, 0x60, 0x00, 0xff, 0xff, 0x00, 0x3e, 0xff, 0xff, 0x7c, 0x3e, 0xff, 0xff, 0x7c, 0x3e, 0xff, 0xff, 0x7c, 0x00, 0xff, 0xff, 0x00, 0x06, 0xff, 0xff, 0x60, 0x06, 0xff, 0xff, 0x60, 0x06, 0xff, 0xff, 0x60, 0x00, 0xff, 0xff, 0x00, 0x00, 0x7f, 0xfe, 0x00, 0x00, 0x3f, 0xfc, 0x00, 0x01, 0x0f, 0xf0, 0x80, 0x00, 0x03, 0xc0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x80, 0x00, 0x00, 0x01, 0x80, 0x00, 0x00, 0x01, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
 const unsigned char bmp_clouds[] PROGMEM = { 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03, 0xe0, 0x00, 0x00, 0x0f, 0xf8, 0x00, 0x00, 0x1f, 0xfc, 0x00, 0x00, 0x3f, 0xfe, 0x00, 0x00, 0x3f, 0xff, 0x00, 0x00, 0x7f, 0xff, 0x80, 0x00, 0xff, 0xff, 0xc0, 0x00, 0xff, 0xff, 0xe0, 0x01, 0xff, 0xff, 0xf0, 0x03, 0xff, 0xff, 0xf8, 0x07, 0xff, 0xff, 0xfc, 0x07, 0xff, 0xff, 0xfc, 0x0f, 0xff, 0xff, 0xfe, 0x0f, 0xff, 0xff, 0xfe, 0x1f, 0xff, 0xff, 0xff, 0x1f, 0xff, 0xff, 0xff, 0x1f, 0xff, 0xff, 0xff, 0x1f, 0xff, 0xff, 0xff, 0x1f, 0xff, 0xff, 0xff, 0x1f, 0xff, 0xff, 0xff, 0x0f, 0xff, 0xff, 0xfe, 0x07, 0xff, 0xff, 0xfc, 0x03, 0xff, 0xff, 0xf8, 0x00, 0xff, 0xff, 0xe0, 0x00, 0x3f, 0xff, 0x80, 0x00, 0x0f, 0xfe, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
 const unsigned char bmp_rain[] PROGMEM = { 0x00, 0x00, 0x00, 0x00, 0x00, 0x03, 0xe0, 0x00, 0x00, 0x0f, 0xf8, 0x00, 0x00, 0x1f, 0xfc, 0x00, 0x00, 0x3f, 0xfe, 0x00, 0x00, 0x7f, 0xff, 0x80, 0x00, 0xff, 0xff, 0xc0, 0x01, 0xff, 0xff, 0xf0, 0x03, 0xff, 0xff, 0xf8, 0x07, 0xff, 0xff, 0xfc, 0x0f, 0xff, 0xff, 0xfe, 0x1f, 0xff, 0xff, 0xff, 0x1f, 0xff, 0xff, 0xff, 0x1f, 0xff, 0xff, 0xff, 0x1f, 0xff, 0xff, 0xff, 0x0f, 0xff, 0xff, 0xfe, 0x07, 0xff, 0xff, 0xfc, 0x03, 0xff, 0xff, 0xf8, 0x00, 0xff, 0xff, 0xe0, 0x00, 0x3f, 0xff, 0x80, 0x00, 0x0f, 0xfe, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x60, 0x0c, 0x00, 0x00, 0x60, 0x0c, 0x00, 0x00, 0xe0, 0x1c, 0x00, 0x00, 0xc0, 0x18, 0x00, 0x03, 0x80, 0x70, 0x00, 0x03, 0x80, 0x70, 0x00, 0x03, 0x00, 0x60, 0x00, 0x02, 0x00, 0x40, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
-// =========================================================================
-// БЛОК 2Б: МИНИ-ИКОНКИ ПОГОДЫ И ЭМОЦИЙ (PROGMEM)
-// =========================================================================
 const unsigned char mini_sun[] PROGMEM = { 0x00, 0x00, 0x01, 0x80, 0x00, 0x00, 0x10, 0x08, 0x04, 0x20, 0x03, 0xc0, 0x27, 0xe4, 0x07, 0xe0, 0x07, 0xe0, 0x27, 0xe4, 0x03, 0xc0, 0x04, 0x20, 0x10, 0x08, 0x00, 0x00, 0x01, 0x80, 0x00, 0x00 };
 const unsigned char mini_cloud[] PROGMEM = { 0x00, 0x00, 0x00, 0x00, 0x01, 0xc0, 0x07, 0xe0, 0x0f, 0xf0, 0x1f, 0xf8, 0x1f, 0xf8, 0x3f, 0xfc, 0x3f, 0xfc, 0x7f, 0xfe, 0x3f, 0xfe, 0x1f, 0xfc, 0x0f, 0xf0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
 const unsigned char mini_rain[] PROGMEM = { 0x00, 0x00, 0x00, 0x00, 0x01, 0xc0, 0x07, 0xe0, 0x0f, 0xf0, 0x1f, 0xf8, 0x1f, 0xf8, 0x3f, 0xfc, 0x3f, 0xfc, 0x7f, 0xfe, 0x3f, 0xfe, 0x1f, 0xfc, 0x00, 0x00, 0x44, 0x44, 0x22, 0x22, 0x11, 0x11 };
@@ -80,24 +77,23 @@ const unsigned char bmp_horns[] PROGMEM = { 0x00, 0x00, 0x20, 0x04, 0x30, 0x0c, 
 // =========================================================================
 // БЛОК 3: ЗВУКОВОЙ ДВИЖОК (LEDCSETUP 2.0.17), 16 МЕЛОДИЙ И НОЧНОЙ РЕЖИМ
 // =========================================================================
+bool soundMuted = false;
+
 bool isSilentNightTime() {
   struct tm t;
-  // Получаем текущее местное время (пока время не синхронизировано по NTP — звук разрешён)
   time_t now = time(nullptr);
   if (now < 1600000000) return false;
   localtime_r(&now, &t);
 
   int currentMinutes = t.tm_hour * 60 + t.tm_min;
-  const int silentStart = 21 * 60 + 30; // 21:30 (1290 минут)
-  const int silentEnd   = 6 * 60 + 30;  // 06:30 (390 минут)
+  const int silentStart = 21 * 60 + 30; // 21:30
+  const int silentEnd   = 6 * 60 + 30;  // 06:30
 
-  // Ночной интервал переходит через полночь (с 21:30 до 23:59 ИЛИ с 00:00 до 06:29)
   return (currentMinutes >= silentStart || currentMinutes < silentEnd);
 }
 
 void playNote(int freq, int dur) {
-  // В бесшумный режим (с 21:30 до 06:30) зуммер не подаёт сигнал
-  if (isSilentNightTime()) return;
+  if (soundMuted || isSilentNightTime()) return;
 
   if (freq > 0) {
     ledcSetup(0, freq, 8);
@@ -141,9 +137,8 @@ void playRandomMelody() {
   else if (r == 9) playHourlyMelody();
   else playHappySound();
 }
-
 // =========================================================================
-// БЛОК 4А: ПЕРЕМЕННЫЕ ЭКРАНОВ, СКРИНСЕЙВЕРА (5 МИН) И ЭМОЦИЙ ГЛАЗ
+// БЛОК 4: ЭКРАНЫ, ЭМОЦИИ, 6 ХАРАКТЕРОВ И ПРУЖИННАЯ ФИЗИКА ГЛАЗ
 // =========================================================================
 int currentPage = 0, clockSubPage = 0, weatherSubPage = 0;
 int tapCounter = 0, lastChimeHour = -1;
@@ -152,7 +147,6 @@ unsigned long lastTapTime = 0, pressStartTime = 0, lastRandomMood = 0;
 const unsigned long LONG_PRESS_TIME = 800, DOUBLE_TAP_DELAY = 320;
 const unsigned long INACTIVITY_TIMEOUT_MS = 10000;
 
-// Авто-скринсейвер при полном бездействии > 5 минут (300 000 мс)
 const unsigned long SCREENSAVER_IDLE_MS = 300000UL;
 bool autoScreensaverActive = false;
 int screensaverType = 0;
@@ -190,9 +184,7 @@ unsigned long rpsSpinStart = 0;
 #define MOOD_FIRE 33
 
 int currentMood = MOOD_NORMAL;
-// =========================================================================
-// БЛОК 4Б: 6 ХАРАКТЕРОВ РОБОТА И ПРУЖИННАЯ ФИЗИКА ЗРАЧКОВ
-// =========================================================================
+
 #define CHAR_JOKER    0
 #define CHAR_GRUMPY   1
 #define CHAR_SLEEPY   2
@@ -264,7 +256,7 @@ bool getFastLocalTime(struct tm* info) {
   return true;
 }
 // =========================================================================
-// БЛОК 5А: НАСТРОЙКИ NVS И СОХРАНЕНИЕ КОНФИГУРАЦИИ
+// БЛОК 5: НАСТРОЙКИ NVS, ПОРТАЛ WI-FI И ГЕОКОДЕР OPEN-METEO
 // =========================================================================
 #define CONFIG_AP_SSID "Agusha-Setup"
 #define CONFIG_AP_PASS "12345678"
@@ -274,7 +266,7 @@ bool inConfigMode = false;
 
 String city = "Magnitogorsk", wifiSsid = "", wifiPass = "", tzString = "YEKT-5";
 String aiApiKey = "";
-int aiProvider = 0; // 0 = Zhipu GLM-4-Flash, 1 = DeepSeek, 2 = Alibaba Qwen
+int aiProvider = 3; // 3 = GigaChat, 0 = Zhipu GLM, 1 = DeepSeek, 2 = Alibaba Qwen
 float cityLat = 53.42, cityLon = 58.97;
 String cachedCoordsCity = "";
 unsigned long lastWeatherUpdate = 0;
@@ -311,7 +303,8 @@ void loadConfig() {
   cachedCoordsCity = prefs.getString("latCity", "Magnitogorsk");
   affectionLevel   = prefs.getInt("affection", 50);
   aiApiKey         = prefs.getString("ai_key", "");
-  aiProvider       = prefs.getInt("ai_prov", 0);
+  aiProvider       = prefs.getInt("ai_prov", 3);
+  soundMuted       = prefs.getBool("muted", false);
   prefs.end();
 }
 
@@ -333,9 +326,6 @@ void saveAffection() {
   prefs.end();
 }
 
-// =========================================================================
-// БЛОК 5Б: ПОРТАЛ НАСТРОЙКИ WI-FI И ГЕОКОДЕР OPEN-METEO
-// =========================================================================
 void handleConfigRoot() {
   String html = "<!DOCTYPE html><html><head><meta name='viewport' content='width=device-width,initial-scale=1'>";
   html += "<title>Agusha Config</title><style>body{font-family:sans-serif;max-width:420px;margin:30px auto;padding:24px;background:#0c1929;color:#e8f4fc;}";
@@ -429,33 +419,13 @@ void resolveCityCoordsIfNeeded() {
   }
 }
 // =========================================================================
-// БЛОК 6А: ЗАПАСНОЙ БАНК ШУТОК И ВЫБОР ИКОНОК ПОГОДЫ
+// БЛОК 6: ПОГОДА OPEN-METEO И ИИ (GIGACHAT СБЕР + КИТАЙСКИЕ ИИ)
 // =========================================================================
-uint8_t aiCatGrid[16][32];
-bool hasAiCat = false;
-int offlineArtIdx = 0;
-int offlineThoughtIdx = 0;
-
-const char* offlineThoughts[] = {
-  "Батарейка в норме, душа просит термопасты!",
-  "Люди пьют кофе, а я пью чистые 3.3 Вольта.",
-  "Не трогай мой сенсор, я щекотки боюсь!",
-  "Я не ленюсь, я в режиме энергосбережения.",
-  "Мечтаю об электроовцах и новом дисплее.",
-  "Мой процессор горячее, чем твой чай!",
-  "Если я завис — я просто задумался о вечном.",
-  "У меня много эмоций, а у тебя сколько?",
-  "Сыграем в камень-ножницы-бумагу?",
-  "Я слежу за временем, чтобы ты не проспал!",
-  "Бип-буп! Пора размять спину и попить воды.",
-  "Тройной тап сменит мой характер!",
-  "В Магнитогорске даже роботам нужен тёплый плед!",
-  "Мой любимый перекус — свежий пакет по Wi-Fi.",
-  "Я не маленький, я просто компактный суперкомпьютер!",
-  "Секрет счастья: 100% заряда и ноль багов в коде.",
-  "Мои пиксели сегодня особенно чёткие, правда?",
-  "Если долго смотреть на меня, я моргну первым!"
-};
+String gigaAccessToken = "";
+unsigned long gigaTokenExpires = 0;
+String lastAiError = "";
+bool pendingChatRequest = false;
+String pendingChatText = "";
 
 const unsigned char* getBigIcon(String w) {
   if (w == "Clear") return bmp_clear;
@@ -477,14 +447,6 @@ void decodeWmoCode(int code, String &mainOut, String &descOut) {
   else if ((code >= 71 && code <= 77) || code == 85 || code == 86) { mainOut = "Rain"; descOut = "Snow"; }
   else { mainOut = "Clouds"; descOut = "Cloudy"; }
 }
-// =========================================================================
-// БЛОК 6Б: ПОГОДА OPEN-METEO И ИИ (GIGACHAT СБЕР С ПРОВЕРКОЙ DNS/ПОРТА)
-// =========================================================================
-String gigaAccessToken = "";
-unsigned long gigaTokenExpires = 0;
-String lastAiError = "";
-bool pendingChatRequest = false;
-String pendingChatText = "";
 
 void getWeatherAndForecast() {
   if (WiFi.status() != WL_CONNECTED) return;
@@ -519,7 +481,6 @@ bool refreshGigaChatToken(int timeoutMs) {
   if (gigaAccessToken.length() > 20 && millis() < gigaTokenExpires) return true;
   if (aiApiKey.isEmpty()) { lastAiError = "Пустой ключ"; return false; }
 
-  // Принудительно задаём DNS Яндекса (77.88.8.8) и Google (8.8.8.8), сохраняя текущий IP платы
   WiFi.config(WiFi.localIP(), WiFi.gatewayIP(), WiFi.subnetMask(), IPAddress(77, 88, 8, 8), IPAddress(8, 8, 8, 8));
 
   IPAddress targetIp;
@@ -645,10 +606,35 @@ String askPollinationsAI(String prompt, int timeoutMs) {
   }
   return "";
 }
+// =========================================================================
+// БЛОК 7: ГЕНЕРАЦИЯ ШУТОК И 8 ПИКСЕЛЬ-АРТОВ ОТ ИИ (С ОФЛАЙН-РЕЗЕРВОМ)
+// =========================================================================
+uint8_t aiCatGrid[16][32];
+bool hasAiCat = false;
+int offlineArtIdx = 0;
+int offlineThoughtIdx = 0;
 
-// =========================================================================
-// БЛОК 7А: ГЕНЕРАЦИЯ ШУТОК ОТ ИИ (GIGACHAT)
-// =========================================================================
+const char* offlineThoughts[] = {
+  "Батарейка в норме, душа просит термопасты!",
+  "Люди пьют кофе, а я пью чистые 3.3 Вольта.",
+  "Не трогай мой сенсор, я щекотки боюсь!",
+  "Я не ленюсь, я в режиме энергосбережения.",
+  "Мечтаю об электроовцах и новом дисплее.",
+  "Мой процессор горячее, чем твой чай!",
+  "Если я завис — я просто задумался о вечном.",
+  "У меня много эмоций, а у тебя сколько?",
+  "Сыграем в камень-ножницы-бумагу?",
+  "Я слежу за временем, чтобы ты не проспал!",
+  "Бип-буп! Пора размять спину и попить воды.",
+  "Тройной тап сменит мой характер!",
+  "В Магнитогорске даже роботам нужен тёплый плед!",
+  "Мой любимый перекус — свежий пакет по Wi-Fi.",
+  "Я не маленький, я просто компактный суперкомпьютер!",
+  "Секрет счастья: 100% заряда и ноль багов в коде.",
+  "Мои пиксели сегодня особенно чёткие, правда?",
+  "Если долго смотреть на меня, я моргну первым!"
+};
+
 void fetchAiThought() {
   aiThought = "Генерирую шутку...";
   display.clearDisplay();
@@ -666,7 +652,6 @@ void fetchAiThought() {
   bool hasCyr = (reply.indexOf((char)0xD0) >= 0 || reply.indexOf((char)0xD1) >= 0);
 
   if (hasCyr && reply.length() >= 8) {
-    // Аккуратно обрезаем по границе символа UTF-8, если GigaChat написал длиннее 130 байт
     if (reply.length() > 130) {
       int cut = 126;
       while (cut > 0 && (((uint8_t)reply[cut] & 0xC0) == 0x80)) cut--;
@@ -681,9 +666,6 @@ void fetchAiThought() {
   playHappySound();
 }
 
-// =========================================================================
-// БЛОК 7Б: ГЕНЕРАЦИЯ ПИКСЕЛЬ-АРТОВ ОТ ИИ (GIGACHAT)
-// =========================================================================
 void fetchAiCatArt() {
   display.clearDisplay();
   display.setFont(NULL);
@@ -698,10 +680,7 @@ void fetchAiCatArt() {
   String prompt = "Нарисуй пиксель-арт: " + subjects[random(0, 8)] +
                   ". Выведи ровно 16 строк по 32 символа в каждой, используя только # (белый пиксель) и . (пусто). Без объяснений.";
 
-  // Запрашиваем без удаления переносов строк (напрямую через askPollinationsAI, но с сохранением структуры)
   String body = askPollinationsAI(prompt, 14000);
-
-  // Извлекаем все символы '#' и '.' из ответа
   String cleanPixels = "";
   for (size_t i = 0; i < body.length(); i++) {
     char c = body[i];
@@ -740,9 +719,8 @@ void fetchAiCatArt() {
   hasAiCat = true;
   playHappySound();
 }
-
 // =========================================================================
-// БЛОК 8А: ТАМАГОЧИ (ПЕРЕМЕННЫЕ, СОХРАНЕНИЕ И ДЕЙСТВИЯ С МЕЛОДИЕЙ)
+// БЛОК 8: МОДУЛЬ ТАМАГОЧИ (СЫТОСТЬ, РАДОСТЬ, ЭНЕРГИЯ, СОН И МЕЛОДИЯ)
 // =========================================================================
 int tamaHunger = 80;
 int tamaHappy  = 80;
@@ -779,7 +757,6 @@ void feedTamagotchi() {
   tamaXp += 15;
   currentMood = MOOD_BLUSH_HAPPY;
 
-  // Радостная мелодия после кормления питомца!
   if (tamaHunger >= 100) playSecretMelody();
   else playLevelUpMelody();
 
@@ -802,9 +779,7 @@ void toggleSleepTamagotchi() {
   currentMood = tamaSleeping ? MOOD_SLEEPY : MOOD_NORMAL;
   playTapSound();
 }
-// =========================================================================
-// БЛОК 8Б: ТАМАГОЧИ (ПОТРЕБНОСТИ И ОТРИСОВКА ЭКРАНА 6)
-// =========================================================================
+
 void updateTamagotchiNeeds() {
   unsigned long now = millis();
   if (now - lastTamaTick < 60000UL) return;
@@ -866,7 +841,7 @@ void drawTamagotchiPage() {
   else u8g2_for_adafruit_gfx.print("Тап: покормить питомца");
 }
 // =========================================================================
-// БЛОК 9А: ОТРИСОВКА ВЕК И ЗРАЧКОВ ГЛАЗ
+// БЛОК 9: ОТРИСОВКА И ПРУЖИННАЯ ФИЗИКА ЖИВЫХ ГЛАЗ РОБОТА
 // =========================================================================
 void drawEyelidMask(float x, float y, float w, float h, int mood, bool isLeft) {
   int ix = (int)x, iy = (int)y, iw = (int)w, ih = (int)h;
@@ -905,9 +880,7 @@ void drawUltraProEye(Eye& e, bool isLeft) {
   if (iw > 15 && ih > 15) display.fillCircle(px + pw - 4, py + 4, 2, SSD1306_WHITE);
   drawEyelidMask(e.x, e.y, e.w, e.h, currentMood, isLeft);
 }
-// =========================================================================
-// БЛОК 9Б: ПРУЖИННАЯ ФИЗИКА МОРГАНИЯ, ДЫХАНИЯ И ЗРАЧКОВ
-// =========================================================================
+
 void updatePhysicsAndMood() {
   unsigned long now = millis();
   breathVal = sin(now / 800.0) * 1.5;
@@ -1223,7 +1196,6 @@ void drawScreensaverMode() {
   }
 
   if (screensaverType == 0) {
-    // 1. Полёт сквозь звёзды
     static float sx[28], sy[28], sz[28];
     static bool starsInit = false;
     if (!starsInit) {
@@ -1243,7 +1215,6 @@ void drawScreensaverMode() {
       }
     }
   } else if (screensaverType == 1) {
-    // 2. Цифровой дождь (Матрица)
     static int dropY[16];
     static bool matInit = false;
     if (!matInit) {
@@ -1260,7 +1231,6 @@ void drawScreensaverMode() {
       }
     }
   } else if (screensaverType == 2) {
-    // 3. Прыгающий логотип AGUSHA
     static float bx = 20, by = 20, vx = 1.6, vy = 1.2;
     bx += vx; by += vy;
     if (bx <= 2 || bx >= 86) vx = -vx;
@@ -1268,7 +1238,6 @@ void drawScreensaverMode() {
     display.drawRoundRect((int)bx - 2, (int)by - 2, 42, 13, 3, SSD1306_WHITE);
     display.setFont(NULL); display.setCursor((int)bx + 1, (int)by + 1); display.print("AGUSHA");
   } else if (screensaverType == 3) {
-    // 4. Живая аудиоволна
     float phase = now / 220.0;
     for (int x = 0; x < 128; x += 2) {
       int y1 = 32 + (int)(sin(x * 0.08 + phase) * 18.0);
@@ -1277,7 +1246,6 @@ void drawScreensaverMode() {
       display.drawLine(x, y2, x, 32, SSD1306_WHITE);
     }
   } else {
-    // 5. Новогодний скринсейвер: снегопад, нарядная ёлка, мигающая звезда и поздравление
     static int snowX[24], snowY[24];
     static bool snowInit = false;
     if (!snowInit) {
@@ -1292,16 +1260,13 @@ void drawScreensaverMode() {
       if (snowX[i] >= 128) snowX[i] -= 128;
       display.drawPixel(snowX[i], snowY[i], SSD1306_WHITE);
     }
-    // Сугробы внизу
     display.fillRect(0, 61, 128, 3, SSD1306_WHITE);
 
-    // Новогодняя ёлка слева (x = 24)
     display.fillTriangle(24, 14, 12, 28, 36, 28, SSD1306_WHITE);
     display.fillTriangle(24, 23, 9,  40, 39, 40, SSD1306_WHITE);
     display.fillTriangle(24, 34, 6,  54, 42, 54, SSD1306_WHITE);
     display.fillRect(21, 54, 6, 7, SSD1306_WHITE);
 
-    // Мигающая звезда на макушке и гирлянды на ёлке
     if ((now / 350) % 2 == 0) {
       display.drawLine(24, 6, 24, 12, SSD1306_WHITE);
       display.drawLine(21, 9, 27, 9, SSD1306_WHITE);
@@ -1314,7 +1279,6 @@ void drawScreensaverMode() {
       display.fillCircle(31, 48, 1, SSD1306_BLACK);
     }
 
-    // Поздравление справа
     u8g2_for_adafruit_gfx.setFont(u8g2_font_6x12_t_cyrillic);
     u8g2_for_adafruit_gfx.setFontMode(1);
     u8g2_for_adafruit_gfx.setForegroundColor(SSD1306_WHITE);
@@ -1325,7 +1289,7 @@ void drawScreensaverMode() {
   }
 }
 // =========================================================================
-// БЛОК 14А: ВЕБ-ПРИЛОЖЕНИЕ AGUSHA APP (ПУЛЬТ + НАСТРОЙКА API-КЛЮЧА ИИ)
+// БЛОК 14: ВЕБ-ПРИЛОЖЕНИЕ AGUSHA APP (ПУЛЬТ, ЗВУК, ЧАТ И КЛЮЧ ИИ)
 // =========================================================================
 WebServer appServer(80);
 
@@ -1346,6 +1310,7 @@ void handleAppPage() {
   button:active{background:#0284c7;transform:scale(.96)}
   .accent{background:#0284c7}
   .tama{background:#059669}
+  .mute{background:#b45309}
   .row{display:flex;gap:8px;margin-bottom:8px}
   input,select{flex:1;padding:11px;border-radius:10px;border:1px solid #475569;background:#0f172a;color:#fff;font-size:14px;width:100%;box-sizing:border-box}
   #reply,#keyStatus{margin-top:6px;font-size:13px;color:#38bdf8;min-height:16px}
@@ -1365,12 +1330,15 @@ void handleAppPage() {
   </div>
 </div>
 
-<div class="card"><div class="title">Глаза, игра и звук</div>
+<div class="card"><div class="title">Глаза, игра и звук (ночь 21:30–06:30)</div>
   <div class="grid">
     <button class="accent" onclick="cmd('mood=1')">Сменить глаза</button>
     <button onclick="cmd('rps=1')">Камень-Ножницы</button>
     <button onclick="cmd('sound=1')">Сыграть мелодию</button>
     <button onclick="cmd('bright=1')">Яркость экрана</button>
+  </div>
+  <div style="margin-top:8px">
+    <button id="muteBtn" class=")rawliteral" + String(soundMuted ? "mute" : "tama") + R"rawliteral(" style="width:100%" onclick="toggleMute()">)rawliteral" + String(soundMuted ? "Звук: ВЫКЛЮЧЕН (нажмите включить)" : "Звук: ВКЛЮЧЁН (нажмите выключить)") + R"rawliteral(</button>
   </div>
 </div>
 
@@ -1414,6 +1382,17 @@ void handleAppPage() {
 
 <script>
 function cmd(q){ fetch('/cmd?'+q+'&t='+Date.now()); }
+async function toggleMute(){
+  let r = await (await fetch('/cmd?mute=1&t='+Date.now())).text();
+  let b = document.getElementById('muteBtn');
+  if(r === 'MUTED'){
+    b.innerText = 'Звук: ВЫКЛЮЧЕН (нажмите включить)';
+    b.className = 'mute';
+  } else {
+    b.innerText = 'Звук: ВКЛЮЧЁН (нажмите выключить)';
+    b.className = 'tama';
+  }
+}
 async function sendChat(){
   let m = document.getElementById('msg').value.trim();
   if(!m) return;
@@ -1441,13 +1420,8 @@ async function saveKey(){
   appServer.send(200, "text/html", html);
 }
 
-// =========================================================================
-// БЛОК 14Б: ОБРАБОТЧИКИ КОМАНД, АСИНХРОННОГО ЧАТА И СОХРАНЕНИЯ КЛЮЧА
-// =========================================================================
 void handleSaveKey() {
-  if (appServer.hasArg("prov")) {
-    aiProvider = appServer.arg("prov").toInt();
-  }
+  if (appServer.hasArg("prov")) aiProvider = appServer.arg("prov").toInt();
   if (appServer.hasArg("key")) {
     aiApiKey = appServer.arg("key");
     aiApiKey.trim();
@@ -1463,11 +1437,8 @@ void handleSaveKey() {
   lastAiError = "";
   playHappySound();
 
-  if (aiApiKey.isEmpty()) {
-    appServer.send(200, "text/plain; charset=utf-8", "Ключ очищен (включён офлайн-режим)");
-  } else {
-    appServer.send(200, "text/plain; charset=utf-8", "Ключ сохранён! ИИ готов к работе.");
-  }
+  if (aiApiKey.isEmpty()) appServer.send(200, "text/plain; charset=utf-8", "Ключ очищен (офлайн-режим)");
+  else appServer.send(200, "text/plain; charset=utf-8", "Ключ сохранён! ИИ готов к работе.");
 }
 
 void handleAppCmd() {
@@ -1475,6 +1446,15 @@ void handleAppCmd() {
   lastUserInteraction = now;
   autoScreensaverActive = false;
 
+  if (appServer.hasArg("mute")) {
+    soundMuted = !soundMuted;
+    prefs.begin("agusha", false);
+    prefs.putBool("muted", soundMuted);
+    prefs.end();
+    if (!soundMuted) playTapSound();
+    appServer.send(200, "text/plain", soundMuted ? "MUTED" : "UNMUTED");
+    return;
+  }
   if (appServer.hasArg("page")) {
     int p = appServer.arg("page").toInt();
     if (p >= 0 && p <= 6) {
@@ -1484,11 +1464,7 @@ void handleAppCmd() {
       playTapSound();
     }
   }
-  if (appServer.hasArg("cat")) {
-    hasAiCat = false;
-    currentPage = 4;
-    playTapSound();
-  }
+  if (appServer.hasArg("cat")) { hasAiCat = false; currentPage = 4; playTapSound(); }
   if (appServer.hasArg("char")) {
     int c = appServer.arg("char").toInt();
     if (c >= 0 && c < TOTAL_CHARS) {
@@ -1544,7 +1520,6 @@ void handleAppChat() {
   lastUserInteraction = millis();
   appServer.send(200, "text/plain; charset=utf-8", "OK");
 }
-
 // =========================================================================
 // БЛОК 15: СЕНСОР TTP223 (ВЫХОД ИЗ СКРИНСЕЙВЕРА, 7 ЭКРАНОВ, 6 ХАРАКТЕРОВ)
 // =========================================================================
@@ -1552,7 +1527,6 @@ void handleTouch() {
   bool currentPinState = digitalRead(TOUCH_PIN);
   unsigned long now = millis();
 
-  // Фильтр дребезга 35 мс
   static unsigned long lastEdgeTime = 0;
   if (currentPinState != lastPinState) {
     if (now - lastEdgeTime < 35) return;
@@ -1561,7 +1535,6 @@ void handleTouch() {
 
   if (currentPinState && !lastPinState) {
     lastUserInteraction = now;
-    // Первое касание при активном скринсейвере мгновенно возвращает на глаза
     if (autoScreensaverActive) {
       autoScreensaverActive = false;
       currentPage = 0;
@@ -1575,10 +1548,9 @@ void handleTouch() {
     isLongPressHandled = false;
   } else if (currentPinState && lastPinState) {
     lastUserInteraction = now;
-    // УДЕРЖАНИЕ (> 800 мс): перелистывание 7 основных экранов строго по кругу
     if ((now - pressStartTime > LONG_PRESS_TIME) && !isLongPressHandled) {
       playTapSound();
-      currentPage = (currentPage + 1) % 7; // 0:Глаза -> 1:Время -> 2:Погода -> 3:Шутка -> 4:Арт -> 5:Игра -> 6:Тамагочи
+      currentPage = (currentPage + 1) % 7;
       clockSubPage = 0;
       weatherSubPage = 0;
       if (currentPage == 5) startRpsGame();
@@ -1598,21 +1570,18 @@ void handleTouch() {
   if (tapCounter > 0 && (now - lastTapTime > DOUBLE_TAP_DELAY)) {
     lastUserInteraction = now;
     if (tapCounter >= 3) {
-      // ТРОЙНОЙ ТАП: смена характера робота (6 характеров)
       robotCharacter = (robotCharacter + 1) % TOTAL_CHARS;
       currentMood = pickMoodByCharacter();
       currentPage = 0;
       charBannerUntil = now + 2200;
       playMusicMelody();
     } else if (tapCounter == 2) {
-      // ДВОЙНОЙ ТАП: яркость OLED-экрана
       highBrightness = !highBrightness;
       display.ssd1306_command(0x81);
       display.ssd1306_command(highBrightness ? 255 : 1);
       display.display();
       playNote(1200, 40); playNote(1200, 40);
     } else if (tapCounter == 1) {
-      // ОДИНОЧНЫЙ ТАП: действие или подэкран внутри текущего экрана
       if (currentPage == 0) {
         const int orderedMoods[] = {
           MOOD_NORMAL, MOOD_HAPPY, MOOD_SURPRISED, MOOD_SLEEPY, MOOD_ANGRY,
@@ -1631,10 +1600,10 @@ void handleTouch() {
         lastRandomMood = now;
         playHappySound();
       } else if (currentPage == 1) {
-        clockSubPage = (clockSubPage + 1) % 2; // Местные часы <-> Мировое время
+        clockSubPage = (clockSubPage + 1) % 2;
         playTapSound();
       } else if (currentPage == 2) {
-        weatherSubPage = (weatherSubPage + 1) % 2; // Погода сейчас <-> Прогноз на 3 дня
+        weatherSubPage = (weatherSubPage + 1) % 2;
         playTapSound();
       } else if (currentPage == 3) {
         fetchAiThought();
@@ -1752,9 +1721,19 @@ void loop() {
 
   unsigned long now = millis();
   handleTouch();
+
+  // Автоматическое снижение яркости экрана ночью (21:30 - 06:30) и возврат утром
+  static int lastNightState = -1;
+  int currentNightState = isSilentNightTime() ? 1 : 0;
+  if (currentNightState != lastNightState) {
+    lastNightState = currentNightState;
+    highBrightness = (currentNightState == 0);
+    display.ssd1306_command(0x81);
+    display.ssd1306_command(highBrightness ? 255 : 1);
+  }
+
   updateTamagotchiNeeds();
 
-  // Автовыход с рабочих экранов на глаза при бездействии > 10 секунд
   if (!autoScreensaverActive && currentPage != 0 && (now - lastUserInteraction > INACTIVITY_TIMEOUT_MS)) {
     currentPage = 0;
     clockSubPage = 0;
@@ -1764,14 +1743,12 @@ void loop() {
     playTapSound();
   }
 
-  // Запуск сменяющихся скринсейверов при полном бездействии дольше 5 минут (300 000 мс)
   if (!autoScreensaverActive && (now - lastUserInteraction > SCREENSAVER_IDLE_MS)) {
     autoScreensaverActive = true;
     lastScreensaverSwitch = now;
     screensaverType = 0;
   }
 
-  // Почасовой перезвон (tm_sec < 3)
   struct tm t;
   if (getFastLocalTime(&t)) {
     if (t.tm_min == 0 && t.tm_sec < 3 && t.tm_hour != lastChimeHour) {
