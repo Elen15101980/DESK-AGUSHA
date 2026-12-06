@@ -776,12 +776,7 @@ String askPollinationsAI(String prompt, int timeoutMs, bool bypassCooldown = fal
     body["messages"][0]["role"] = "user";
     body["messages"][0]["content"] = prompt;
     body["temperature"] = 0.7;
-    body["max_tokens"] = 500;
-    if (aiProvider == 0) {
-      JSONVar thinkingObj;
-      thinkingObj["type"] = "disabled";
-      body["thinking"] = thinkingObj;
-    }
+    body["max_tokens"] = 2500;
 
     int code = http.POST(JSON.stringify(body));
     if (code == 200) {
