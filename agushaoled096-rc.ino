@@ -779,7 +779,10 @@ String askPollinationsAI(String prompt, int timeoutMs, bool bypassCooldown = fal
     body["messages"][0]["role"] = "user";
     body["messages"][0]["content"] = prompt;
     body["temperature"] = 0.7;
-    body["max_tokens"] = 1000;
+    body["max_tokens"] = 500;
+    if (aiProvider == 0) {
+      body["thinking"]["type"] = "disabled";
+    }
 
     int code = http.POST(JSON.stringify(body));
     if (code == 200) {
@@ -792,14 +795,14 @@ String askPollinationsAI(String prompt, int timeoutMs, bool bypassCooldown = fal
           result = (const char*)resp["choices"][0]["message"]["content"];
         }
         result.trim();
-        if (result.isEmpty() && JSON.typeof(resp["choices"][0]["message"]["reasoning_content"]) == "string") {
-          result = (const char*)resp["choices"][0]["message"]["reasoning_content"];
-          result.trim();
+        if (result.isEmpty()) {
+          lastAiError = "Пустой ответ от " + apiModel;
+          return "";
         }
         result.replace("\n", " ");
         result.replace("\r", "");
         result.replace("\"", "");
-        lastAiError = result.isEmpty() ? ("Пустой JSON от " + apiModel) : "";
+        lastAiError = "";
         return result;
       } else {
         lastAiError = "Нет choices";
@@ -813,6 +816,7 @@ String askPollinationsAI(String prompt, int timeoutMs, bool bypassCooldown = fal
   }
   return "";
 }
+
 // =========================================================================
 // БЛОК 7: ДЕТСКИЕ ШУТКИ (0+, ВКЛЮЧАЯ ДЛЯ ДЕВОЧЕК) И 16 ПИКСЕЛЬ-АРТОВ
 // =========================================================================
