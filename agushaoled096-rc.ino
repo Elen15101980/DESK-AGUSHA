@@ -1851,7 +1851,7 @@ void drawDiceCoinPage() {
 }
 
 // =========================================================================
-// БЛОК 12Е: ЭКРАН 9 — АВТОИНФОРМЕР КУРСОВ ВАЛЮТ (УСКОРЕННЫЙ USD, EUR, BTC)
+// БЛОК 12Е: ЭКРАН 9 — АВТОИНФОРМЕР КУРСОВ ВАЛЮТ (ЦБ РФ + COINGECKO)
 // =========================================================================
 float rateUsdRub = 0.0;
 float rateEurRub = 0.0;
@@ -1865,11 +1865,37 @@ float extractJsonFloat(const String& src, const String& key) {
   int colonPos = src.indexOf(':', kPos + key.length());
   if (colonPos < 0) return 0.0;
   int start = colonPos + 1;
-  while (start < (int)src.length() && (src[start] == ' ' || src[start] == '"')) start++;
+  while (start < (int)src.length() && (src[start] == ' ' || src[start] == '"' || src[start] == '\n' || src[start] == '\r')) start++;
   int end = start;
   while (end < (int)src.length() && (isdigit(src[end]) || src[end] == '.')) end++;
   if (end <= start) return 0.0;
   return src.substring(start, end).toFloat();
+}
+
+// Вспомогательная функция безопасного HTTPS GET с поддержкой редиректов
+String fastHttpsGet(const String& url, int timeoutMs = 10000) {
+  WiFiClientSecure client;
+  client.setInsecure();
+  client.setTimeout(timeoutMs / 1000);
+  client.setHandshakeTimeout(timeoutMs / 1000);
+
+  HTTPClient http;
+  http.setReuse(false);
+  http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
+  http.setTimeout(timeoutMs);
+
+  String payload = "";
+  if (http.begin(client, url)) {
+    http.addHeader("User-Agent", "curl/8.0");
+    http.addHeader("Accept", "*/*");
+    int code = http.GET();
+    if (code == 200) {
+      payload = http.getString();
+    }
+    http.end();
+  }
+  client.stop();
+  return payload;
 }
 
 void fetchCurrencyRates() {
@@ -1877,52 +1903,38 @@ void fetchCurrencyRates() {
 
   String dot = ".";
 
-  // 1. Быстрый запрос USD/RUB и EUR/RUB через https://er-api.com (таймаут 5 сек)
-  {
-    WiFiClientSecure client1;
-    client1.setInsecure();
-    client1.setTimeout(5);
-    client1.setHandshakeTimeout(5);
-    HTTPClient http1;
-    http1.setReuse(false);
-    http1.setTimeout(5000);
-
-    String url1 = "https://open" + dot + "er-api" + dot + "com/v6/latest/USD";
-    if (http1.begin(client1, url1)) {
-      if (http1.GET() == 200) {
-        String payload = http1.getString();
-        float rub = extractJsonFloat(payload, "\"RUB\"");
-        float eur = extractJsonFloat(payload, "\"EUR\"");
-        if (rub > 1.0) {
-          rateUsdRub = rub;
-          if (eur > 0.01) rateEurRub = rub / eur;
-        }
-      }
-      http1.end();
-    }
-    client1.stop();
+  // 1. Сверхлёгкий фид ЦБ РФ (600 байт: https://cbr-xml-daily.ru)
+  String cbrPayload = fastHttpsGet("https://www" + dot + "cbr-xml-daily" + dot + "ru/latest" + dot + "js", 10000);
+  if (cbrPayload.length() > 20) {
+    float invUsd = extractJsonFloat(cbrPayload, "\"USD\"");
+    float invEur = extractJsonFloat(cbrPayload, "\"EUR\"");
+    if (invUsd > 0.0001) rateUsdRub = 1.0 / invUsd;
+    if (invEur > 0.0001) rateEurRub = 1.0 / invEur;
   }
 
-  // 2. Сверхлёгкий запрос BTC/USD через Coinbase (45 байт, таймаут 5 сек)
-  {
-    WiFiClientSecure client2;
-    client2.setInsecure();
-    client2.setTimeout(5);
-    client2.setHandshakeTimeout(5);
-    HTTPClient http2;
-    http2.setReuse(false);
-    http2.setTimeout(5000);
-
-    String url2 = "https://api" + dot + "coinbase" + dot + "com/v2/prices/BTC-USD/spot";
-    if (http2.begin(client2, url2)) {
-      if (http2.GET() == 200) {
-        String payload = http2.getString();
-        float btc = extractJsonFloat(payload, "\"amount\"");
-        if (btc > 100.0) rateBtcUsd = btc;
-      }
-      http2.end();
+  // Резервный источник для USD/EUR, если ЦБ РФ временно недоступен
+  if (rateUsdRub <= 1.0) {
+    String erPayload = fastHttpsGet("https://open" + dot + "er-api" + dot + "com/v6/latest/USD", 10000);
+    float rub = extractJsonFloat(erPayload, "\"RUB\"");
+    float eur = extractJsonFloat(erPayload, "\"EUR\"");
+    if (rub > 1.0) {
+      rateUsdRub = rub;
+      if (eur > 0.01) rateEurRub = rub / eur;
     }
-    client2.stop();
+  }
+
+  delay(40);
+
+  // 2. Сверхлёгкий спот Bitcoin через CoinGecko (28 байт)
+  String cgPayload = fastHttpsGet("https://api" + dot + "coingecko" + dot + "com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd", 10000);
+  float btc = extractJsonFloat(cgPayload, "\"usd\"");
+  if (btc > 100.0) {
+    rateBtcUsd = btc;
+  } else {
+    // Резерв через Coinbase
+    String cbPayload = fastHttpsGet("https://api" + dot + "coinbase" + dot + "com/v2/prices/BTC-USD/spot", 10000);
+    float btcCb = extractJsonFloat(cbPayload, "\"amount\"");
+    if (btcCb > 100.0) rateBtcUsd = btcCb;
   }
 
   lastRatesUpdate = millis();
@@ -1940,7 +1952,7 @@ void drawAutoInformerPage() {
     display.display();
 
     fetchCurrencyRates();
-    if (rateUsdRub == 0.0) rateUsdRub = -1.0;
+    if (rateUsdRub == 0.0 && rateBtcUsd == 0.0) rateUsdRub = -1.0;
     lastUserInteraction = millis();
   }
 
@@ -2001,27 +2013,43 @@ void drawScreensaverMode() {
   int holidayCode = getHolidayScreenCode();
   int totalSavers = (holidayCode > 0) ? 5 : 4;
 
-  if (screensaverType >= totalSavers) screensaverType = 0;
+  if (screensaverType >= totalSavers || screensaverType < 0) screensaverType = 0;
   if (now - lastScreensaverSwitch > 20000UL) {
     lastScreensaverSwitch = now;
     screensaverType = (screensaverType + 1) % totalSavers;
   }
 
   if (screensaverType == 0) {
-    static float sx[28], sy[28], sz[28];
+    // Безопасный "Космос": защита от деления на ноль и переполнения координат на ESP32-C3
+    static int sx[24], sy[24], sz[24];
     static bool starsInit = false;
     if (!starsInit) {
-      for (int i = 0; i < 28; i++) { sx[i] = random(-64, 64); sy[i] = random(-32, 32); sz[i] = random(1, 64); }
+      for (int i = 0; i < 24; i++) {
+        sx[i] = random(-60, 61);
+        sy[i] = random(-30, 31);
+        sz[i] = random(8, 65);
+      }
       starsInit = true;
     }
-    for (int i = 0; i < 28; i++) {
-      sz[i] -= 1.8;
-      if (sz[i] <= 1) { sx[i] = random(-64, 64); sy[i] = random(-32, 32); sz[i] = 64; }
-      int px = 64 + (int)((sx[i] / sz[i]) * 45.0);
-      int py = 32 + (int)((sy[i] / sz[i]) * 45.0);
-      if (px >= 0 && px < 128 && py >= 0 && py < 64) {
+    for (int i = 0; i < 24; i++) {
+      sz[i] -= 2;
+      if (sz[i] < 6) {
+        sx[i] = random(-60, 61);
+        sy[i] = random(-30, 31);
+        sz[i] = 64;
+      }
+      int px = 64 + (sx[i] * 40) / sz[i];
+      int py = 32 + (sy[i] * 40) / sz[i];
+      if (px >= 1 && px < 126 && py >= 1 && py < 62) {
         display.drawPixel(px, py, SSD1306_WHITE);
-        if (sz[i] < 24) display.drawPixel(px + 1, py, SSD1306_WHITE);
+        if (sz[i] < 24) {
+          display.drawPixel(px + 1, py, SSD1306_WHITE);
+          display.drawPixel(px, py + 1, SSD1306_WHITE);
+        }
+      } else {
+        sx[i] = random(-60, 61);
+        sy[i] = random(-30, 31);
+        sz[i] = 64;
       }
     }
   } else if (screensaverType == 1) {
@@ -2029,19 +2057,23 @@ void drawScreensaverMode() {
     static bool matInit = false;
     if (!matInit) { for (int i = 0; i < 16; i++) dropY[i] = random(-64, 0); matInit = true; }
     display.setFont(NULL);
+    display.setTextWrap(false);
     for (int i = 0; i < 16; i++) {
       dropY[i] += 3;
       if (dropY[i] > 72) dropY[i] = random(-40, 0);
       for (int k = 0; k < 4; k++) {
         int yy = dropY[i] - k * 8;
-        if (yy >= 0 && yy < 64) { display.setCursor(i * 8, yy); display.write((char)random(48, 91)); }
+        if (yy >= 0 && yy < 56) {
+          display.setCursor(i * 8, yy);
+          display.write((char)random(48, 91));
+        }
       }
     }
   } else if (screensaverType == 2) {
     static float bx = 20, by = 20, vx = 1.6, vy = 1.2;
     bx += vx; by += vy;
-    if (bx <= 2 || bx >= 86) vx = -vx;
-    if (by <= 2 || by >= 52) vy = -vy;
+    if (bx <= 2 || bx >= 84) vx = -vx;
+    if (by <= 2 || by >= 50) vy = -vy;
     display.drawRoundRect((int)bx - 2, (int)by - 2, 42, 13, 3, SSD1306_WHITE);
     display.setFont(NULL); display.setCursor((int)bx + 1, (int)by + 1); display.print("AGUSHA");
   } else if (screensaverType == 3) {
@@ -2069,6 +2101,7 @@ void drawScreensaverMode() {
     else if (holidayCode == 7) { u8g2_for_adafruit_gfx.setCursor(6, 36); u8g2_for_adafruit_gfx.print("С ДНЁМ РОЖДЕНИЯ, АГУША!"); }
   }
 }
+
 // =========================================================================
 // БЛОК 14А: ВЕБ-ПРИЛОЖЕНИЕ AGUSHA APP (ВСЕ 10 ЭКРАНОВ + ВЫБОР ГОРОДА)
 // =========================================================================
@@ -2564,6 +2597,7 @@ void setup() {
   display.ssd1306_command(255);
   highBrightness = true;
   display.setTextColor(SSD1306_WHITE);
+  display.setTextWrap(false);
 
   u8g2_for_adafruit_gfx.begin(display);
   u8g2_for_adafruit_gfx.setFont(u8g2_font_6x12_t_cyrillic);
@@ -2595,7 +2629,7 @@ void setup() {
 
     resolveCityCoordsIfNeeded();
     getWeatherAndForecast();
-    fetchCurrencyRates(); // Фоновая предзагрузка курсов при запуске (экран 9 откроется мгновенно!)
+    fetchCurrencyRates();
   }
 
   int thoughtsCount = sizeof(offlineThoughts) / sizeof(offlineThoughts[0]);
@@ -2665,13 +2699,17 @@ void loop() {
 
   updateTamagotchiNeeds();
 
+  // Обновляем текущее время перед проверкой таймеров бездействия (защита от переполнения unsigned long)
+  now = millis();
+  unsigned long idleElapsed = (now >= lastUserInteraction) ? (now - lastUserInteraction) : 0;
+
   // Автовозврат на глазки:
   // - Экраны 6 (Тамагочи), 7 (Календарь), 8 (Кубик/Монетка) и 9 (Курсы валют) -> через 1 минуту (60 000 мс)
   // - Экраны 0 (Глаза), 3 (Шутки/Чат ИИ) и 4 (Арт/Смайл) -> НЕ сбрасываются (висят до скринсейвера 5 мин)
   // - Остальные экраны (1, 2, 5) -> через 10 секунд (10 000 мс)
   unsigned long returnTimeout = (currentPage == 6 || currentPage == 7 || currentPage == 8 || currentPage == 9) ? 60000UL : INACTIVITY_TIMEOUT_MS;
   bool keepUntilScreensaver = (currentPage == 0 || currentPage == 3 || currentPage == 4);
-  if (!autoScreensaverActive && !keepUntilScreensaver && (now - lastUserInteraction > returnTimeout)) {
+  if (!autoScreensaverActive && !keepUntilScreensaver && (idleElapsed > returnTimeout)) {
     currentPage = 0;
     clockSubPage = 0;
     weatherSubPage = 0;
@@ -2681,8 +2719,8 @@ void loop() {
     playTapSound();
   }
 
-  // Переход в режим скринсейвера через 5 минут простоя (включая экраны ИИ)
-  if (!autoScreensaverActive && (now - lastUserInteraction > SCREENSAVER_IDLE_MS)) {
+  // Переход в режим скринсейвера строго через 5 минут простоя
+  if (!autoScreensaverActive && (idleElapsed > SCREENSAVER_IDLE_MS)) {
     autoScreensaverActive = true;
     currentPage = 0;
     lastScreensaverSwitch = now;
