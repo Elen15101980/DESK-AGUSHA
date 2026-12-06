@@ -818,6 +818,7 @@ uint8_t aiCatGrid[16][32];
 bool hasAiCat = false;
 int offlineArtIdx = 0;
 int offlineThoughtIdx = 0;
+String artStatus = "PIXEL ART"; // Статус источника картинки для экрана 4
 
 // Расширенный список из 30 добрых и милых офлайн-шуток (0+)
 const char* offlineThoughts[] = {
@@ -854,7 +855,7 @@ const char* offlineThoughts[] = {
   "Ты самая лучшая хозяйка во всей цифровой галактике!"
 };
 
-// Получение шутки от нейросети или из офлайн-списка без повторов (в фоне не перебивает глазки)
+// Получение шутки от нейросети или из офлайн-списка без повторов
 void fetchAiThought() {
   lastAiError = "";
   if (currentPage == 3) {
@@ -888,23 +889,31 @@ void fetchAiThought() {
   if (currentPage == 3) playHappySound();
 }
 
-// Генерация пиксель-арта от ИИ или показ встроенных 16 артов и смайлов
+// Генерация пиксель-арта от ИИ с улучшенным промптом или показ встроенных 16 артов
 void fetchAiCatArt() {
   lastAiError = "";
   display.clearDisplay();
-  display.setFont(NULL);
-  display.setCursor(18, 28);
-  display.print("Drawing Art...");
+  u8g2_for_adafruit_gfx.setFont(u8g2_font_6x12_t_cyrillic);
+  u8g2_for_adafruit_gfx.setFontMode(1);
+  u8g2_for_adafruit_gfx.setForegroundColor(SSD1306_WHITE);
+  u8g2_for_adafruit_gfx.setCursor(16, 35);
+  u8g2_for_adafruit_gfx.print("Рисую картинку...");
   display.display();
 
   bool ok = false;
   memset(aiCatGrid, 0, sizeof(aiCatGrid));
 
   if (!isOfflineMode && !aiApiKey.isEmpty() && WiFi.status() == WL_CONNECTED) {
-    String subjects[] = { "кота", "корону", "сердце", "бантик", "звезду", "смайлик", "цветок", "бабочку" };
-    String subj = subjects[random(0, 8)];
-    String prompt = "Draw an 8x8 pixel art icon of: " + subj +
-                    ". Reply with ONLY 64 characters of '#' (white) and '.' (black), 8 lines of 8 chars. No words, no markdown.";
+    const char* subjEn[] = { "cute cat face", "royal crown", "big heart", "kawaii bow", "bright star", "happy smiley", "flower", "butterfly" };
+    const char* subjRu[] = { "котик", "корона", "сердце", "бантик", "звезда", "смайл", "цветок", "бабочка" };
+    int idx = random(0, 8);
+
+    // Чёткий шаблон 8x8 для максимально точного силуэта без лишнего текста
+    String prompt = "Create a symmetric 8x8 monochrome pixel art icon of a " + String(subjEn[idx]) + ". "
+                    "Use '#' for lit pixels and '.' for dark background. "
+                    "Output EXACTLY 8 lines of 8 characters (64 grid symbols total), no explanations or markdown. "
+                    "Example heart:\n"
+                    ".##..##.\n########\n########\n########\n.######.\n..####..\n...##...\n........";
 
     String body = askPollinationsAI(prompt, 35000, true);
     String cleanPixels = "";
@@ -928,14 +937,15 @@ void fetchAiCatArt() {
           filled += val;
         }
       }
-      if (filled >= 6 && filled <= 58) {
+      if (filled >= 8 && filled <= 56) {
         ok = true;
-        aiThought = "ИИ нарисовал (" + subj + ")";
+        artStatus = "ИИ: " + String(subjRu[idx]);
+        aiThought = "Нейросеть нарисовала: " + String(subjRu[idx]);
       }
     }
   }
 
-  // Если офлайн или ИИ не ответил — показываем коллекцию из 16 картинок (8 базовых + 8 смайлов)
+  // Если офлайн или ИИ не ответил — показываем коллекцию из 16 встроенных картинок
   if (!ok) {
     static const uint32_t builtInArts[16][16] = {
       {0x00000000,0x06000060,0x0F0000F0,0x1F8001F8,0x1FFFFDF8,0x3FFFFFFC,0x3CE7E73C,0x3CE7E73C,0x3FFFFFFC,0x7F8181FE,0x3FC3C3FC,0x7FE3C7FE,0x1FF00FF8,0x0FFFFFF0,0x03FFFFC0,0x00000000},
@@ -956,6 +966,7 @@ void fetchAiCatArt() {
       {0x000FF000,0x003FFC00,0x007FFE00,0x00FFFF00,0x01E7E780,0x01DBDB80,0x01FFFF80,0x01E00780,0x01E00780,0x01F00F80,0x01F81F80,0x00FC3F00,0x007FFE00,0x003FFC00,0x000FF000,0x00000000}
     };
     offlineArtIdx = (offlineArtIdx + 1) % 16;
+    artStatus = "Арт " + String(offlineArtIdx + 1) + "/16 (Тап)";
     for (int r = 0; r < 16; r++)
       for (int c = 0; c < 32; c++)
         aiCatGrid[r][c] = (builtInArts[offlineArtIdx][r] & (1UL << (31 - c))) ? 1 : 0;
@@ -1559,16 +1570,19 @@ void drawAiThoughtPage() {
 }
 
 // =========================================================================
-// БЛОК 12Б: ЭКРАН 4 — ПИКСЕЛЬ-АРТ И СМАЙЛЫ (32x16)
+// БЛОК 12Б: ЭКРАН 4 — ПИКСЕЛЬ-АРТ И СМАЙЛЫ (32x16) СО СТАТУСОМ ИСТОЧНИКА
 // =========================================================================
 void drawAiCatPage() {
   if (!hasAiCat) {
     fetchAiCatArt();
     lastUserInteraction = millis();
   }
-  display.setFont(NULL);
-  display.setCursor(18, 2);
-  display.print("PIXEL ART (Tap)");
+  u8g2_for_adafruit_gfx.setFont(u8g2_font_6x12_t_cyrillic);
+  u8g2_for_adafruit_gfx.setFontMode(1);
+  u8g2_for_adafruit_gfx.setForegroundColor(SSD1306_WHITE);
+  int w = u8g2_for_adafruit_gfx.getUTF8Width(artStatus.c_str());
+  u8g2_for_adafruit_gfx.setCursor((128 - w) / 2, 10);
+  u8g2_for_adafruit_gfx.print(artStatus);
 
   int scale = 3;
   int startX = (128 - 32 * scale) / 2;
@@ -1583,6 +1597,7 @@ void drawAiCatPage() {
     }
   }
 }
+
 
 // =========================================================================
 // БЛОК 12В: ЭКРАН 5 — МИНИ-ИГРА «КАМЕНЬ-НОЖНИЦЫ-БУМАГА»
@@ -1836,43 +1851,51 @@ void drawDiceCoinPage() {
 }
 
 // =========================================================================
-// БЛОК 12Е: ЭКРАН 9 — АВТОИНФОРМЕР КУРСОВ ВАЛЮТ (USD, EUR, BTC)
+// БЛОК 12Е: ЭКРАН 9 — АВТОИНФОРМЕР КУРСОВ ВАЛЮТ (УСКОРЕННЫЙ USD, EUR, BTC)
 // =========================================================================
 float rateUsdRub = 0.0;
 float rateEurRub = 0.0;
 float rateBtcUsd = 0.0;
 unsigned long lastRatesUpdate = 0;
 
+// Мгновенное извлечение числа после ключа из JSON без нагрузки на RAM
+float extractJsonFloat(const String& src, const String& key) {
+  int kPos = src.indexOf(key);
+  if (kPos < 0) return 0.0;
+  int colonPos = src.indexOf(':', kPos + key.length());
+  if (colonPos < 0) return 0.0;
+  int start = colonPos + 1;
+  while (start < (int)src.length() && (src[start] == ' ' || src[start] == '"')) start++;
+  int end = start;
+  while (end < (int)src.length() && (isdigit(src[end]) || src[end] == '.')) end++;
+  if (end <= start) return 0.0;
+  return src.substring(start, end).toFloat();
+}
+
 void fetchCurrencyRates() {
   if (isOfflineMode || WiFi.status() != WL_CONNECTED) return;
 
   String dot = ".";
 
-  // 1. Курсы доллара и евро ЦБ РФ (раздельный HTTPS-клиент)
+  // 1. Быстрый запрос USD/RUB и EUR/RUB через https://er-api.com (таймаут 5 сек)
   {
     WiFiClientSecure client1;
     client1.setInsecure();
-    client1.setTimeout(15);
+    client1.setTimeout(5);
+    client1.setHandshakeTimeout(5);
     HTTPClient http1;
     http1.setReuse(false);
-    http1.setTimeout(15000);
-    http1.addHeader("User-Agent", "Mozilla/5.0");
+    http1.setTimeout(5000);
 
-    String cbrUrl = "https://www" + dot + "cbr-xml-daily" + dot + "ru/daily_json" + dot + "js";
-    if (http1.begin(client1, cbrUrl)) {
-      int code = http1.GET();
-      if (code == 200) {
+    String url1 = "https://open" + dot + "er-api" + dot + "com/v6/latest/USD";
+    if (http1.begin(client1, url1)) {
+      if (http1.GET() == 200) {
         String payload = http1.getString();
-        // Быстрый и экономный поиск значений USD и EUR без перегрузки RAM большим JSON
-        int usdPos = payload.indexOf("\"USD\"");
-        if (usdPos > 0) {
-          int valPos = payload.indexOf("\"Value\":", usdPos);
-          if (valPos > 0) rateUsdRub = payload.substring(valPos + 8, valPos + 18).toFloat();
-        }
-        int eurPos = payload.indexOf("\"EUR\"");
-        if (eurPos > 0) {
-          int valPos = payload.indexOf("\"Value\":", eurPos);
-          if (valPos > 0) rateEurRub = payload.substring(valPos + 8, valPos + 18).toFloat();
+        float rub = extractJsonFloat(payload, "\"RUB\"");
+        float eur = extractJsonFloat(payload, "\"EUR\"");
+        if (rub > 1.0) {
+          rateUsdRub = rub;
+          if (eur > 0.01) rateEurRub = rub / eur;
         }
       }
       http1.end();
@@ -1880,27 +1903,22 @@ void fetchCurrencyRates() {
     client1.stop();
   }
 
-  delay(50);
-
-  // 2. Курс Bitcoin (BTC/USD) через публичный спот Coinbase (отдельный HTTPS-клиент)
+  // 2. Сверхлёгкий запрос BTC/USD через Coinbase (45 байт, таймаут 5 сек)
   {
     WiFiClientSecure client2;
     client2.setInsecure();
-    client2.setTimeout(15);
+    client2.setTimeout(5);
+    client2.setHandshakeTimeout(5);
     HTTPClient http2;
     http2.setReuse(false);
-    http2.setTimeout(15000);
-    http2.addHeader("User-Agent", "Mozilla/5.0");
+    http2.setTimeout(5000);
 
-    String btcUrl = "https://api" + dot + "coinbase" + dot + "com/v2/prices/BTC-USD/spot";
-    if (http2.begin(client2, btcUrl)) {
-      int code = http2.GET();
-      if (code == 200) {
-        JSONVar data = JSON.parse(http2.getString());
-        if (JSON.typeof(data["data"]["amount"]) == "string") {
-          String amt = (const char*)data["data"]["amount"];
-          rateBtcUsd = amt.toFloat();
-        }
+    String url2 = "https://api" + dot + "coinbase" + dot + "com/v2/prices/BTC-USD/spot";
+    if (http2.begin(client2, url2)) {
+      if (http2.GET() == 200) {
+        String payload = http2.getString();
+        float btc = extractJsonFloat(payload, "\"amount\"");
+        if (btc > 100.0) rateBtcUsd = btc;
       }
       http2.end();
     }
@@ -1920,8 +1938,8 @@ void drawAutoInformerPage() {
     u8g2_for_adafruit_gfx.setCursor(16, 10);
     u8g2_for_adafruit_gfx.print("ОБНОВЛЯЮ КУРСЫ...");
     display.display();
+
     fetchCurrencyRates();
-    // Ставим защитную метку, чтобы при временной недоступности сети не уходить в бесконечный цикл
     if (rateUsdRub == 0.0) rateUsdRub = -1.0;
     lastUserInteraction = millis();
   }
@@ -1957,6 +1975,7 @@ void drawAutoInformerPage() {
   display.setCursor(16, 57);
   display.print("[Tap: Refresh]");
 }
+
 
 // =========================================================================
 // БЛОК 13: СКРИНСЕЙВЕРЫ (4 БАЗОВЫХ + ПРАЗДНИЧНЫЕ В СВОИ ДАТЫ)
@@ -2576,6 +2595,7 @@ void setup() {
 
     resolveCityCoordsIfNeeded();
     getWeatherAndForecast();
+    fetchCurrencyRates(); // Фоновая предзагрузка курсов при запуске (экран 9 откроется мгновенно!)
   }
 
   int thoughtsCount = sizeof(offlineThoughts) / sizeof(offlineThoughts[0]);
@@ -2585,6 +2605,7 @@ void setup() {
   unsigned long now = millis();
   lastWeatherUpdate = now;
   lastAiUpdate = now;
+  lastRandomMood = now;
   lastUserInteraction = now;
 }
 
@@ -2645,11 +2666,11 @@ void loop() {
   updateTamagotchiNeeds();
 
   // Автовозврат на глазки:
-  // - Экраны 6 (Тамагочи), 7 (Календарь) и 8 (Кубик/Монетка) -> через 1 минуту (60 000 мс)
-  // - Экраны 0 (Глаза), 3 (Шутки/Чат ИИ), 4 (Арт/Смайл) и 9 (Курсы валют) -> НЕ сбрасываются (висят до скринсейвера 5 мин)
+  // - Экраны 6 (Тамагочи), 7 (Календарь), 8 (Кубик/Монетка) и 9 (Курсы валют) -> через 1 минуту (60 000 мс)
+  // - Экраны 0 (Глаза), 3 (Шутки/Чат ИИ) и 4 (Арт/Смайл) -> НЕ сбрасываются (висят до скринсейвера 5 мин)
   // - Остальные экраны (1, 2, 5) -> через 10 секунд (10 000 мс)
-  unsigned long returnTimeout = (currentPage == 6 || currentPage == 7 || currentPage == 8) ? 60000UL : INACTIVITY_TIMEOUT_MS;
-  bool keepUntilScreensaver = (currentPage == 0 || currentPage == 3 || currentPage == 4 || currentPage == 9);
+  unsigned long returnTimeout = (currentPage == 6 || currentPage == 7 || currentPage == 8 || currentPage == 9) ? 60000UL : INACTIVITY_TIMEOUT_MS;
+  bool keepUntilScreensaver = (currentPage == 0 || currentPage == 3 || currentPage == 4);
   if (!autoScreensaverActive && !keepUntilScreensaver && (now - lastUserInteraction > returnTimeout)) {
     currentPage = 0;
     clockSubPage = 0;
@@ -2660,7 +2681,7 @@ void loop() {
     playTapSound();
   }
 
-  // Переход в режим скринсейвера через 5 минут простоя (включая экраны ИИ и Курсы валют)
+  // Переход в режим скринсейвера через 5 минут простоя (включая экраны ИИ)
   if (!autoScreensaverActive && (now - lastUserInteraction > SCREENSAVER_IDLE_MS)) {
     autoScreensaverActive = true;
     currentPage = 0;
@@ -2676,7 +2697,7 @@ void loop() {
     }
   }
 
-  // Автосмена всех 29 глазок каждые 7 секунд строго без повторов подряд
+  // Рандомная автосмена всех 29 глазок строго без повторов каждые 7 секунд
   if (now - lastRandomMood > AUTO_EYE_SHUFFLE_MS) {
     lastRandomMood = now;
     if (!tamaSleeping) {
@@ -2685,6 +2706,7 @@ void loop() {
     lastSaccade = 0;
   }
 
+  // Фоновое обновление погоды (раз в 10 мин) и тихое обновление шутки в фоне (раз в 3 мин)
   if (!isOfflineMode && currentPage == 0 && !autoScreensaverActive) {
     if (now - lastWeatherUpdate > 600000UL) { getWeatherAndForecast(); lastWeatherUpdate = now; }
     if (now - lastAiUpdate > 180000UL) { fetchAiThought(); lastAiUpdate = now; }
