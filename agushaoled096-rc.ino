@@ -164,7 +164,6 @@ void playRandomMelody() {
   else if (r == 9) playHourlyMelody();
   else playHappySound();
 }
-
 // =========================================================================
 // БЛОК 4: ЭКРАНЫ, 29 ЭМОЦИЙ (ВКЛЮЧАЯ ДЕВЧАЧЬИ) И РАНДОМ БЕЗ ПОВТОРОВ
 // =========================================================================
@@ -433,7 +432,6 @@ void saveAffection() {
   prefs.putInt("affection", affectionLevel);
   prefs.end();
 }
-
 // Главная страница портала настройки Wi-Fi (с выбором найденных сетей и кнопкой офлайна)
 void handleConfigRoot() {
   String html = F("<!DOCTYPE html><html lang='ru'><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
@@ -596,7 +594,6 @@ void resolveCityCoordsIfNeeded() {
     http.end();
   }
 }
-
 // =========================================================================
 // БЛОК 6: ПОГОДА OPEN-METEO И ИИ (Z.AI, GIGACHAT, DEEPSEEK, QWEN)
 // =========================================================================
@@ -816,7 +813,6 @@ String askPollinationsAI(String prompt, int timeoutMs, bool bypassCooldown = fal
   }
   return "";
 }
-
 // =========================================================================
 // БЛОК 7: ДЕТСКИЕ ШУТКИ (0+, ВКЛЮЧАЯ ДЛЯ ДЕВОЧЕК) И 16 ПИКСЕЛЬ-АРТОВ
 // =========================================================================
@@ -860,13 +856,15 @@ const char* offlineThoughts[] = {
   "Ты самая лучшая хозяйка во всей цифровой галактике!"
 };
 
-// Получение шутки от нейросети или из офлайн-списка без повторов
+// Получение шутки от нейросети или из офлайн-списка без повторов (в фоне не перебивает глазки)
 void fetchAiThought() {
-  lastAiError = ""; // Очищаем старую ошибку перед новым запросом
-  aiThought = "Генерирую шутку...";
-  display.clearDisplay();
-  drawAiThoughtPage();
-  display.display();
+  lastAiError = "";
+  if (currentPage == 3) {
+    aiThought = "Генерирую шутку...";
+    display.clearDisplay();
+    drawAiThoughtPage();
+    display.display();
+  }
 
   String themes[] = {
     "про роботов и батарейки", "про милых котиков и щенков",
@@ -889,7 +887,7 @@ void fetchAiThought() {
     offlineThoughtIdx = (offlineThoughtIdx + 1) % count;
     aiThought = String(offlineThoughts[offlineThoughtIdx]);
   }
-  playHappySound();
+  if (currentPage == 3) playHappySound();
 }
 
 // Генерация пиксель-арта от ИИ или показ встроенных 16 артов и смайлов
@@ -942,7 +940,6 @@ void fetchAiCatArt() {
   // Если офлайн или ИИ не ответил — показываем коллекцию из 16 картинок (8 базовых + 8 смайлов)
   if (!ok) {
     static const uint32_t builtInArts[16][16] = {
-      // 1-8: Базовые фигурки (Кот, Робот, Сердце, Корона, Бантик, Ракета, Звезда, Цветок)
       {0x00000000,0x06000060,0x0F0000F0,0x1F8001F8,0x1FFFFDF8,0x3FFFFFFC,0x3CE7E73C,0x3CE7E73C,0x3FFFFFFC,0x7F8181FE,0x3FC3C3FC,0x7FE3C7FE,0x1FF00FF8,0x0FFFFFF0,0x03FFFFC0,0x00000000},
       {0x00181800,0x00181800,0x07FFFFE0,0x0FFFFFF0,0x0C000030,0x0C781E30,0x0C781E30,0x0C000030,0x0C3FFC30,0x0C000030,0x0FFFFFF0,0x07FFFFE0,0x00C00300,0x01E00780,0x03F00FC0,0x00000000},
       {0x00000000,0x03E007C0,0x0FF81FF0,0x1FFC3FF8,0x3FFE7FFC,0x3FFFFFFC,0x3FFFFFFC,0x1FFFFFF8,0x0FFFFFF0,0x07FFFFE0,0x03FFFFC0,0x01FFFF80,0x00FFFF00,0x003FFC00,0x000FF000,0x00000000},
@@ -951,21 +948,13 @@ void fetchAiCatArt() {
       {0x00018000,0x0003C000,0x0007E000,0x000FF000,0x000E7000,0x000E7000,0x001FF800,0x003FFC00,0x007FFE00,0x00FFFF00,0x01DBDB80,0x000FF000,0x0007E000,0x0003C000,0x00018000,0x00000000},
       {0x00018000,0x0003C000,0x0007E000,0x03FFFFC0,0x01FFFF80,0x00FFFF00,0x007FFE00,0x00FFFF00,0x01F7EF80,0x03E187C0,0x078001E0,0x00000000,0x00000000,0x00000000,0x00000000,0x00000000},
       {0x0007E000,0x000FF000,0x007E7E00,0x00FF7F00,0x00FF7F00,0x007C3E00,0x00FF7F00,0x00FF7F00,0x007E7E00,0x000FF000,0x0007E000,0x00018000,0x00078000,0x00018000,0x00018000,0x00000000},
-      // 9: Смайл-улыбка (Классический)
       {0x000FF000,0x003FFC00,0x007FFE00,0x00FFFF00,0x01F3CF80,0x01F3CF80,0x01FFFF80,0x01FFFF80,0x01DBDB80,0x01E7E780,0x01F00F80,0x00F81F00,0x007FFE00,0x003FFC00,0x000FF000,0x00000000},
-      // 10: Влюблённый смайлик (Глаза-сердечки)
       {0x000FF000,0x003FFC00,0x007FFE00,0x00FFFF00,0x01B6DB80,0x01FFFFFF,0x01B6DB80,0x01E7E780,0x01F7EF80,0x01E00780,0x01F00F80,0x00F81F00,0x007FFE00,0x003FFC00,0x000FF000,0x00000000},
-      // 11: Подмигивающий смайлик с язычком
       {0x000FF000,0x003FFC00,0x007FFE00,0x00FFFF00,0x01F3C180,0x01F3CF80,0x01FFFF80,0x01FFFF80,0x01E00780,0x01F00F80,0x01FC3F80,0x00FC3F00,0x007FFE00,0x003FFC00,0x000FF000,0x00000000},
-      // 12: Крутой смайлик в очках
       {0x000FF000,0x003FFC00,0x007FFE00,0x00FFFF00,0x01C00380,0x01C00380,0x01E18780,0x01FFFF80,0x01FFFF80,0x01E7E780,0x01F00F80,0x00F81F00,0x007FFE00,0x003FFC00,0x000FF000,0x00000000},
-      // 13: Смайлик-принцесса с короной
       {0x00124800,0x001FF800,0x000FF000,0x003FFC00,0x007FFE00,0x00F3CF00,0x01F3CF80,0x01FFFF80,0x01DBDB80,0x01E7E780,0x01F00F80,0x00F81F00,0x007FFE00,0x003FFC00,0x000FF000,0x00000000},
-      // 14: Смайлик-котик с ушками и усиками
       {0x00C00300,0x01E00780,0x01F81F80,0x01FFFF80,0x03F3CFC0,0x03F3CFC0,0x07FFFFE0,0x01FE7F80,0x07F3CFE0,0x01F81F80,0x00FFFF00,0x007FFE00,0x003FFC00,0x000FF000,0x00000000,0x00000000},
-      // 15: Смайлик воздушный поцелуй с сердечком
       {0x000FF000,0x003FFC00,0x007FFE00,0x00FFFF00,0x01F3C180,0x01F3CF80,0x01FFFF80,0x01FFF380,0x01FFE780,0x01FFF398,0x01FFFFBC,0x00FFFF98,0x007FFE00,0x003FFC00,0x000FF000,0x00000000},
-      // 16: Весёлый хохочущий смайлик
       {0x000FF000,0x003FFC00,0x007FFE00,0x00FFFF00,0x01E7E780,0x01DBDB80,0x01FFFF80,0x01E00780,0x01E00780,0x01F00F80,0x01F81F80,0x00FC3F00,0x007FFE00,0x003FFC00,0x000FF000,0x00000000}
     };
     offlineArtIdx = (offlineArtIdx + 1) % 16;
@@ -1018,7 +1007,7 @@ void feedTamagotchi() {
   tamaHunger = min(100, tamaHunger + 25);
   tamaHappy  = min(100, tamaHappy + 5);
   tamaXp += 15;
-  tamaEatAnimUntil = millis() + 2000UL; // Включаем анимацию жевания на 2 секунды
+  tamaEatAnimUntil = millis() + 2000UL;
   currentMood = MOOD_BLUSH_HAPPY;
 
   if (tamaHunger >= 100) playSecretMelody();
@@ -1034,7 +1023,7 @@ void playWithTamagotchi() {
   tamaEnergy = max(0, tamaEnergy - 8);
   tamaHunger = max(0, tamaHunger - 5);
   tamaXp += 20;
-  tamaPetAnimUntil = millis() + 2000UL; // Включаем анимацию поглаживания на 2 секунды
+  tamaPetAnimUntil = millis() + 2000UL;
   currentMood = MOOD_LOVE;
   playMusicMelody();
   saveTamagotchi();
@@ -1090,7 +1079,6 @@ void drawTamagotchiPage() {
 
   u8g2_for_adafruit_gfx.setForegroundColor(SSD1306_WHITE);
 
-  // --- Анимированная мордочка питомца слева (область x: 2..36, y: 17..50) ---
   int bobY = (int)(sin(now / 300.0) * 1.5);
   int cx = 19, cy = 34 + bobY;
 
@@ -1144,7 +1132,6 @@ void drawTamagotchiPage() {
     display.drawLine(cx + 2, cy + 7, cx + 5, cy + 4, SSD1306_WHITE);
   }
 
-  // --- Три компактные шкалы состояния справа от мордочки (x: 40..125) ---
   u8g2_for_adafruit_gfx.setCursor(40, 25);
   u8g2_for_adafruit_gfx.print("Еда");
   display.drawRect(74, 17, 51, 8, SSD1306_WHITE);
@@ -1229,7 +1216,6 @@ void updatePhysicsAndMood() {
   unsigned long now = millis();
   breathVal = sin(now / 800.0) * 1.5;
 
-  // Отключаем обычное моргание для специальных графических эмодзи
   bool isSpecialGraphic = (
     currentMood == MOOD_DEAD || currentMood == MOOD_HEART_EYES ||
     currentMood == MOOD_UWU || currentMood == MOOD_STAR_EYES || currentMood == MOOD_HAPPY_ARC ||
@@ -1295,7 +1281,6 @@ void drawEmoPage() {
   updatePhysicsAndMood();
   unsigned long now = millis();
 
-  // Верхние иконки-индикаторы настроения
   if (currentMood == MOOD_LOVE || currentMood == MOOD_BLUSH_HAPPY) display.drawBitmap(56, 0, bmp_heart, 16, 16, SSD1306_WHITE);
   else if (currentMood == MOOD_SLEEPY || currentMood == MOOD_TIRED) display.drawBitmap(110, 0, bmp_zzz, 16, 16, SSD1306_WHITE);
   else if (currentMood == MOOD_ANGRY) display.drawBitmap(56, 0, bmp_anger, 16, 16, SSD1306_WHITE);
@@ -1310,7 +1295,6 @@ void drawEmoPage() {
     display.drawBitmap(56, flapY, bmp_butterfly, 16, 16, SSD1306_WHITE);
   }
 
-  // Специальные графические глазки и эмодзи
   if (currentMood == MOOD_HEART_EYES) {
     int pulse = (sin(now / 150.0) > 0) ? 2 : 0;
     display.fillCircle(28, 26, 10 + pulse, SSD1306_WHITE); display.fillCircle(44, 26, 10 + pulse, SSD1306_WHITE);
@@ -1414,7 +1398,6 @@ void drawEmoPage() {
     }
   }
 
-  // Всплывающая плашка при смене характера тройным тапом
   if (now < charBannerUntil) {
     display.fillRect(0, 52, 128, 12, SSD1306_BLACK);
     display.drawRect(0, 52, 128, 12, SSD1306_WHITE);
@@ -1479,7 +1462,6 @@ void drawWorldClock() {
   if (isOfflineMode) display.print("Mode: Offline");
   else { display.print("App: "); display.print(WiFi.localIP().toString()); }
 }
-
 // =========================================================================
 // БЛОК 11: ЭКРАН 2 (ТЕКУЩАЯ ПОГОДА + ПРОГНОЗ НА 3 ДНЯ ПО ТАПУ)
 // =========================================================================
@@ -1496,7 +1478,7 @@ void drawWeatherCard() {
   if (c.length() > 9) c = c.substring(0, 8) + ".";
   display.print(c);
   display.setFont(&FreeSansBold18pt7b);
-  int tempInt = (int)round(temperature); // Корректное округление отрицательных температур
+  int tempInt = (int)round(temperature);
   display.setCursor(0, 48); display.print(tempInt);
   int16_t x1, y1; uint16_t w, h;
   display.getTextBounds(String(tempInt).c_str(), 0, 48, &x1, &y1, &w, &h);
@@ -1647,6 +1629,310 @@ void drawRpsPage() {
   u8g2_for_adafruit_gfx.print("Тап: бросить ещё раз");
 }
 // =========================================================================
+// БЛОК 12Г: ЭКРАН 7 — КАЛЕНДАРЬ ПРАЗДНИКОВ И ВЫХОДНЫХ РФ
+// =========================================================================
+int calMonthOffset = 0; // Смещение месяцев от текущего (листается по 1 тапу)
+
+// Возвращает название праздника РФ для заданного дня и месяца
+String getRuHolidayName(int d, int m) {
+  if (m == 1 && d >= 1 && d <= 8) {
+    if (d == 7) return "Рождество Христово";
+    return "Новогодние каникулы";
+  }
+  if (m == 2 && d == 23) return "День защитника Отечества";
+  if (m == 3 && d == 8)  return "Международный женский день";
+  if (m == 5 && d == 1)  return "Праздник Весны и Труда";
+  if (m == 5 && d == 9)  return "День Победы";
+  if (m == 6 && d == 12) return "День России";
+  if (m == 7 && d == 6)  return "День рождения Агуши!";
+  if (m == 11 && d == 4) return "День народного единства";
+  return "";
+}
+
+// Расчёт дня недели (0 = Пн, 6 = Вс)
+int getWeekdayMon0(int y, int m, int d) {
+  static int t[] = {0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4};
+  if (m < 3) y -= 1;
+  int w = (y + y/4 - y/100 + y/400 + t[m-1] + d) % 7;
+  return (w == 0) ? 6 : (w - 1);
+}
+
+int getDaysInMonth(int y, int m) {
+  if (m == 2) return ((y % 4 == 0 && y % 100 != 0) || (y % 400 == 0)) ? 29 : 28;
+  if (m == 4 || m == 6 || m == 9 || m == 11) return 30;
+  return 31;
+}
+
+void drawCalendarPage() {
+  struct tm t;
+  int curY = 2026, curM = 12, curD = 6;
+  if (getFastLocalTime(&t)) {
+    curY = t.tm_year + 1900;
+    curM = t.tm_mon + 1;
+    curD = t.tm_mday;
+  }
+
+  int totalMonths = (curY * 12 + (curM - 1)) + calMonthOffset;
+  int viewY = totalMonths / 12;
+  int viewM = (totalMonths % 12) + 1;
+
+  const char* monthNames[] = {
+    "ЯНВАРЬ", "ФЕВРАЛЬ", "МАРТ", "АПРЕЛЬ", "МАЙ", "ИЮНЬ",
+    "ИЮЛЬ", "АВГУСТ", "СЕНТЯБРЬ", "ОКТЯБРЬ", "НОЯБРЬ", "ДЕКАБРЬ"
+  };
+
+  display.fillRect(0, 0, 128, 11, SSD1306_WHITE);
+  u8g2_for_adafruit_gfx.setFont(u8g2_font_6x12_t_cyrillic);
+  u8g2_for_adafruit_gfx.setFontMode(1);
+  u8g2_for_adafruit_gfx.setForegroundColor(SSD1306_BLACK);
+  u8g2_for_adafruit_gfx.setCursor(4, 9);
+  u8g2_for_adafruit_gfx.print(monthNames[viewM - 1]);
+  u8g2_for_adafruit_gfx.print(" ");
+  u8g2_for_adafruit_gfx.print(viewY);
+
+  display.setFont(NULL);
+  display.setTextColor(SSD1306_WHITE);
+  const char* wd[] = {"Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"};
+  for (int i = 0; i < 7; i++) {
+    display.setCursor(3 + i * 18, 13);
+    display.print(wd[i]);
+  }
+
+  int firstWd = getWeekdayMon0(viewY, viewM, 1);
+  int daysCount = getDaysInMonth(viewY, viewM);
+  String activeHoliday = "";
+
+  if (calMonthOffset == 0) activeHoliday = getRuHolidayName(curD, curM);
+  if (activeHoliday.isEmpty()) {
+    for (int d = 1; d <= daysCount; d++) {
+      String h = getRuHolidayName(d, viewM);
+      if (!h.isEmpty()) { activeHoliday = String(d) + "." + String(viewM) + " " + h; break; }
+    }
+  }
+
+  int row = 0, col = firstWd;
+  for (int d = 1; d <= daysCount; d++) {
+    int x = 2 + col * 18;
+    int y = 22 + row * 7;
+    bool isToday = (calMonthOffset == 0 && d == curD);
+    bool isWeekend = (col >= 5);
+    bool isHoliday = !getRuHolidayName(d, viewM).isEmpty();
+
+    if (isToday) {
+      display.fillRect(x - 1, y - 1, 14, 8, SSD1306_WHITE);
+      display.setTextColor(SSD1306_BLACK);
+    } else {
+      display.setTextColor(SSD1306_WHITE);
+    }
+
+    display.setCursor(x + (d < 10 ? 3 : 0), y);
+    display.print(d);
+
+    if (!isToday && isWeekend) display.drawFastHLine(x + 1, y + 7, 10, SSD1306_WHITE);
+    if (!isToday && isHoliday) display.fillRect(x + 12, y, 2, 2, SSD1306_WHITE);
+
+    col++;
+    if (col > 6) { col = 0; row++; }
+  }
+
+  display.setTextColor(SSD1306_WHITE);
+  display.drawFastHLine(0, 54, 128, SSD1306_WHITE);
+  u8g2_for_adafruit_gfx.setForegroundColor(SSD1306_WHITE);
+  u8g2_for_adafruit_gfx.setCursor(2, 63);
+  if (!activeHoliday.isEmpty()) u8g2_for_adafruit_gfx.print(activeHoliday);
+  else u8g2_for_adafruit_gfx.print("Вых: Сб/Вс (Тап: след.)");
+}
+// =========================================================================
+// БЛОК 12Д: ЭКРАН 8 — ЦИФРОВОЙ КУБИК И МОНЕТКА ДЛЯ НАСТОЛЬНЫХ ИГР
+// =========================================================================
+int gameToolMode = 0; // 0 = Кубик D6, 1 = Монетка, 2 = Кубик D12, 3 = Кубик D20
+int gameToolVal = 6;
+bool gameToolSpinning = false;
+unsigned long gameToolSpinStart = 0;
+
+void rollGameTool(bool cycleNextMode) {
+  currentPage = 8;
+  if (cycleNextMode) {
+    gameToolMode = (gameToolMode + 1) % 4;
+  }
+  gameToolSpinning = true;
+  gameToolSpinStart = millis();
+  if (gameToolMode == 0) gameToolVal = random(1, 7);
+  else if (gameToolMode == 1) gameToolVal = random(0, 2);
+  else if (gameToolMode == 2) gameToolVal = random(1, 13);
+  else gameToolVal = random(1, 21);
+  lastUserInteraction = millis();
+}
+
+void drawDiceDots(int cx, int cy, int val) {
+  display.drawRoundRect(cx - 16, cy - 16, 32, 32, 5, SSD1306_WHITE);
+  display.drawRoundRect(cx - 15, cy - 15, 30, 30, 4, SSD1306_WHITE);
+  int r = 3;
+  if (val == 1 || val == 3 || val == 5) display.fillCircle(cx, cy, r, SSD1306_WHITE);
+  if (val >= 2) {
+    display.fillCircle(cx - 8, cy - 8, r, SSD1306_WHITE);
+    display.fillCircle(cx + 8, cy + 8, r, SSD1306_WHITE);
+  }
+  if (val >= 4) {
+    display.fillCircle(cx + 8, cy - 8, r, SSD1306_WHITE);
+    display.fillCircle(cx - 8, cy + 8, r, SSD1306_WHITE);
+  }
+  if (val == 6) {
+    display.fillCircle(cx - 8, cy, r, SSD1306_WHITE);
+    display.fillCircle(cx + 8, cy, r, SSD1306_WHITE);
+  }
+}
+
+void drawDiceCoinPage() {
+  unsigned long now = millis();
+  display.fillRect(0, 0, 128, 13, SSD1306_WHITE);
+  u8g2_for_adafruit_gfx.setFont(u8g2_font_6x12_t_cyrillic);
+  u8g2_for_adafruit_gfx.setFontMode(1);
+  u8g2_for_adafruit_gfx.setForegroundColor(SSD1306_BLACK);
+  u8g2_for_adafruit_gfx.setCursor(10, 10);
+
+  if (gameToolMode == 0) u8g2_for_adafruit_gfx.print("КУБИК D6 (1-6)");
+  else if (gameToolMode == 1) u8g2_for_adafruit_gfx.print("МОНЕТКА (ОРЁЛ/РЕШКА)");
+  else if (gameToolMode == 2) u8g2_for_adafruit_gfx.print("КУБИК D12 (1-12)");
+  else u8g2_for_adafruit_gfx.print("КУБИК D20 (1-20)");
+
+  int showVal = gameToolVal;
+  if (gameToolSpinning) {
+    unsigned long el = now - gameToolSpinStart;
+    if (el < 900) {
+      if (gameToolMode == 0) showVal = ((el / 90) % 6) + 1;
+      else if (gameToolMode == 1) showVal = (el / 90) % 2;
+      else if (gameToolMode == 2) showVal = ((el / 70) % 12) + 1;
+      else showVal = ((el / 60) % 20) + 1;
+      static int prevTick = -1;
+      if (showVal != prevTick) { prevTick = showVal; playNote(500 + (showVal % 6) * 140, 20); }
+    } else {
+      gameToolSpinning = false;
+      playHappySound();
+    }
+  }
+
+  display.setTextColor(SSD1306_WHITE);
+  if (gameToolMode == 0) {
+    drawDiceDots(64, 33, showVal);
+  } else if (gameToolMode == 1) {
+    int rx = gameToolSpinning ? (4 + abs((int)(sin(now / 60.0) * 14))) : 18;
+    display.drawCircle(64, 33, 17, SSD1306_WHITE);
+    display.drawRoundRect(64 - rx, 17, rx * 2, 32, rx, SSD1306_WHITE);
+    u8g2_for_adafruit_gfx.setForegroundColor(SSD1306_WHITE);
+    u8g2_for_adafruit_gfx.setCursor(49, 37);
+    u8g2_for_adafruit_gfx.print(showVal == 0 ? "ОРЁЛ" : "РЕШКА");
+  } else {
+    display.drawRoundRect(42, 16, 44, 34, 8, SSD1306_WHITE);
+    display.setFont(&FreeSansBold18pt7b);
+    String s = String(showVal);
+    int16_t x1, y1; uint16_t w, h;
+    display.getTextBounds(s.c_str(), 0, 0, &x1, &y1, &w, &h);
+    display.setCursor(64 - w / 2, 43);
+    display.print(s);
+  }
+
+  u8g2_for_adafruit_gfx.setForegroundColor(SSD1306_WHITE);
+  u8g2_for_adafruit_gfx.setCursor(8, 62);
+  u8g2_for_adafruit_gfx.print("Тап: сменить и бросить");
+}
+
+// =========================================================================
+// БЛОК 12Е: ЭКРАН 9 — АВТОИНФОРМЕР КУРСОВ ВАЛЮТ (USD, EUR, BTC)
+// =========================================================================
+float rateUsdRub = 0.0;
+float rateEurRub = 0.0;
+float rateBtcUsd = 0.0;
+unsigned long lastRatesUpdate = 0;
+
+void fetchCurrencyRates() {
+  if (isOfflineMode || WiFi.status() != WL_CONNECTED) return;
+
+  WiFiClientSecure client;
+  client.setInsecure();
+  client.setTimeout(12);
+  HTTPClient http;
+  http.setReuse(false);
+  http.setTimeout(12000);
+
+  String dot = ".";
+  String fiatUrl = "https://open" + dot + "er-api" + dot + "com/v6/latest/USD";
+  if (http.begin(client, fiatUrl)) {
+    if (http.GET() == 200) {
+      JSONVar data = JSON.parse(http.getString());
+      if (JSON.typeof(data["rates"]) == "object") {
+        double rub = double(data["rates"]["RUB"]);
+        double eur = double(data["rates"]["EUR"]);
+        if (rub > 1.0) {
+          rateUsdRub = (float)rub;
+          if (eur > 0.01) rateEurRub = (float)(rub / eur);
+        }
+      }
+    }
+    http.end();
+  }
+
+  String btcUrl = "https://api" + dot + "coinbase" + dot + "com/v2/prices/BTC-USD/spot";
+  if (http.begin(client, btcUrl)) {
+    if (http.GET() == 200) {
+      JSONVar data = JSON.parse(http.getString());
+      if (JSON.typeof(data["data"]["amount"]) == "string") {
+        String amt = (const char*)data["data"]["amount"];
+        rateBtcUsd = amt.toFloat();
+      }
+    }
+    http.end();
+  }
+
+  lastRatesUpdate = millis();
+}
+
+void drawAutoInformerPage() {
+  unsigned long now = millis();
+  if (!isOfflineMode && WiFi.status() == WL_CONNECTED && (rateUsdRub == 0.0 || now - lastRatesUpdate > 1800000UL)) {
+    display.fillRect(0, 0, 128, 13, SSD1306_WHITE);
+    u8g2_for_adafruit_gfx.setFont(u8g2_font_6x12_t_cyrillic);
+    u8g2_for_adafruit_gfx.setFontMode(1);
+    u8g2_for_adafruit_gfx.setForegroundColor(SSD1306_BLACK);
+    u8g2_for_adafruit_gfx.setCursor(16, 10);
+    u8g2_for_adafruit_gfx.print("ОБНОВЛЯЮ КУРСЫ...");
+    display.display();
+    fetchCurrencyRates();
+    lastUserInteraction = millis();
+  }
+
+  display.fillRect(0, 0, 128, 13, SSD1306_WHITE);
+  u8g2_for_adafruit_gfx.setFont(u8g2_font_6x12_t_cyrillic);
+  u8g2_for_adafruit_gfx.setFontMode(1);
+  u8g2_for_adafruit_gfx.setForegroundColor(SSD1306_BLACK);
+  u8g2_for_adafruit_gfx.setCursor(18, 10);
+  u8g2_for_adafruit_gfx.print("КУРСЫ ВАЛЮТ");
+
+  u8g2_for_adafruit_gfx.setForegroundColor(SSD1306_WHITE);
+  if (isOfflineMode || WiFi.status() != WL_CONNECTED) {
+    u8g2_for_adafruit_gfx.setCursor(10, 36);
+    u8g2_for_adafruit_gfx.print("Нет сети (Офлайн)");
+  } else {
+    u8g2_for_adafruit_gfx.setCursor(4, 26);
+    u8g2_for_adafruit_gfx.print("$ USD: ");
+    u8g2_for_adafruit_gfx.print(rateUsdRub > 0 ? String(rateUsdRub, 2) + " ₽" : "...");
+
+    u8g2_for_adafruit_gfx.setCursor(4, 40);
+    u8g2_for_adafruit_gfx.print("€ EUR: ");
+    u8g2_for_adafruit_gfx.print(rateEurRub > 0 ? String(rateEurRub, 2) + " ₽" : "...");
+
+    u8g2_for_adafruit_gfx.setCursor(4, 54);
+    u8g2_for_adafruit_gfx.print("₿ BTC: ");
+    u8g2_for_adafruit_gfx.print(rateBtcUsd > 0 ? String((long)round(rateBtcUsd)) + " $" : "...");
+  }
+
+  display.drawFastHLine(0, 56, 128, SSD1306_WHITE);
+  display.setFont(NULL);
+  display.setTextColor(SSD1306_WHITE);
+  display.setCursor(16, 57);
+  display.print("[Tap: Refresh]");
+}
+// =========================================================================
 // БЛОК 13: СКРИНСЕЙВЕРЫ (4 БАЗОВЫХ + ПРАЗДНИЧНЫЕ В СВОИ ДАТЫ)
 // =========================================================================
 int getHolidayScreenCode() {
@@ -1739,7 +2025,7 @@ void drawScreensaverMode() {
   }
 }
 // =========================================================================
-// БЛОК 14А: ВЕБ-ПРИЛОЖЕНИЕ AGUSHA APP (С ВЫБОРОМ ГОРОДА И ЧАСОВОГО ПОЯСА)
+// БЛОК 14А: ВЕБ-ПРИЛОЖЕНИЕ AGUSHA APP (ВСЕ 10 ЭКРАНОВ + ВЫБОР ГОРОДА)
 // =========================================================================
 void handleAppPage() {
   server.setContentLength(CONTENT_LENGTH_UNKNOWN);
@@ -1792,15 +2078,18 @@ void handleAppPage() {
 
   server.sendContent(F(
     "</button></div></div>"
-    "<div class='card'><div class='title'>Все 7 экранов и скринсейверы</div><div class='grid3'>"
+    "<div class='card'><div class='title'>Все 10 экранов и скринсейверы</div><div class='grid3'>"
     "<button onclick=\"cmd('page=0')\">0. Глаза</button>"
     "<button onclick=\"cmd('page=1')\">1. Часы</button>"
     "<button onclick=\"cmd('page=2')\">2. Погода</button>"
     "<button class='accent' onclick=\"cmd('joke=1')\">3. Шутка ИИ</button>"
     "<button class='accent' onclick=\"cmd('cat=1')\">4. Арт / Смайл</button>"
     "<button onclick=\"cmd('rps=1')\">5. Игра К-Н-Б</button>"
-    "</div><div class='grid' style='margin-top:8px'>"
     "<button class='tama' onclick=\"cmd('page=6')\">6. Тамагочи</button>"
+    "<button onclick=\"cmd('page=7')\">7. Календарь</button>"
+    "<button onclick=\"cmd('dice=1')\">8. Кубик/Монета</button>"
+    "</div><div class='grid' style='margin-top:8px'>"
+    "<button class='accent' onclick=\"cmd('page=9')\">9. Курсы валют</button>"
     "<button class='accent' onclick=\"cmd('saver=1')\">Скринсейвер</button>"
     "</div></div>"
     "<div class='card'><div class='title'>Характер Agusha (6 режимов)</div><div class='grid3'>"
@@ -1860,8 +2149,6 @@ void handleAppPage() {
   ));
   server.sendContent("");
 }
-
-
 // =========================================================================
 // БЛОК 14Б: ОБРАБОТЧИКИ КОМАНД ПУЛЬТА, ЧАТА, ГОРОДА И КЛЮЧА ИИ
 // =========================================================================
@@ -1970,13 +2257,16 @@ void handleAppCmd() {
   }
   if (server.hasArg("page")) {
     int p = server.arg("page").toInt();
-    if (p >= 0 && p <= 6) {
+    if (p >= 0 && p <= 9) {
       if (currentPage == 1 && p == 1) clockSubPage = (clockSubPage + 1) % 2;
       else if (currentPage == 2 && p == 2) weatherSubPage = (weatherSubPage + 1) % 2;
+      else if (currentPage == 7 && p == 7) calMonthOffset = (calMonthOffset + 1) % 12;
+      else if (currentPage == 9 && p == 9) rateUsdRub = 0.0;
       else {
         currentPage = p;
         clockSubPage = 0;
         weatherSubPage = 0;
+        calMonthOffset = 0;
       }
       playTapSound();
     }
@@ -1991,6 +2281,9 @@ void handleAppCmd() {
     hasAiCat = false;
     currentPage = 4;
     playTapSound();
+  }
+  if (server.hasArg("dice")) {
+    rollGameTool(currentPage == 8);
   }
   if (server.hasArg("char")) {
     int c = server.arg("char").toInt();
@@ -2047,7 +2340,7 @@ void handleAppChat() {
 }
 
 // =========================================================================
-// БЛОК 15: СЕНСОР TTP223 (7 ЭКРАНОВ, 6 ХАРАКТЕРОВ И РАНДОМ БЕЗ ПОВТОРОВ)
+// БЛОК 15: СЕНСОР TTP223 (10 ЭКРАНОВ, 6 ХАРАКТЕРОВ И РАНДОМ БЕЗ ПОВТОРОВ)
 // =========================================================================
 void handleTouch() {
   bool currentPinState = digitalRead(TOUCH_PIN);
@@ -2076,10 +2369,12 @@ void handleTouch() {
     lastUserInteraction = now;
     if ((now - pressStartTime > LONG_PRESS_TIME) && !isLongPressHandled) {
       playTapSound();
-      currentPage = (currentPage + 1) % 7;
+      currentPage = (currentPage + 1) % 10;
       clockSubPage = 0;
       weatherSubPage = 0;
+      calMonthOffset = 0;
       if (currentPage == 5) startRpsGame();
+      else if (currentPage == 8) rollGameTool(false);
       isLongPressHandled = true;
       tapCounter = 0;
     }
@@ -2130,6 +2425,14 @@ void handleTouch() {
       } else if (currentPage == 6) {
         if (tamaSleeping) toggleSleepTamagotchi();
         else feedTamagotchi();
+      } else if (currentPage == 7) {
+        calMonthOffset = (calMonthOffset + 1) % 12;
+        playTapSound();
+      } else if (currentPage == 8) {
+        rollGameTool(true);
+      } else if (currentPage == 9) {
+        rateUsdRub = 0.0;
+        playTapSound();
       }
     }
     tapCounter = 0;
@@ -2138,12 +2441,9 @@ void handleTouch() {
 // =========================================================================
 // БЛОК 16: ПРИВЕТСТВЕННАЯ ЗАСТАВКА С МЕЛОДИЕЙ, SETUP() И ГЛАВНЫЙ ЦИКЛ LOOP()
 // =========================================================================
-
-// Красивая праздничная заставка с синхронной волшебной мелодией при включении
 void playBootAnimation() {
   display.setTextColor(SSD1306_WHITE);
 
-  // Этап 1: Плавное раскрытие рамки экрана из центра
   for (int i = 2; i <= 32; i += 4) {
     display.clearDisplay();
     display.drawRoundRect(64 - i * 2, 32 - i, i * 4, i * 2, 6, SSD1306_WHITE);
@@ -2151,7 +2451,6 @@ void playBootAnimation() {
     delay(18);
   }
 
-  // Ноты волшебной приветственной мелодии (играют синхронно с кадрами анимации)
   const int bootNotes[] = {
     523, 659, 784, 1047, 0,
     988, 1047, 1319, 0,
@@ -2165,15 +2464,11 @@ void playBootAnimation() {
     65, 65, 90, 160, 50
   };
 
-  // Этап 2: Появление короны, мордочки Агуши, мерцающих звёздочек и сердечек
   for (int step = 0; step < 18; step++) {
     display.clearDisplay();
     display.drawRoundRect(0, 0, 128, 64, 6, SSD1306_WHITE);
-
-    // Корона над логотипом
     display.drawBitmap(56, 4, bmp_crown, 16, 16, SSD1306_WHITE);
 
-    // Боковые сердечки и звёздочки, попеременно мерцающие
     if (step % 2 == 0) {
       display.drawBitmap(8, 10, bmp_heart, 16, 16, SSD1306_WHITE);
       display.drawBitmap(104, 10, bmp_heart, 16, 16, SSD1306_WHITE);
@@ -2184,14 +2479,12 @@ void playBootAnimation() {
       display.drawBitmap(104, 10, bmp_star, 16, 16, SSD1306_WHITE);
     }
 
-    // Крупный логотип AGUSHA по центру
     display.setFont(&FreeSansBold9pt7b);
     int16_t x1, y1; uint16_t w, h;
     display.getTextBounds("AGUSHA", 0, 0, &x1, &y1, &w, &h);
     display.setCursor((SCREEN_WIDTH - w) / 2, 36);
     display.print("AGUSHA");
 
-    // Милая улыбочка и румянец под именем
     display.drawLine(54, 43, 58, 47, SSD1306_WHITE);
     display.drawLine(58, 47, 64, 44, SSD1306_WHITE);
     display.drawLine(64, 44, 70, 47, SSD1306_WHITE);
@@ -2199,14 +2492,12 @@ void playBootAnimation() {
     display.drawLine(42, 43, 45, 40, SSD1306_WHITE); display.drawLine(46, 43, 49, 40, SSD1306_WHITE);
     display.drawLine(79, 43, 82, 40, SSD1306_WHITE); display.drawLine(83, 43, 86, 40, SSD1306_WHITE);
 
-    // Анимированная полоска загрузки внизу
     int barW = map(step, 0, 17, 4, 96);
     display.drawRoundRect(15, 52, 98, 6, 2, SSD1306_WHITE);
     display.fillRect(16, 53, barW, 4, SSD1306_WHITE);
 
     display.display();
 
-    // Проигрываем очередную ноту мелодии прямо во время показа кадра
     if (!soundMuted && !isSilentNightTime()) {
       playNote(bootNotes[step], bootDurs[step]);
     } else {
@@ -2217,7 +2508,7 @@ void playBootAnimation() {
 
 void setup() {
   Serial.begin(115200);
-  randomSeed(esp_random()); // Аппаратный генератор случайных чисел ESP32
+  randomSeed(esp_random());
 
   Wire.begin(SDA_PIN, SCL_PIN);
   pinMode(TOUCH_PIN, INPUT);
@@ -2234,20 +2525,15 @@ void setup() {
 
   loadConfig();
   loadTamagotchi();
-  reshuffleMoodBag(); // Перемешиваем колоду из 29 эмоций без повторов
+  reshuffleMoodBag();
   leftEye.init(18, 14, 36, 36);
   rightEye.init(74, 14, 36, 36);
 
-  // Запускаем украшенную приветственную заставку с мелодией
   playBootAnimation();
 
-  // Умный запуск Wi-Fi (сохранённая -> открытая -> выбор запароленной -> автономный режим)
   bool connected = smartConnectWiFi();
-
-  // Если открылся портал выбора запароленной сети — ждём действий пользователя в loop()
   if (inConfigMode) return;
 
-  // Если Wi-Fi подключён — настраиваем время, mDNS, веб-приложение и погоду
   if (connected && !isOfflineMode) {
     configTime(0, 0, ntpServer);
     setenv("TZ", tzString.isEmpty() ? "YEKT-5" : tzString.c_str(), 1);
@@ -2266,7 +2552,6 @@ void setup() {
     getWeatherAndForecast();
   }
 
-  // Начальная случайная шутка из расширенной коллекции (30 шт.)
   int thoughtsCount = sizeof(offlineThoughts) / sizeof(offlineThoughts[0]);
   offlineThoughtIdx = random(0, thoughtsCount);
   aiThought = String(offlineThoughts[offlineThoughtIdx]);
@@ -2278,18 +2563,15 @@ void setup() {
 }
 
 void loop() {
-  // Если активен портал выбора запароленной сети — обслуживаем только его
   if (inConfigMode) {
     server.handleClient();
     return;
   }
 
-  // Если есть подключение к Wi-Fi — обслуживаем веб-приложение Agusha App
   if (!isOfflineMode && WiFi.status() == WL_CONNECTED) {
     server.handleClient();
   }
 
-  // Обработка отложенного запроса в чат ИИ из браузера
   if (pendingChatRequest) {
     delay(60);
     String prompt = "Ты добрый мини-робот Agusha (общение с ребёнком, строго 0+). Тебе написали: " + pendingChatText +
@@ -2315,7 +2597,6 @@ void loop() {
     playHappySound();
   }
 
-  // Обработка запроса новой шутки из веб-приложения
   if (pendingJokeRequest) {
     delay(60);
     pendingJokeRequest = false;
@@ -2326,7 +2607,6 @@ void loop() {
   unsigned long now = millis();
   handleTouch();
 
-  // Автоматический ночной режим яркости (21:30 – 06:30)
   static int lastNightState = -1;
   int currentNightState = isSilentNightTime() ? 1 : 0;
   if (currentNightState != lastNightState) {
@@ -2338,26 +2618,30 @@ void loop() {
 
   updateTamagotchiNeeds();
 
-  // Автовозврат на глазки: для Тамагочи (6) через 1 минуту, для остальных (кроме глаз 0, шуток/чата 3 и арта 4) через 10 секунд
-  unsigned long returnTimeout = (currentPage == 6) ? 60000UL : INACTIVITY_TIMEOUT_MS;
-  if (!autoScreensaverActive && currentPage != 0 && currentPage != 3 && currentPage != 4 && (now - lastUserInteraction > returnTimeout)) {
+  // Автовозврат на глазки:
+  // - Экраны 6 (Тамагочи), 7 (Календарь) и 8 (Кубик/Монетка) -> через 1 минуту (60 000 мс)
+  // - Экраны 0 (Глаза), 3 (Шутки/Чат ИИ), 4 (Арт/Смайл) и 9 (Курсы валют) -> НЕ сбрасываются (висят до скринсейвера 5 мин)
+  // - Остальные экраны (1, 2, 5) -> через 10 секунд (10 000 мс)
+  unsigned long returnTimeout = (currentPage == 6 || currentPage == 7 || currentPage == 8) ? 60000UL : INACTIVITY_TIMEOUT_MS;
+  bool keepUntilScreensaver = (currentPage == 0 || currentPage == 3 || currentPage == 4 || currentPage == 9);
+  if (!autoScreensaverActive && !keepUntilScreensaver && (now - lastUserInteraction > returnTimeout)) {
     currentPage = 0;
     clockSubPage = 0;
     weatherSubPage = 0;
+    calMonthOffset = 0;
     tapCounter = 0;
     lastSaccade = 0;
     playTapSound();
   }
 
-  // Переход в режим скринсейвера через 5 минут простоя (в том числе после шуток, чата ИИ и генерации арта)
+  // Переход в режим скринсейвера через 5 минут простоя (включая экраны ИИ и Курсы валют)
   if (!autoScreensaverActive && (now - lastUserInteraction > SCREENSAVER_IDLE_MS)) {
     autoScreensaverActive = true;
-    currentPage = 0; // Запоминаем экран глазок для выхода по тачу
+    currentPage = 0;
     lastScreensaverSwitch = now;
     screensaverType = 0;
   }
 
-  // Почасовой сигнал (с 08:00 до 22:00)
   struct tm t;
   if (getFastLocalTime(&t)) {
     if (t.tm_min == 0 && t.tm_sec < 3 && t.tm_hour != lastChimeHour) {
@@ -2366,22 +2650,20 @@ void loop() {
     }
   }
 
-  // Автосмена эмоций каждые 7 секунд без повторов подряд
+  // Автосмена всех 29 глазок каждые 7 секунд строго без повторов подряд
   if (now - lastRandomMood > AUTO_EYE_SHUFFLE_MS) {
     lastRandomMood = now;
-    if (!tamaSleeping && tamaHunger >= 20 && tamaEnergy >= 15) {
-      currentMood = pickMoodByCharacter();
+    if (!tamaSleeping) {
+      currentMood = getNextUniqueRandomMood();
     }
     lastSaccade = 0;
   }
 
-  // Фоновое обновление погоды (раз в 10 мин) и шуток (раз в 3 мин) при наличии интернета
   if (!isOfflineMode && currentPage == 0 && !autoScreensaverActive) {
     if (now - lastWeatherUpdate > 600000UL) { getWeatherAndForecast(); lastWeatherUpdate = now; }
     if (now - lastAiUpdate > 180000UL) { fetchAiThought(); lastAiUpdate = now; }
   }
 
-  // Отрисовка активного экрана
   display.clearDisplay();
   if (autoScreensaverActive) {
     drawScreensaverMode();
@@ -2400,6 +2682,9 @@ void loop() {
       case 4: drawAiCatPage(); break;
       case 5: drawRpsPage(); break;
       case 6: drawTamagotchiPage(); break;
+      case 7: drawCalendarPage(); break;
+      case 8: drawDiceCoinPage(); break;
+      case 9: drawAutoInformerPage(); break;
     }
   }
   display.display();
