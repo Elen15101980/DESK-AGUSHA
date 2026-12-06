@@ -778,7 +778,9 @@ String askPollinationsAI(String prompt, int timeoutMs, bool bypassCooldown = fal
     body["temperature"] = 0.7;
     body["max_tokens"] = 500;
     if (aiProvider == 0) {
-      body["thinking"]["type"] = "disabled";
+      JSONVar thinkingObj;
+      thinkingObj["type"] = "disabled";
+      body["thinking"] = thinkingObj;
     }
 
     int code = http.POST(JSON.stringify(body));
@@ -813,6 +815,7 @@ String askPollinationsAI(String prompt, int timeoutMs, bool bypassCooldown = fal
   }
   return "";
 }
+
 // =========================================================================
 // БЛОК 7: ДЕТСКИЕ ШУТКИ (0+, ВКЛЮЧАЯ ДЛЯ ДЕВОЧЕК) И 16 ПИКСЕЛЬ-АРТОВ
 // =========================================================================
@@ -1848,40 +1851,65 @@ unsigned long lastRatesUpdate = 0;
 void fetchCurrencyRates() {
   if (isOfflineMode || WiFi.status() != WL_CONNECTED) return;
 
-  WiFiClientSecure client;
-  client.setInsecure();
-  client.setTimeout(12);
-  HTTPClient http;
-  http.setReuse(false);
-  http.setTimeout(12000);
-
   String dot = ".";
-  String fiatUrl = "https://open" + dot + "er-api" + dot + "com/v6/latest/USD";
-  if (http.begin(client, fiatUrl)) {
-    if (http.GET() == 200) {
-      JSONVar data = JSON.parse(http.getString());
-      if (JSON.typeof(data["rates"]) == "object") {
-        double rub = double(data["rates"]["RUB"]);
-        double eur = double(data["rates"]["EUR"]);
-        if (rub > 1.0) {
-          rateUsdRub = (float)rub;
-          if (eur > 0.01) rateEurRub = (float)(rub / eur);
+
+  // 1. Курсы доллара и евро ЦБ РФ (раздельный HTTPS-клиент)
+  {
+    WiFiClientSecure client1;
+    client1.setInsecure();
+    client1.setTimeout(15);
+    HTTPClient http1;
+    http1.setReuse(false);
+    http1.setTimeout(15000);
+    http1.addHeader("User-Agent", "Mozilla/5.0");
+
+    String cbrUrl = "https://www" + dot + "cbr-xml-daily" + dot + "ru/daily_json" + dot + "js";
+    if (http1.begin(client1, cbrUrl)) {
+      int code = http1.GET();
+      if (code == 200) {
+        String payload = http1.getString();
+        // Быстрый и экономный поиск значений USD и EUR без перегрузки RAM большим JSON
+        int usdPos = payload.indexOf("\"USD\"");
+        if (usdPos > 0) {
+          int valPos = payload.indexOf("\"Value\":", usdPos);
+          if (valPos > 0) rateUsdRub = payload.substring(valPos + 8, valPos + 18).toFloat();
+        }
+        int eurPos = payload.indexOf("\"EUR\"");
+        if (eurPos > 0) {
+          int valPos = payload.indexOf("\"Value\":", eurPos);
+          if (valPos > 0) rateEurRub = payload.substring(valPos + 8, valPos + 18).toFloat();
         }
       }
+      http1.end();
     }
-    http.end();
+    client1.stop();
   }
 
-  String btcUrl = "https://api" + dot + "coinbase" + dot + "com/v2/prices/BTC-USD/spot";
-  if (http.begin(client, btcUrl)) {
-    if (http.GET() == 200) {
-      JSONVar data = JSON.parse(http.getString());
-      if (JSON.typeof(data["data"]["amount"]) == "string") {
-        String amt = (const char*)data["data"]["amount"];
-        rateBtcUsd = amt.toFloat();
+  delay(50);
+
+  // 2. Курс Bitcoin (BTC/USD) через публичный спот Coinbase (отдельный HTTPS-клиент)
+  {
+    WiFiClientSecure client2;
+    client2.setInsecure();
+    client2.setTimeout(15);
+    HTTPClient http2;
+    http2.setReuse(false);
+    http2.setTimeout(15000);
+    http2.addHeader("User-Agent", "Mozilla/5.0");
+
+    String btcUrl = "https://api" + dot + "coinbase" + dot + "com/v2/prices/BTC-USD/spot";
+    if (http2.begin(client2, btcUrl)) {
+      int code = http2.GET();
+      if (code == 200) {
+        JSONVar data = JSON.parse(http2.getString());
+        if (JSON.typeof(data["data"]["amount"]) == "string") {
+          String amt = (const char*)data["data"]["amount"];
+          rateBtcUsd = amt.toFloat();
+        }
       }
+      http2.end();
     }
-    http.end();
+    client2.stop();
   }
 
   lastRatesUpdate = millis();
@@ -1898,6 +1926,8 @@ void drawAutoInformerPage() {
     u8g2_for_adafruit_gfx.print("ОБНОВЛЯЮ КУРСЫ...");
     display.display();
     fetchCurrencyRates();
+    // Ставим защитную метку, чтобы при временной недоступности сети не уходить в бесконечный цикл
+    if (rateUsdRub == 0.0) rateUsdRub = -1.0;
     lastUserInteraction = millis();
   }
 
@@ -1915,15 +1945,15 @@ void drawAutoInformerPage() {
   } else {
     u8g2_for_adafruit_gfx.setCursor(4, 26);
     u8g2_for_adafruit_gfx.print("$ USD: ");
-    u8g2_for_adafruit_gfx.print(rateUsdRub > 0 ? String(rateUsdRub, 2) + " ₽" : "...");
+    u8g2_for_adafruit_gfx.print(rateUsdRub > 0 ? String(rateUsdRub, 2) + " ₽" : "Нет данных");
 
     u8g2_for_adafruit_gfx.setCursor(4, 40);
     u8g2_for_adafruit_gfx.print("€ EUR: ");
-    u8g2_for_adafruit_gfx.print(rateEurRub > 0 ? String(rateEurRub, 2) + " ₽" : "...");
+    u8g2_for_adafruit_gfx.print(rateEurRub > 0 ? String(rateEurRub, 2) + " ₽" : "Нет данных");
 
     u8g2_for_adafruit_gfx.setCursor(4, 54);
     u8g2_for_adafruit_gfx.print("₿ BTC: ");
-    u8g2_for_adafruit_gfx.print(rateBtcUsd > 0 ? String((long)round(rateBtcUsd)) + " $" : "...");
+    u8g2_for_adafruit_gfx.print(rateBtcUsd > 0 ? String((long)round(rateBtcUsd)) + " $" : "Нет данных");
   }
 
   display.drawFastHLine(0, 56, 128, SSD1306_WHITE);
@@ -1932,6 +1962,7 @@ void drawAutoInformerPage() {
   display.setCursor(16, 57);
   display.print("[Tap: Refresh]");
 }
+
 // =========================================================================
 // БЛОК 13: СКРИНСЕЙВЕРЫ (4 БАЗОВЫХ + ПРАЗДНИЧНЫЕ В СВОИ ДАТЫ)
 // =========================================================================
