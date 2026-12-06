@@ -1926,6 +1926,7 @@ void handleAppCmd() {
     int totalSavers = (getHolidayScreenCode() > 0) ? 5 : 4;
     if (!autoScreensaverActive) {
       autoScreensaverActive = true;
+      currentPage = 0;
       screensaverType = 0;
     } else {
       screensaverType = (screensaverType + 1) % totalSavers;
@@ -1936,7 +1937,11 @@ void handleAppCmd() {
     return;
   }
 
-  autoScreensaverActive = false;
+  // При любой другой команде с веб-пульта выходим из скринсейвера и открываем запрошенный экран
+  if (autoScreensaverActive) {
+    autoScreensaverActive = false;
+    currentPage = 0;
+  }
 
   // Сброс сохранённого Wi-Fi и перезагрузка в меню выбора сетей
   if (server.hasArg("resetwifi")) {
@@ -2036,7 +2041,6 @@ void handleAppChat() {
   lastUserInteraction = millis();
   server.send(200, "text/plain; charset=utf-8", "OK");
 }
-
 
 // =========================================================================
 // БЛОК 15: СЕНСОР TTP223 (7 ЭКРАНОВ, 6 ХАРАКТЕРОВ И РАНДОМ БЕЗ ПОВТОРОВ)
@@ -2301,6 +2305,7 @@ void loop() {
     aiThought = reply;
     currentPage = 3;
     currentMood = MOOD_EXCITED;
+    autoScreensaverActive = false;
     lastUserInteraction = millis();
     pendingChatRequest = false;
     playHappySound();
@@ -2329,7 +2334,7 @@ void loop() {
 
   updateTamagotchiNeeds();
 
-  // Автовозврат на глазки: для Тамагочи (6) через 1 минуту, для остальных (кроме глаз 0, шуток 3, арта 4) через 10 секунд
+  // Автовозврат на глазки: для Тамагочи (6) через 1 минуту, для остальных (кроме глаз 0, шуток/чата 3 и арта 4) через 10 секунд
   unsigned long returnTimeout = (currentPage == 6) ? 60000UL : INACTIVITY_TIMEOUT_MS;
   if (!autoScreensaverActive && currentPage != 0 && currentPage != 3 && currentPage != 4 && (now - lastUserInteraction > returnTimeout)) {
     currentPage = 0;
@@ -2340,9 +2345,10 @@ void loop() {
     playTapSound();
   }
 
-  // Переход в режим скринсейвера через 5 минут простоя
+  // Переход в режим скринсейвера через 5 минут простоя (в том числе после шуток, чата ИИ и генерации арта)
   if (!autoScreensaverActive && (now - lastUserInteraction > SCREENSAVER_IDLE_MS)) {
     autoScreensaverActive = true;
+    currentPage = 0; // Запоминаем экран глазок для выхода по тачу
     lastScreensaverSwitch = now;
     screensaverType = 0;
   }
