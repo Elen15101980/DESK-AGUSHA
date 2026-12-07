@@ -92,7 +92,7 @@ const unsigned char bmp_butterfly[] PROGMEM = { 0x00, 0x00, 0x24, 0x24, 0x72, 0x
 // =========================================================================
 // БЛОК 3: ЗВУКОВОЙ ДВИЖОК (LEDCSETUP 2.0.17), МЕЛОДИИ ХАРАКТЕРОВ И РАСТЕНИЯ
 // =========================================================================
-bool soundMuted = false; // Флаг ручного отключения звука через веб-приложение
+int soundVolume = 15; // Громкость по умолчанию 15% (в 2 раза тише)
 
 // Проверка ночного тихого режима: с 21:30 до 06:30 Пиксель не пищит
 bool isSilentNightTime() {
@@ -107,13 +107,15 @@ bool isSilentNightTime() {
   return (currentMinutes >= silentStart || currentMinutes < silentEnd);
 }
 
-// Генерация звука на пассивном пьезо-зуммере (ШИМ-канал 0 ядра ESP32 v2.0.17)
+// Генерация звука на пассивном пьезо-зуммере с учётом уровня громкости (0..100%)
 void playNote(int freq, int dur) {
-  if (soundMuted || isSilentNightTime()) return;
+  if (soundVolume <= 0 || isSilentNightTime()) return;
   if (freq > 0) {
+    // Преобразуем 1..100% в скважность ШИМ 1..64 (в 2 раза тише и мягче прежнего)
+    int duty = map(constrain(soundVolume, 1, 100), 1, 100, 1, 64);
     ledcSetup(0, freq, 8);
     ledcAttachPin(BUZZER_PIN, 0);
-    ledcWrite(0, 128);
+    ledcWrite(0, duty);
     delay(dur);
     ledcWrite(0, 0);
     ledcDetachPin(BUZZER_PIN);
@@ -173,6 +175,7 @@ void playRandomMelody() {
   else if (r == 9) playHourlyMelody();
   else playHappySound();
 }
+
 // =========================================================================
 // БЛОК 4: ЭКРАНЫ (11 ШТУК), 6 ХАРАКТЕРОВ ПО 10 ГЛАЗОК И МЕШОК БЕЗ ПОВТОРОВ
 // =========================================================================
@@ -346,9 +349,8 @@ bool getFastLocalTime(struct tm* info) {
   localtime_r(&now, info);
   return true;
 }
-
 // =========================================================================
-// БЛОК 5: НАСТРОЙКИ NVS И ДВОЙНОЙ WI-FI (AP + STA, ВСЕГДА ДОСТУПНЫЙ ПУЛЬТ)
+// БЛОК 5: НАСТРОЙКИ NVS И УМНЫЙ WI-FI (ЧИСТЫЙ STA ПРИ ПОДКЛЮЧЕНИИ)
 // =========================================================================
 #define CONFIG_AP_SSID "Pixel-Setup"
 #define CONFIG_AP_PASS "12345678"
@@ -396,7 +398,8 @@ void loadConfig() {
   affectionLevel   = prefs.getInt("affection", 50);
   aiApiKey         = prefs.getString("ai_key", "");
   aiProvider       = prefs.getInt("ai_prov", 0);
-  soundMuted       = prefs.getBool("muted", false);
+  int defaultVol   = prefs.getBool("muted", false) ? 0 : 15;
+  soundVolume      = constrain(prefs.getInt("vol", defaultVol), 0, 100);
   prefs.end();
 }
 
@@ -523,6 +526,8 @@ bool smartConnectWiFi() {
 
     if (WiFi.status() == WL_CONNECTED) {
       isOfflineMode = false;
+      WiFi.softAPdisconnect(true); // Отключаем внутреннюю точку доступа, чтобы не мешала смартфону
+      WiFi.mode(WIFI_STA);         // Переводим ESP32 в чистый режим клиента
       String ipStr = WiFi.localIP().toString();
 
       display.clearDisplay();
@@ -2141,10 +2146,11 @@ void drawScreensaverMode() {
 }
 
 // =========================================================================
-// БЛОК 14А: ВЕБ-ПРИЛОЖЕНИЕ PIXEL APP (11 ЭКРАНОВ + ТАМАГОЧИ-РАСТЕНИЕ)
+// БЛОК 14А: ВЕБ-ПРИЛОЖЕНИЕ PIXEL APP (11 ЭКРАНОВ + ТАМАГОЧИ + ГРОМКОСТЬ)
 // =========================================================================
 void handleAppPage() {
   server.setContentLength(CONTENT_LENGTH_UNKNOWN);
+  server.sendHeader("Cache-Control", "no-cache, no-store, must-revalidate");
   server.send(200, "text/html; charset=utf-8", "");
 
   server.sendContent(F(
@@ -2158,11 +2164,13 @@ void handleAppPage() {
     ".sub{font-size:11px;color:#64748b;margin:-4px 0 8px}"
     ".grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}"
     ".grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}"
+    ".grid4{display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:6px}"
     "button{background:#334155;color:#fff;border:none;padding:12px 6px;border-radius:10px;font-size:13px;font-weight:600;cursor:pointer}"
     "button:active{background:#0284c7;transform:scale(.96)}"
     ".accent{background:#0284c7}.tama{background:#059669}.mute{background:#b45309}.danger{background:#be123c}"
-    ".row{display:flex;gap:8px;margin-bottom:8px}"
-    "input,select,textarea{flex:1;padding:12px;border-radius:10px;border:1px solid #475569;background:#0f172a;color:#fff;font-size:15px;width:100%;box-sizing:border-box;font-family:inherit}"
+    ".row{display:flex;gap:8px;margin-bottom:8px;align-items:center}"
+    "input[type=text],input[type=password],select,textarea{flex:1;padding:12px;border-radius:10px;border:1px solid #475569;background:#0f172a;color:#fff;font-size:15px;width:100%;box-sizing:border-box;font-family:inherit}"
+    "input[type=range]{flex:1;accent-color:#38bdf8;height:28px;cursor:pointer}"
     "textarea{min-height:76px;resize:vertical;line-height:1.4}"
     ".send-btn{width:100%;padding:13px;font-size:15px;margin-top:8px}"
     "#reply{margin-top:10px;padding:12px;border-radius:10px;background:#0f172a;border:1px solid #334155;font-size:15px;line-height:1.45;color:#e0f2fe;min-height:60px;max-height:200px;overflow-y:auto;white-space:pre-wrap;word-wrap:break-word}"
@@ -2170,7 +2178,7 @@ void handleAppPage() {
     "</style></head><body><h2>Pixel App (ESP32)</h2>"
     "<div class='card'><div class='title'>Чат с Пикселем (автовыход через 1.5 мин)</div>"
     "<textarea id='msg' placeholder='Напишите вопрос или сообщение для Пикселя...' onkeydown=\"if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendChat();}\"></textarea>"
-    "<button class='accent send-btn' onclick='sendChat()'>Отправить сообщение</button>"
+    "<button type='button' class='accent send-btn' onclick='sendChat()'>Отправить сообщение</button>"
     "<div id='reply'>"
   ));
   server.sendContent(htmlEscape(aiThought));
@@ -2178,50 +2186,58 @@ void handleAppPage() {
   server.sendContent(F(
     "</div></div>"
     "<div class='card'><div class='title'>Тамагочи-Растение (1x вода, 2x свет, 3x удобр)</div><div class='grid3'>"
-    "<button class='tama' onclick=\"cmd('water=1')\">Полить</button>"
-    "<button class='tama' onclick=\"cmd('sun=1')\">Солнышко</button>"
-    "<button class='tama' onclick=\"cmd('fert=1')\">Удобрить</button>"
+    "<button type='button' class='tama' onclick=\"cmd('water=1')\">Полить</button>"
+    "<button type='button' class='tama' onclick=\"cmd('sun=1')\">Солнышко</button>"
+    "<button type='button' class='tama' onclick=\"cmd('fert=1')\">Удобрить</button>"
     "</div></div>"
-    "<div class='card'><div class='title'>Глаза, игры и звук (ночь 21:30–06:30)</div><div class='grid'>"
-    "<button class='accent' onclick=\"cmd('mood=1')\">Следующие глаза</button>"
-    "<button onclick=\"cmd('rps=1')\">Камень-Ножницы</button>"
-    "<button onclick=\"cmd('dice=1')\">Бросить кубик</button>"
-    "<button onclick=\"cmd('coin=1')\">Подбросить монетку</button>"
-    "<button onclick=\"cmd('sound=1')\">Случайная мелодия</button>"
-    "<button onclick=\"cmd('bright=1')\">Яркость экрана</button>"
-    "</div><div style='margin-top:8px'><button id='muteBtn' class='"
+    "<div class='card'><div class='title'>Глаза, игры и громкость (ночью 21:30–06:30 тихо)</div><div class='grid'>"
+    "<button type='button' class='accent' onclick=\"cmd('mood=1')\">Следующие глаза</button>"
+    "<button type='button' onclick=\"cmd('rps=1')\">Камень-Ножницы</button>"
+    "<button type='button' onclick=\"cmd('dice=1')\">Бросить кубик</button>"
+    "<button type='button' onclick=\"cmd('coin=1')\">Подбросить монетку</button>"
+    "<button type='button' onclick=\"cmd('sound=1')\">Случайная мелодия</button>"
+    "<button type='button' onclick=\"cmd('bright=1')\">Яркость экрана</button>"
+    "</div>"
+    "<div style='margin-top:12px;padding-top:10px;border-top:1px solid #334155'>"
+    "<div class='row' style='margin-bottom:6px'><span style='font-size:13px;color:#cbd5e1'>Громкость бипера:</span>"
+    "<b id='volVal' style='margin-left:auto;color:#38bdf8;font-size:14px'>"
   ));
-  server.sendContent(soundMuted ? "mute" : "tama");
-  server.sendContent(F("' style='width:100%' onclick='toggleMute()'>"));
-  server.sendContent(soundMuted ? "Звук: ВЫКЛЮЧЕН (нажмите включить)" : "Звук: ВКЛЮЧЁН (нажмите выключить)");
-
+  server.sendContent(soundVolume == 0 ? "0% (Без звука)" : (String(soundVolume) + "%"));
+  server.sendContent(F("</b></div><div class='row'><input type='range' id='volRange' min='0' max='100' step='5' value='"));
+  server.sendContent(String(soundVolume));
   server.sendContent(F(
-    "</button></div></div>"
+    "' oninput='updVolLabel(this.value)' onchange='setVol(this.value)'></div>"
+    "<div class='grid4'>"
+    "<button type='button' class='mute' onclick='setVol(0)'>Выкл</button>"
+    "<button type='button' class='mute' onclick='setVol(15)'>Тихо</button>"
+    "<button type='button' class='mute' onclick='setVol(50)'>Средне</button>"
+    "<button type='button' class='mute' onclick='setVol(100)'>Макс</button>"
+    "</div></div></div>"
+  ));
+  server.sendContent(F(
     "<div class='card'><div class='title'>Все 11 экранов и скринсейверы</div><div class='grid3'>"
-    "<button onclick=\"cmd('page=0')\">0. Глаза</button>"
-    "<button onclick=\"cmd('page=1')\">1. Часы</button>"
-    "<button onclick=\"cmd('page=2')\">2. Погода</button>"
-    "<button class='accent' onclick=\"cmd('joke=1')\">3. Шутка ИИ</button>"
-    "<button class='accent' onclick=\"cmd('cat=1')\">4. Арт / Смайл</button>"
-    "<button onclick=\"cmd('rps=1')\">5. Игра К-Н-Б</button>"
-    "<button class='tama' onclick=\"cmd('page=6')\">6. Растение</button>"
-    "<button onclick=\"cmd('page=7')\">7. Календарь</button>"
-    "<button class='accent' onclick=\"cmd('dice=1')\">8. Кубики D6/20</button>"
-    "<button class='accent' onclick=\"cmd('coin=1')\">9. Монетка</button>"
-    "<button onclick=\"cmd('page=10')\">10. Курсы валют</button>"
-    "<button class='accent' onclick=\"cmd('saver=1')\">Скринсейвер</button>"
+    "<button type='button' onclick=\"cmd('page=0')\">0. Глаза</button>"
+    "<button type='button' onclick=\"cmd('page=1')\">1. Часы</button>"
+    "<button type='button' onclick=\"cmd('page=2')\">2. Погода</button>"
+    "<button type='button' class='accent' onclick=\"cmd('joke=1')\">3. Шутка ИИ</button>"
+    "<button type='button' class='accent' onclick=\"cmd('cat=1')\">4. Арт / Смайл</button>"
+    "<button type='button' onclick=\"cmd('rps=1')\">5. Игра К-Н-Б</button>"
+    "<button type='button' class='tama' onclick=\"cmd('page=6')\">6. Растение</button>"
+    "<button type='button' onclick=\"cmd('page=7')\">7. Календарь</button>"
+    "<button type='button' class='accent' onclick=\"cmd('dice=1')\">8. Кубики D6/20</button>"
+    "<button type='button' class='accent' onclick=\"cmd('coin=1')\">9. Монетка</button>"
+    "<button type='button' onclick=\"cmd('page=10')\">10. Курсы валют</button>"
+    "<button type='button' class='accent' onclick=\"cmd('saver=1')\">Скринсейвер</button>"
     "</div></div>"
-  ));
-  server.sendContent(F(
     "<div class='card'><div class='title'>Характер Пикселя (по 10 глазок + мелодия)</div>"
     "<div class='sub'>Перелистываются только 10 глазок выбранного характера</div>"
     "<div class='grid3'>"
-    "<button onclick=\"cmd('char=0')\">Весельчак</button>"
-    "<button onclick=\"cmd('char=1')\">Ворчун</button>"
-    "<button onclick=\"cmd('char=2')\">Соня</button>"
-    "<button onclick=\"cmd('char=3')\">Киборг</button>"
-    "<button onclick=\"cmd('char=4')\">Романтик</button>"
-    "<button onclick=\"cmd('char=5')\">Безумец</button>"
+    "<button type='button' onclick=\"cmd('char=0')\">Весельчак</button>"
+    "<button type='button' onclick=\"cmd('char=1')\">Ворчун</button>"
+    "<button type='button' onclick=\"cmd('char=2')\">Соня</button>"
+    "<button type='button' onclick=\"cmd('char=3')\">Киборг</button>"
+    "<button type='button' onclick=\"cmd('char=4')\">Романтик</button>"
+    "<button type='button' onclick=\"cmd('char=5')\">Безумец</button>"
     "</div></div>"
     "<div class='card'><div class='title'>Город, погода и часовой пояс</div>"
     "<div class='row'><select id='cityPreset' onchange='pickPreset()'>"
@@ -2236,13 +2252,13 @@ void handleAppPage() {
     "<option value='Samara|SAMT-4'>Самара (UTC+4)</option>"
     "<option value='Novosibirsk|NOVT-7'>Новосибирск (UTC+7)</option>"
     "</select></div>"
-    "<div class='row'><input id='cityIn' placeholder='Город (на англ.)' value='"
+    "<div class='row'><input type='text' id='cityIn' placeholder='Город (на англ.)' value='"
   ));
   server.sendContent(htmlEscape(city));
-  server.sendContent(F("'><input id='tzIn' style='max-width:110px' placeholder='TZ' value='"));
+  server.sendContent(F("'><input type='text' id='tzIn' style='max-width:110px' placeholder='TZ' value='"));
   server.sendContent(htmlEscape(tzString));
   server.sendContent(F(
-    "'></div><button class='tama' style='width:100%' onclick='saveCity()'>Применить город и обновить погоду</button>"
+    "'></div><button type='button' class='tama' style='width:100%' onclick='saveCity()'>Применить город и обновить погоду</button>"
     "<div id='cityStatus' class='st-txt'></div></div>"
     "<div class='card'><div class='title'>Настройка ИИ и Wi-Fi</div><div class='row'><select id='prov'>"
   ));
@@ -2253,591 +2269,23 @@ void handleAppPage() {
 
   server.sendContent(F("</select></div><div class='row'><input id='apikey' type='password' placeholder='Вставьте API-ключ...' value='"));
   server.sendContent(htmlEscape(aiApiKey));
-  server.sendContent(F("'><button class='tama' style='width:auto;padding:0 14px' onclick='saveKey()'>Сохранить</button></div><div id='keyStatus' class='st-txt'>"));
+  server.sendContent(F("'><button type='button' class='tama' style='width:auto;padding:0 14px' onclick='saveKey()'>Сохранить</button></div><div id='keyStatus' class='st-txt'>"));
   server.sendContent(aiApiKey.isEmpty() ? "Ключ не задан (офлайн-режим)" : "Ключ сохранён в памяти");
 
   server.sendContent(F(
-    "</div><button class='danger' style='width:100%;margin-top:10px' onclick='resetWifi()'>Сбросить Wi-Fi и выбрать другую сеть</button></div>"
+    "</div><button type='button' class='danger' style='width:100%;margin-top:10px' onclick='resetWifi()'>Сбросить Wi-Fi и выбрать другую сеть</button></div>"
     "<script>"
     "let isWaitingChat=false;"
-    "function cmd(q){if(q==='joke=1')document.getElementById('reply').innerText='Генерирую шутку...';fetch('/cmd?'+q+'&t='+Date.now());}"
+    "function cmd(q){if(q==='joke=1')document.getElementById('reply').innerText='Генерирую шутку...';fetch('/cmd?'+q+'&t='+Date.now()).catch(()=>{});}"
+    "function updVolLabel(v){document.getElementById('volVal').innerText=(parseInt(v)===0)?'0% (Без звука)':(v+'%');}"
+    "function setVol(v){v=Math.max(0,Math.min(100,parseInt(v)));document.getElementById('volRange').value=v;updVolLabel(v);fetch('/cmd?vol='+v+'&t='+Date.now()).catch(()=>{});}"
     "function pickPreset(){let v=document.getElementById('cityPreset').value;if(!v)return;let p=v.split('|');document.getElementById('cityIn').value=p[0];document.getElementById('tzIn').value=p[1];}"
     "async function saveCity(){let c=document.getElementById('cityIn').value.trim();let z=document.getElementById('tzIn').value.trim();if(!c)return;document.getElementById('cityStatus').innerText='Обновляю город и погоду...';let r=await fetch('/savecity?city='+encodeURIComponent(c)+'&tz='+encodeURIComponent(z));document.getElementById('cityStatus').innerText=await r.text();}"
-    "async function toggleMute(){let r=await(await fetch('/cmd?mute=1&t='+Date.now())).text();let b=document.getElementById('muteBtn');b.innerText=(r==='MUTED')?'Звук: ВЫКЛЮЧЕН (нажмите включить)':'Звук: ВКЛЮЧЁН (нажмите выключить)';b.className=(r==='MUTED')?'mute':'tama';}"
     "async function sendChat(){let m=document.getElementById('msg').value.trim();if(!m)return;let rep=document.getElementById('reply');isWaitingChat=true;rep.innerText='Пиксель думает...';document.getElementById('msg').value='';await fetch('/chat?text='+encodeURIComponent(m));for(let i=0;i<25;i++){await new Promise(r=>setTimeout(r,1000));let st=await(await fetch('/status?t='+Date.now())).text();if(st!=='BUSY'){rep.innerText=st;break;}}isWaitingChat=false;}"
     "async function saveKey(){let k=document.getElementById('apikey').value.trim();let p=document.getElementById('prov').value;document.getElementById('keyStatus').innerText='Сохраняю...';let r=await fetch('/savekey?prov='+p+'&key='+encodeURIComponent(k));document.getElementById('keyStatus').innerText=await r.text();}"
-    "function resetWifi(){if(confirm('Сбросить Wi-Fi и открыть меню выбора сетей?'))fetch('/cmd?resetwifi=1');}"
-    "setInterval(async()=>{if(isWaitingChat)return;try{let st=await(await fetch('/status?t='+Date.now())).text();let rep=document.getElementById('reply');if(st&&st!=='BUSY'&&rep.innerText!==st)rep.innerText=st;}catch(e){}},2500);"
+    "function resetWifi(){if(confirm('Сбросить Wi-Fi и открыть меню выбора сетей?')){fetch('/cmd?resetwifi=1').catch(()=>{});alert('Wi-Fi сброшен! Подключитесь к точке Pixel-Setup (пароль 12345678) и откройте 192.168.4.1');}}"
+    "setInterval(async()=>{if(isWaitingChat||document.hidden)return;try{let st=await(await fetch('/status?t='+Date.now())).text();let rep=document.getElementById('reply');if(st&&st!=='BUSY'&&rep.innerText!==st)rep.innerText=st;}catch(e){}},4000);"
     "</script></body></html>"
   ));
   server.sendContent("");
-}
-// =========================================================================
-// БЛОК 14Б: ОБРАБОТЧИКИ КОМАНД ПУЛЬТА, ЧАТА, ГОРОДА И КЛЮЧА ИИ
-// =========================================================================
-bool pendingJokeRequest = false;
-
-void handleSaveKey() {
-  if (server.hasArg("prov")) aiProvider = server.arg("prov").toInt();
-  if (server.hasArg("key")) {
-    aiApiKey = server.arg("key");
-    aiApiKey.trim();
-  }
-  prefs.begin("pixel", false);
-  prefs.putString("ai_key", aiApiKey);
-  prefs.putInt("ai_prov", aiProvider);
-  prefs.end();
-
-  gigaAccessToken = "";
-  gigaTokenExpires = 0;
-  lastPollinationsCall = 0;
-  lastAiError = "";
-  playHappySound();
-
-  if (aiApiKey.isEmpty()) server.send(200, "text/plain; charset=utf-8", "Ключ очищен (офлайн-режим)");
-  else server.send(200, "text/plain; charset=utf-8", "Ключ сохранён! ИИ готов к работе.");
-}
-
-void handleSaveCity() {
-  if (server.hasArg("city")) {
-    String newCity = server.arg("city");
-    newCity.trim();
-    if (!newCity.isEmpty()) city = newCity;
-  }
-  if (server.hasArg("tz")) {
-    String newTz = server.arg("tz");
-    newTz.trim();
-    if (!newTz.isEmpty()) tzString = newTz;
-  }
-
-  cachedCoordsCity = "";
-  prefs.begin("pixel", false);
-  prefs.putString("city", city);
-  prefs.putString("tz", tzString);
-  prefs.putString("latCity", "");
-  prefs.end();
-
-  setenv("TZ", tzString.c_str(), 1);
-  tzset();
-  getWeatherAndForecast();
-  lastWeatherUpdate = millis();
-
-  currentPage = 2;
-  weatherSubPage = 0;
-  autoScreensaverActive = false;
-  lastUserInteraction = millis();
-  playHappySound();
-
-  server.send(200, "text/plain; charset=utf-8", "Установлен город: " + city + " (" + tzString + ")");
-}
-
-void handleAppCmd() {
-  unsigned long now = millis();
-  lastUserInteraction = now;
-
-  if (server.hasArg("saver")) {
-    int totalSavers = (getHolidayScreenCode() > 0) ? 5 : 4;
-    if (!autoScreensaverActive) {
-      autoScreensaverActive = true;
-      currentPage = 0;
-      screensaverType = 0;
-    } else {
-      screensaverType = (screensaverType + 1) % totalSavers;
-    }
-    lastScreensaverSwitch = now;
-    playTapSound();
-    server.send(200, "text/plain", "OK");
-    return;
-  }
-
-  if (autoScreensaverActive) {
-    autoScreensaverActive = false;
-    currentPage = 0;
-  }
-
-  if (server.hasArg("resetwifi")) {
-    prefs.begin("pixel", false);
-    prefs.remove("ssid");
-    prefs.remove("pass");
-    prefs.end();
-    server.send(200, "text/plain", "OK");
-    delay(400);
-    ESP.restart();
-    return;
-  }
-
-  if (server.hasArg("mute")) {
-    soundMuted = !soundMuted;
-    prefs.begin("pixel", false);
-    prefs.putBool("muted", soundMuted);
-    prefs.end();
-    if (!soundMuted) playTapSound();
-    server.send(200, "text/plain", soundMuted ? "MUTED" : "UNMUTED");
-    return;
-  }
-
-  if (server.hasArg("page")) {
-    int p = server.arg("page").toInt();
-    if (p >= 0 && p < TOTAL_PAGES) {
-      if (currentPage == 1 && p == 1) clockSubPage = (clockSubPage + 1) % 2;
-      else if (currentPage == 2 && p == 2) weatherSubPage = (weatherSubPage + 1) % 2;
-      else if (currentPage == 7 && p == 7) calMonthOffset = (calMonthOffset + 1) % 12;
-      else if (currentPage == 8 && p == 8) rollDice(false);
-      else if (currentPage == 9 && p == 9) flipCoin();
-      else if (currentPage == 10 && p == 10) rateUsdRub = 0.0;
-      else {
-        currentPage = p;
-        clockSubPage = 0;
-        weatherSubPage = 0;
-        calMonthOffset = 0;
-        if (currentPage == 8) rollDice(false);
-        else if (currentPage == 9) flipCoin();
-      }
-      playTapSound();
-    }
-  }
-  if (server.hasArg("joke")) {
-    pendingJokeRequest = true;
-    currentPage = 3;
-    aiThought = "Генерирую шутку...";
-    playTapSound();
-  }
-  if (server.hasArg("cat")) {
-    hasAiCat = false;
-    currentPage = 4;
-    playTapSound();
-  }
-  if (server.hasArg("dice")) {
-    rollDice(currentPage == 8);
-  }
-  if (server.hasArg("coin")) {
-    flipCoin();
-  }
-  if (server.hasArg("char")) {
-    int c = server.arg("char").toInt();
-    if (c >= 0 && c < TOTAL_CHARS) {
-      robotCharacter = c;
-      currentMood = pickMoodByCharacter();
-      currentPage = 0;
-      lastSaccade = 0;
-      charBannerUntil = now + 2200;
-      playCharacterMelody(robotCharacter);
-    }
-  }
-  if (server.hasArg("mood")) {
-    currentMood = getNextUniqueRandomMood();
-    affectionLevel = min(100, affectionLevel + 10);
-    saveAffection();
-    currentPage = 0;
-    lastSaccade = 0;
-    lastRandomMood = now;
-    playHappySound();
-  }
-  if (server.hasArg("water")) { waterPlant(); currentPage = 6; }
-  if (server.hasArg("sun"))   { sunPlant(); currentPage = 6; }
-  if (server.hasArg("fert"))  { fertilizePlant(); currentPage = 6; }
-  if (server.hasArg("rps"))   { startRpsGame(); }
-  if (server.hasArg("sound")) { playRandomMelody(); }
-  if (server.hasArg("bright")) {
-    highBrightness = !highBrightness;
-    display.ssd1306_command(0x81);
-    display.ssd1306_command(highBrightness ? 255 : 20);
-    display.display();
-    playTapSound();
-  }
-  server.send(200, "text/plain", "OK");
-}
-
-void handleAppStatus() {
-  if (pendingChatRequest || pendingJokeRequest) {
-    server.send(200, "text/plain; charset=utf-8", "BUSY");
-  } else {
-    String webReply = lastAiError.isEmpty() ? aiThought : (aiThought + " [" + lastAiError + "]");
-    server.send(200, "text/plain; charset=utf-8", webReply);
-  }
-}
-
-void handleAppChat() {
-  if (!server.hasArg("text")) { server.send(400, "text/plain", "Empty"); return; }
-  pendingChatText = server.arg("text");
-  pendingChatRequest = true;
-  lastAiError = "";
-  autoScreensaverActive = false;
-  lastUserInteraction = millis();
-  server.send(200, "text/plain; charset=utf-8", "OK");
-}
-
-// =========================================================================
-// БЛОК 15: СЕНСОР TTP223 (11 ЭКРАНОВ, ЗАЩИТА ОТ ЗАЛИПАНИЯ И ТАПЫ)
-// =========================================================================
-void handleTouch() {
-  bool currentPinState = digitalRead(TOUCH_PIN);
-  unsigned long now = millis();
-
-  static unsigned long lastEdgeTime = 0;
-  if (currentPinState != lastPinState) {
-    if (now - lastEdgeTime < 35) return;
-    lastEdgeTime = now;
-  }
-
-  if (currentPinState && !lastPinState) {
-    lastUserInteraction = now;
-    if (autoScreensaverActive) {
-      autoScreensaverActive = false;
-      currentPage = 0;
-      isLongPressHandled = true;
-      tapCounter = 0;
-      lastPinState = currentPinState;
-      playTapSound();
-      return;
-    }
-    pressStartTime = now;
-    isLongPressHandled = false;
-  } 
-  else if (currentPinState && lastPinState) {
-    if (now - pressStartTime > 5000UL) return;
-    lastUserInteraction = now;
-    if ((now - pressStartTime > LONG_PRESS_TIME) && !isLongPressHandled) {
-      playTapSound();
-      currentPage = (currentPage + 1) % TOTAL_PAGES;
-      clockSubPage = 0;
-      weatherSubPage = 0;
-      calMonthOffset = 0;
-      if (currentPage == 5) startRpsGame();
-      else if (currentPage == 8) rollDice(false);
-      else if (currentPage == 9) flipCoin();
-      isLongPressHandled = true;
-      tapCounter = 0;
-    }
-  } 
-  else if (!currentPinState && lastPinState) {
-    lastUserInteraction = now;
-    unsigned long pressDur = now - pressStartTime;
-    if (pressDur >= 35 && pressDur < LONG_PRESS_TIME && !isLongPressHandled) {
-      tapCounter++;
-      lastTapTime = now;
-    }
-  }
-  lastPinState = currentPinState;
-
-  if (tapCounter > 0 && (now - lastTapTime > DOUBLE_TAP_DELAY)) {
-    lastUserInteraction = now;
-    if (tapCounter >= 3) {
-      if (currentPage == 6) {
-        fertilizePlant(); // Тройной тап на экране растения: удобрить
-      } else {
-        robotCharacter = (robotCharacter + 1) % TOTAL_CHARS;
-        currentMood = pickMoodByCharacter();
-        currentPage = 0;
-        charBannerUntil = now + 2200;
-        playCharacterMelody(robotCharacter);
-      }
-    } else if (tapCounter == 2) {
-      if (currentPage == 6) {
-        sunPlant(); // Двойной тап на экране растения: дать солнца
-      } else if (currentPage == 8) {
-        rollDice(true);
-      } else {
-        highBrightness = !highBrightness;
-        display.ssd1306_command(0x81);
-        display.ssd1306_command(highBrightness ? 255 : 20);
-        display.display();
-        playNote(1200, 40); playNote(1200, 40);
-      }
-    } else if (tapCounter == 1) {
-      if (currentPage == 0) {
-        currentMood = getNextUniqueRandomMood();
-        affectionLevel = min(100, affectionLevel + 10);
-        saveAffection();
-        lastSaccade = 0;
-        lastRandomMood = now;
-        playHappySound();
-      } else if (currentPage == 1) {
-        clockSubPage = (clockSubPage + 1) % 2;
-        playTapSound();
-      } else if (currentPage == 2) {
-        weatherSubPage = (weatherSubPage + 1) % 2;
-        playTapSound();
-      } else if (currentPage == 3) {
-        fetchAiThought();
-      } else if (currentPage == 4) {
-        fetchAiCatArt();
-      } else if (currentPage == 5) {
-        startRpsGame();
-      } else if (currentPage == 6) {
-        waterPlant(); // Одиночный тап на экране растения: полить
-      } else if (currentPage == 7) {
-        calMonthOffset = (calMonthOffset + 1) % 12;
-        playTapSound();
-      } else if (currentPage == 8) {
-        rollDice(false);
-      } else if (currentPage == 9) {
-        flipCoin();
-      } else if (currentPage == 10) {
-        rateUsdRub = 0.0;
-        playTapSound();
-      }
-    }
-    tapCounter = 0;
-  }
-}
-// =========================================================================
-// БЛОК 16: ПРИВЕТСТВЕННАЯ ЗАСТАВКА PIXEL, SETUP() И ГЛАВНЫЙ ЦИКЛ LOOP()
-// =========================================================================
-void playBootAnimation() {
-  display.setTextColor(SSD1306_WHITE);
-
-  for (int i = 2; i <= 32; i += 4) {
-    display.clearDisplay();
-    display.drawRoundRect(64 - i * 2, 32 - i, i * 4, i * 2, 6, SSD1306_WHITE);
-    display.display();
-    delay(18);
-  }
-
-  const int bootNotes[] = {
-    523, 659, 784, 1047, 0,
-    988, 1047, 1319, 0,
-    1175, 1319, 1568, 0,
-    1319, 1568, 2093, 2093, 0
-  };
-  const int bootDurs[] = {
-    60, 60, 60, 110, 40,
-    60, 60, 110, 40,
-    60, 60, 110, 40,
-    65, 65, 90, 160, 50
-  };
-
-  for (int step = 0; step < 18; step++) {
-    display.clearDisplay();
-    display.drawRoundRect(0, 0, 128, 64, 6, SSD1306_WHITE);
-    display.drawBitmap(56, 4, bmp_crown, 16, 16, SSD1306_WHITE);
-
-    if (step % 2 == 0) {
-      display.drawBitmap(8, 10, bmp_heart, 16, 16, SSD1306_WHITE);
-      display.drawBitmap(104, 10, bmp_heart, 16, 16, SSD1306_WHITE);
-      display.drawPixel(24, 34, SSD1306_WHITE);
-      display.drawPixel(103, 34, SSD1306_WHITE);
-    } else {
-      display.drawBitmap(8, 10, bmp_star, 16, 16, SSD1306_WHITE);
-      display.drawBitmap(104, 10, bmp_star, 16, 16, SSD1306_WHITE);
-    }
-
-    display.setFont(&FreeSansBold9pt7b);
-    int16_t x1, y1; uint16_t w, h;
-    display.getTextBounds("PIXEL", 0, 0, &x1, &y1, &w, &h);
-    display.setCursor((SCREEN_WIDTH - w) / 2, 36);
-    display.print("PIXEL");
-
-    display.drawLine(54, 43, 58, 47, SSD1306_WHITE);
-    display.drawLine(58, 47, 64, 44, SSD1306_WHITE);
-    display.drawLine(64, 44, 70, 47, SSD1306_WHITE);
-    display.drawLine(70, 47, 74, 43, SSD1306_WHITE);
-    display.drawLine(42, 43, 45, 40, SSD1306_WHITE); display.drawLine(46, 43, 49, 40, SSD1306_WHITE);
-    display.drawLine(79, 43, 82, 40, SSD1306_WHITE); display.drawLine(83, 43, 86, 40, SSD1306_WHITE);
-
-    int barW = map(step, 0, 17, 4, 96);
-    display.drawRoundRect(15, 52, 98, 6, 2, SSD1306_WHITE);
-    display.fillRect(16, 53, barW, 4, SSD1306_WHITE);
-
-    display.display();
-
-    if (!soundMuted && !isSilentNightTime()) {
-      playNote(bootNotes[step], bootDurs[step]);
-    } else {
-      delay(65);
-    }
-  }
-}
-
-void setup() {
-  Serial.begin(115200);
-  randomSeed(esp_random());
-
-  Wire.begin(SDA_PIN, SCL_PIN);
-  pinMode(TOUCH_PIN, INPUT_PULLDOWN);
-  pinMode(BUZZER_PIN, OUTPUT);
-
-  display.begin(SSD1306_SWITCHCAPVCC, 0x3C);
-  display.ssd1306_command(0x81);
-  display.ssd1306_command(255);
-  highBrightness = true;
-  display.setTextColor(SSD1306_WHITE);
-  display.setTextWrap(false);
-
-  u8g2_for_adafruit_gfx.begin(display);
-  u8g2_for_adafruit_gfx.setFont(u8g2_font_6x12_t_cyrillic);
-
-  loadConfig();
-  loadTamagotchi();
-  reshuffleMoodBag();
-  leftEye.init(18, 14, 36, 36);
-  rightEye.init(74, 14, 36, 36);
-
-  playBootAnimation();
-
-  bool connected = smartConnectWiFi();
-  if (inConfigMode) return;
-
-  MDNS.begin("pixel");
-  server.on("/", handleAppPage);
-  server.on("/cmd", handleAppCmd);
-  server.on("/chat", handleAppChat);
-  server.on("/status", handleAppStatus);
-  server.on("/savekey", handleSaveKey);
-  server.on("/savecity", handleSaveCity);
-  server.begin();
-
-  if (connected && !isOfflineMode) {
-    configTime(0, 0, ntpServer);
-    setenv("TZ", tzString.isEmpty() ? "YEKT-5" : tzString.c_str(), 1);
-    tzset();
-
-    resolveCityCoordsIfNeeded();
-    getWeatherAndForecast();
-    fetchCurrencyRates();
-  }
-
-  int thoughtsCount = sizeof(offlineThoughts) / sizeof(offlineThoughts[0]);
-  offlineThoughtIdx = random(0, thoughtsCount);
-  aiThought = String(offlineThoughts[offlineThoughtIdx]);
-
-  unsigned long now = millis();
-  lastWeatherUpdate = now;
-  lastAiUpdate = now;
-  lastRandomMood = now;
-  lastUserInteraction = now;
-}
-
-void loop() {
-  server.handleClient();
-  if (inConfigMode) return;
-
-  static unsigned long lastWifiCheck = 0;
-  if (!isOfflineMode && !wifiSsid.isEmpty() && (millis() - lastWifiCheck > 15000UL)) {
-    lastWifiCheck = millis();
-    if (WiFi.status() != WL_CONNECTED) {
-      WiFi.reconnect();
-    }
-  }
-
-  if (pendingChatRequest) {
-    delay(60);
-    String prompt = "Ты дружелюбный и остроумный настольный мини-робот Пиксель. Тебе написали: " + pendingChatText +
-                    ". Ответь вежливо, с лёгким юмором и по делу, строго без мата, грубости и пошлости. "
-                    "1-2 коротких предложения на русском языке без смайлов.";
-    String reply = askPollinationsAI(prompt, 25000, true);
-    bool hasCyrillic = (reply.indexOf((char)0xD0) >= 0 || reply.indexOf((char)0xD1) >= 0);
-
-    if (!hasCyrillic || reply.length() < 2) {
-      if (lastAiError.isEmpty()) {
-        if (isOfflineMode) lastAiError = "Автономный режим";
-        else if (aiApiKey.isEmpty()) lastAiError = "Ключ пуст";
-        else lastAiError = "Пустой ответ от сервера";
-      }
-      reply = "Бип-буп! Понял тебя, хозяин!";
-    }
-
-    aiThought = reply;
-    currentPage = 3;
-    currentMood = MOOD_EXCITED;
-    autoScreensaverActive = false;
-    lastUserInteraction = millis();
-    pendingChatRequest = false;
-    playHappySound();
-  }
-
-  if (pendingJokeRequest) {
-    delay(60);
-    pendingJokeRequest = false;
-    fetchAiThought();
-    lastUserInteraction = millis();
-  }
-
-  unsigned long now = millis();
-  handleTouch();
-
-  static int lastNightState = -1;
-  int currentNightState = isSilentNightTime() ? 1 : 0;
-  if (currentNightState != lastNightState) {
-    lastNightState = currentNightState;
-    highBrightness = (currentNightState == 0);
-    display.ssd1306_command(0x81);
-    display.ssd1306_command(highBrightness ? 255 : 20);
-  }
-
-  updateTamagotchiNeeds();
-
-  now = millis();
-  unsigned long idleElapsed = (now >= lastUserInteraction) ? (now - lastUserInteraction) : 0;
-
-  if (!autoScreensaverActive && currentPage != 0) {
-    unsigned long returnTimeout = INACTIVITY_TIMEOUT_MS;
-    if (currentPage == 3 || currentPage == 4 || currentPage == 8 || currentPage == 9) {
-      returnTimeout = AI_AND_GAMES_TIMEOUT_MS;
-    } else if (currentPage == 6 || currentPage == 7 || currentPage == 10) {
-      returnTimeout = 60000UL;
-    }
-
-    if (idleElapsed > returnTimeout) {
-      currentPage = 0;
-      clockSubPage = 0;
-      weatherSubPage = 0;
-      calMonthOffset = 0;
-      tapCounter = 0;
-      lastSaccade = 0;
-      playTapSound();
-    }
-  }
-
-  if (!autoScreensaverActive && (idleElapsed > SCREENSAVER_IDLE_MS)) {
-    autoScreensaverActive = true;
-    currentPage = 0;
-    lastScreensaverSwitch = now;
-    screensaverType = 0;
-  }
-
-  struct tm t;
-  if (getFastLocalTime(&t)) {
-    if (t.tm_min == 0 && t.tm_sec < 3 && t.tm_hour != lastChimeHour) {
-      lastChimeHour = t.tm_hour;
-      if (t.tm_hour >= 8 && t.tm_hour <= 22) playHourlyMelody();
-    }
-  }
-
-  if (now - lastRandomMood > AUTO_EYE_SHUFFLE_MS) {
-    lastRandomMood = now;
-    currentMood = getNextUniqueRandomMood();
-    lastSaccade = 0;
-  }
-
-  if (!isOfflineMode && currentPage == 0 && !autoScreensaverActive) {
-    if (now - lastWeatherUpdate > 600000UL) { getWeatherAndForecast(); lastWeatherUpdate = now; }
-    if (now - lastAiUpdate > 180000UL) { fetchAiThought(); lastAiUpdate = now; }
-  }
-
-  if (autoScreensaverActive) {
-    drawScreensaverMode();
-  } else {
-    display.clearDisplay();
-    switch (currentPage) {
-      case 0: drawEmoPage(); break;
-      case 1:
-        if (clockSubPage == 0) drawClock();
-        else drawWorldClock();
-        break;
-      case 2:
-        if (weatherSubPage == 0) drawWeatherCard();
-        else drawForecastPage();
-        break;
-      case 3: drawAiThoughtPage(); break;
-      case 4: drawAiCatPage(); break;
-      case 5: drawRpsPage(); break;
-      case 6: drawTamagotchiPage(); break;
-      case 7: drawCalendarPage(); break;
-      case 8: drawDicePage(); break;
-      case 9: drawCoinPage(); break;
-      case 10: drawAutoInformerPage(); break;
-    }
-    display.display();
-  }
 }
