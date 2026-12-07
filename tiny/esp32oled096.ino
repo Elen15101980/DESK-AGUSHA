@@ -346,239 +346,48 @@ bool getFastLocalTime(struct tm* info) {
   localtime_r(&now, info);
   return true;
 }
-// =========================================================================
-// БЛОК 5: НАСТРОЙКИ NVS И УМНЫЙ WI-FI ДЛЯ ESP32 DEVKIT (PIXEL)
-// =========================================================================
-#define CONFIG_AP_SSID "Pixel-Setup" // Имя точки доступа для первичной настройки
-#define CONFIG_AP_PASS "12345678"    // Пароль от точки доступа
-Preferences prefs;                   // Объект для работы с энергонезависимой памятью NVS
-bool inConfigMode = false;           // Флаг активного портала настройки
+Arduino: 1.8.19 (Windows 10), Плата:"ESP32 Dev Module, Disabled, Disabled, Huge APP (3MB No OTA/1MB SPIFFS), 240MHz (WiFi/BT), QIO, 80MHz, 4MB (32Mb), 921600, Core 1, Core 1, None, Disabled"
 
-// Переменные конфигурации (сохраняются во Flash-памяти)
-String city = "Magnitogorsk", wifiSsid = "", wifiPass = "", tzString = "YEKT-5";
-String aiApiKey = "";
-int aiProvider = 0; // 0 = Z.ai GLM-4.5-Flash, 3 = GigaChat, 1 = DeepSeek, 2 = Alibaba Qwen
-float cityLat = 53.41, cityLon = 58.98;
-String cachedCoordsCity = "";
-unsigned long lastWeatherUpdate = 0;
-float temperature = 0.0, feelsLike = 0.0;
-int humidity = 0;
-String weatherMain = "Clear", weatherDesc = "Clear sky";
 
-struct ForecastDay { String dayName; int temp; String iconType; };
-ForecastDay fcast[3];
-const char* ntpServer = "pool.ntp.org";
-int affectionLevel = 50;
-String scannedNetworksHtml = "";
 
-// Экранирование HTML-символов
-String htmlEscape(const String& s) {
-  String out = "";
-  for (size_t i = 0; i < s.length(); i++) {
-    char c = s[i];
-    if (c == '&') out += "&amp;";
-    else if (c == '<') out += "&lt;";
-    else if (c == '>') out += "&gt;";
-    else if (c == '"') out += "&quot;";
-    else out += c;
-  }
-  return out;
-}
 
-// Загрузка настроек из раздела "pixel" памяти NVS
-void loadConfig() {
-  prefs.begin("pixel", true);
-  wifiSsid         = prefs.getString("ssid", "");
-  wifiPass         = prefs.getString("pass", "");
-  city             = prefs.getString("city", "Magnitogorsk");
-  tzString         = prefs.getString("tz", "YEKT-5");
-  cityLat          = prefs.getFloat("lat", 53.41);
-  cityLon          = prefs.getFloat("lon", 58.98);
-  cachedCoordsCity = prefs.getString("latCity", "Magnitogorsk");
-  affectionLevel   = prefs.getInt("affection", 50);
-  aiApiKey         = prefs.getString("ai_key", "");
-  aiProvider       = prefs.getInt("ai_prov", 0);
-  soundMuted       = prefs.getBool("muted", false);
-  prefs.end();
-}
 
-// Запись параметров Wi-Fi и города в память NVS
-void saveConfig(const String& s, const String& p, const String& cty, const String& tz) {
-  prefs.begin("pixel", false);
-  prefs.putString("ssid", s);
-  prefs.putString("pass", p);
-  prefs.putString("city", cty);
-  prefs.putString("tz", tz);
-  prefs.end();
-}
 
-// Сохранение уровня привязанности
-void saveAffection() {
-  static unsigned long lastAffSave = 0;
-  if (millis() - lastAffSave < 10000) return;
-  lastAffSave = millis();
-  prefs.begin("pixel", false);
-  prefs.putInt("affection", affectionLevel);
-  prefs.end();
-}
 
-// Веб-страница портала настройки Wi-Fi (192.168.4.1)
-void handleConfigRoot() {
-  String html = F("<!DOCTYPE html><html lang='ru'><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
-                  "<title>Pixel Wi-Fi Setup</title><style>body{font-family:sans-serif;max-width:420px;margin:20px auto;padding:20px;background:#0c1929;color:#e8f4fc;}"
-                  "input,select{width:100%;padding:11px;margin:6px 0 12px;border:1px solid #2d4a6f;border-radius:8px;box-sizing:border-box;background:#1a2d47;color:#e8f4fc;font-size:15px;}"
-                  "button{width:100%;padding:13px;background:#0284c7;color:#fff;border:none;border-radius:8px;font-size:16px;font-weight:bold;margin-top:8px;cursor:pointer;}"
-                  ".off{background:#475569;margin-top:14px;}</style></head><body>"
-                  "<h2>Настройка Wi-Fi Пикселя</h2><form action='/save' method='POST'>"
-                  "<label>Выберите найденную сеть:</label><select name='ssid'>");
-  html += scannedNetworksHtml;
-  html += F("</select><label>Пароль от Wi-Fi:</label><input name='pass' type='password' placeholder='Введите пароль...'>"
-            "<label>Город (на англ.):</label><input name='city' value='");
-  html += htmlEscape(city);
-  html += F("'><label>Часовой пояс (POSIX):</label><input name='tz' value='");
-  html += htmlEscape(tzString);
-  html += F("'><button type='submit'>Сохранить и подключить</button></form>"
-            "<form action='/offline' method='POST'><button type='submit' class='off'>Работать автономно (без Wi-Fi)</button></form></body></html>");
-  server.send(200, "text/html", html);
-}
-void handleConfigSave() {
-  if (!server.hasArg("ssid") || server.arg("ssid").length() == 0) {
-    server.send(400, "text/plain", "Выберите сеть из списка"); return;
-  }
-  saveConfig(server.arg("ssid"), server.arg("pass"),
-             server.arg("city").isEmpty() ? "Magnitogorsk" : server.arg("city"),
-             server.arg("tz").isEmpty() ? "YEKT-5" : server.arg("tz"));
-  server.send(200, "text/html; charset=utf-8", "<html><body style='background:#0c1929;color:#fff;padding:40px;font-family:sans-serif;'><h2>Сохранено! Перезагрузка...</h2></body></html>");
-  delay(1200);
-  ESP.restart();
-}
 
-void handleConfigOffline() {
-  server.send(200, "text/html; charset=utf-8", "<html><body style='background:#0c1929;color:#fff;padding:40px;font-family:sans-serif;'><h2>Запуск автономного режима...</h2></body></html>");
-  delay(800);
-  inConfigMode = false;
-  isOfflineMode = true;
-  WiFi.softAPdisconnect(true);
-  WiFi.mode(WIFI_OFF);
-}
 
-void startConfigPortal(int netCount) {
-  inConfigMode = true;
-  scannedNetworksHtml = "";
-  for (int i = 0; i < netCount; i++) {
-    String s = WiFi.SSID(i);
-    if (s.length() > 0) {
-      scannedNetworksHtml += "<option value='" + htmlEscape(s) + "'>" + htmlEscape(s) + " (" + String(WiFi.RSSI(i)) + " dBm)</option>";
-    }
-  }
-  WiFi.disconnect(true);
-  delay(100);
-  WiFi.mode(WIFI_AP);
-  WiFi.setTxPower(WIFI_POWER_19_5dBm);
-  WiFi.softAP(CONFIG_AP_SSID, CONFIG_AP_PASS);
 
-  server.on("/", handleConfigRoot);
-  server.on("/save", HTTP_POST, handleConfigSave);
-  server.on("/offline", HTTP_POST, handleConfigOffline);
-  server.begin();
 
-  display.clearDisplay(); display.setFont(NULL); display.setCursor(0, 0);
-  display.print("Select WiFi:\n\nAP:   Pixel-Setup\nPass: 12345678\nIP:   192.168.4.1");
-  display.display();
-}
 
-bool smartConnectWiFi() {
-  WiFi.mode(WIFI_STA);
-  WiFi.setSleep(false);
-  WiFi.setTxPower(WIFI_POWER_19_5dBm);
 
-  if (!wifiSsid.isEmpty()) {
-    display.clearDisplay(); display.setFont(NULL); display.setCursor(16, 28);
-    display.print("Saved WiFi..."); display.display();
-    WiFi.begin(wifiSsid.c_str(), wifiPass.c_str());
-    unsigned long st = millis();
-    while (WiFi.status() != WL_CONNECTED && millis() - st < 9000) delay(200);
-    if (WiFi.status() == WL_CONNECTED) return true;
-    WiFi.disconnect(true);
-    delay(200);
-  }
 
-  display.clearDisplay(); display.setFont(NULL); display.setCursor(16, 28);
-  display.print("Scanning WiFi..."); display.display();
-  int n = WiFi.scanNetworks();
 
-  if (n <= 0) {
-    isOfflineMode = true;
-    WiFi.mode(WIFI_OFF);
-    display.clearDisplay(); display.setCursor(20, 28);
-    display.print("Offline Mode!"); display.display();
-    delay(1000);
-    return false;
-  }
 
-  int bestOpenIdx = -1;
-  int bestRssi = -999;
-  for (int i = 0; i < n; i++) {
-    if (WiFi.encryptionType(i) == WIFI_AUTH_OPEN && WiFi.SSID(i).length() > 0) {
-      if (WiFi.RSSI(i) > bestRssi) {
-        bestRssi = WiFi.RSSI(i);
-        bestOpenIdx = i;
-      }
-    }
-  }
 
-  if (bestOpenIdx != -1) {
-    display.clearDisplay(); display.setCursor(10, 28);
-    display.print("Open: "); display.print(WiFi.SSID(bestOpenIdx).substring(0, 12));
-    display.display();
-    WiFi.begin(WiFi.SSID(bestOpenIdx).c_str());
-    unsigned long st = millis();
-    while (WiFi.status() != WL_CONNECTED && millis() - st < 8000) delay(200);
-    if (WiFi.status() == WL_CONNECTED) return true;
-    WiFi.disconnect(true);
-  }
 
-  startConfigPortal(n);
-  return false;
-}
 
-String urlEncode(const String &str) {
-  String encoded = "";
-  char hex[] = "0123456789ABCDEF";
-  for (size_t i = 0; i < str.length(); i++) {
-    uint8_t c = (uint8_t)str[i];
-    if (isalnum(c) || c == '-' || c == '_' || c == '.' || c == '~') encoded += (char)c;
-    else if (c == ' ') encoded += "%20";
-    else { encoded += '%'; encoded += hex[c >> 4]; encoded += hex[c & 0x0F]; }
-  }
-  return encoded;
-}
 
-void resolveCityCoordsIfNeeded() {
-  if (isOfflineMode || WiFi.status() != WL_CONNECTED || city == cachedCoordsCity) return;
-  WiFiClientSecure client;
-  client.setInsecure();
-  HTTPClient http;
-  String dot = ".";
-  String url = "https://geocoding-api" + dot + "open-meteo" + dot + "com/v1/search?name=" + urlEncode(city) + "&count=1&language=en&format=json";
 
-  if (http.begin(client, url)) {
-    if (http.GET() == 200) {
-      JSONVar data = JSON.parse(http.getString());
-      if (JSON.typeof(data["results"]) == "array" && data["results"].length() > 0) {
-        cityLat = (float)double(data["results"][0]["latitude"]);
-        cityLon = (float)double(data["results"][0]["longitude"]);
-        cachedCoordsCity = city;
-        prefs.begin("pixel", false);
-        prefs.putFloat("lat", cityLat);
-        prefs.putFloat("lon", cityLon);
-        prefs.putString("latCity", cachedCoordsCity);
-        prefs.end();
-      }
-    }
-    http.end();
-  }
-}
+esp32oled096:10:10: fatal error: Arduino_JSON.h: No such file or directory
+
+compilation terminated.
+
+Несколько библиотек найдено для "WiFi.h"
+
+ Используется: C:\Users\Елена\AppData\Local\Arduino15\packages\esp32\hardware\esp32\2.0.17\libraries\WiFi
+
+Не используется: C:\arduino-1.8.19-windows\arduino-1.8.19\libraries\WiFi
+
+exit status 1
+
+Arduino_JSON.h: No such file or directory
+
+
+
+Этот отчёт будет иметь больше информации с
+включенной опцией Файл -> Настройки ->
+"Показать подробный вывод во время компиляции"
+
 // =========================================================================
 // БЛОК 6: ПОГОДА OPEN-METEO И ИИ (Z.AI, GIGACHAT, DEEPSEEK, QWEN)
 // =========================================================================
@@ -2562,7 +2371,6 @@ void handleTouch() {
 void playBootAnimation() {
   display.setTextColor(SSD1306_WHITE);
 
-  // Анимация плавного раскрытия рамки при включении
   for (int i = 2; i <= 32; i += 4) {
     display.clearDisplay();
     display.drawRoundRect(64 - i * 2, 32 - i, i * 4, i * 2, 6, SSD1306_WHITE);
@@ -2604,7 +2412,6 @@ void playBootAnimation() {
     display.setCursor((SCREEN_WIDTH - w) / 2, 36);
     display.print("PIXEL");
 
-    // Улыбка и румянец под именем PIXEL
     display.drawLine(54, 43, 58, 47, SSD1306_WHITE);
     display.drawLine(58, 47, 64, 44, SSD1306_WHITE);
     display.drawLine(64, 44, 70, 47, SSD1306_WHITE);
@@ -2631,7 +2438,7 @@ void setup() {
   randomSeed(esp_random());
 
   Wire.begin(SDA_PIN, SCL_PIN);
-  pinMode(TOUCH_PIN, INPUT);
+  pinMode(TOUCH_PIN, INPUT_PULLDOWN);
   pinMode(BUZZER_PIN, OUTPUT);
 
   display.begin(SSD1306_SWITCHCAPVCC, 0x3C);
@@ -2655,19 +2462,19 @@ void setup() {
   bool connected = smartConnectWiFi();
   if (inConfigMode) return;
 
+  MDNS.begin("pixel");
+  server.on("/", handleAppPage);
+  server.on("/cmd", handleAppCmd);
+  server.on("/chat", handleAppChat);
+  server.on("/status", handleAppStatus);
+  server.on("/savekey", handleSaveKey);
+  server.on("/savecity", handleSaveCity);
+  server.begin();
+
   if (connected && !isOfflineMode) {
     configTime(0, 0, ntpServer);
     setenv("TZ", tzString.isEmpty() ? "YEKT-5" : tzString.c_str(), 1);
     tzset();
-
-    MDNS.begin("pixel"); // Веб-пульт доступен по http://pixel.local и по IP
-    server.on("/", handleAppPage);
-    server.on("/cmd", handleAppCmd);
-    server.on("/chat", handleAppChat);
-    server.on("/status", handleAppStatus);
-    server.on("/savekey", handleSaveKey);
-    server.on("/savecity", handleSaveCity);
-    server.begin();
 
     resolveCityCoordsIfNeeded();
     getWeatherAndForecast();
@@ -2686,16 +2493,9 @@ void setup() {
 }
 
 void loop() {
-  if (inConfigMode) {
-    server.handleClient();
-    return;
-  }
+  server.handleClient();
+  if (inConfigMode) return;
 
-  if (!isOfflineMode && WiFi.status() == WL_CONNECTED) {
-    server.handleClient();
-  }
-
-  // Обработка вопроса из веб-чата
   if (pendingChatRequest) {
     delay(60);
     String prompt = "Ты дружелюбный и остроумный настольный мини-робот Пиксель. Тебе написали: " + pendingChatText +
@@ -2717,7 +2517,7 @@ void loop() {
     currentPage = 3;
     currentMood = MOOD_EXCITED;
     autoScreensaverActive = false;
-    lastUserInteraction = millis(); // Отсчёт 1.5 минут до автовыхода пошёл с момента получения ответа ИИ
+    lastUserInteraction = millis();
     pendingChatRequest = false;
     playHappySound();
   }
@@ -2732,7 +2532,6 @@ void loop() {
   unsigned long now = millis();
   handleTouch();
 
-  // Автоматическое снижение яркости ночью (21:30–06:30)
   static int lastNightState = -1;
   int currentNightState = isSilentNightTime() ? 1 : 0;
   if (currentNightState != lastNightState) {
@@ -2747,16 +2546,12 @@ void loop() {
   now = millis();
   unsigned long idleElapsed = (now >= lastUserInteraction) ? (now - lastUserInteraction) : 0;
 
-  // Умный автовозврат на глазки (Экран 0):
-  // - Экраны 3 (Шутки/Чат ИИ), 4 (Картинки ИИ), 8 (Кубики) и 9 (Монетка) -> через 1.5 минуты (90 000 мс)
-  // - Экраны 6 (Тамагочи-Растение), 7 (Календарь) и 10 (Курсы валют) -> через 1 минуту (60 000 мс)
-  // - Экраны 1 (Часы), 2 (Погода) и 5 (Камень-Ножницы-Бумага) -> через 10 секунд (10 000 мс)
   if (!autoScreensaverActive && currentPage != 0) {
     unsigned long returnTimeout = INACTIVITY_TIMEOUT_MS;
     if (currentPage == 3 || currentPage == 4 || currentPage == 8 || currentPage == 9) {
-      returnTimeout = AI_AND_GAMES_TIMEOUT_MS; // 1.5 минуты (90 секунд)
+      returnTimeout = AI_AND_GAMES_TIMEOUT_MS;
     } else if (currentPage == 6 || currentPage == 7 || currentPage == 10) {
-      returnTimeout = 60000UL;                 // 1 минута (60 секунд)
+      returnTimeout = 60000UL;
     }
 
     if (idleElapsed > returnTimeout) {
@@ -2770,7 +2565,6 @@ void loop() {
     }
   }
 
-  // Переход в режим скринсейвера строго через 5 минут простоя
   if (!autoScreensaverActive && (idleElapsed > SCREENSAVER_IDLE_MS)) {
     autoScreensaverActive = true;
     currentPage = 0;
@@ -2786,14 +2580,12 @@ void loop() {
     }
   }
 
-  // Автосмена глазок строго из 10 эмоций выбранного характера каждые 7 секунд
   if (now - lastRandomMood > AUTO_EYE_SHUFFLE_MS) {
     lastRandomMood = now;
     currentMood = getNextUniqueRandomMood();
     lastSaccade = 0;
   }
 
-  // Фоновое обновление погоды (раз в 10 мин) и шутки в фоне (раз в 3 мин)
   if (!isOfflineMode && currentPage == 0 && !autoScreensaverActive) {
     if (now - lastWeatherUpdate > 600000UL) { getWeatherAndForecast(); lastWeatherUpdate = now; }
     if (now - lastAiUpdate > 180000UL) { fetchAiThought(); lastAiUpdate = now; }
@@ -2825,4 +2617,5 @@ void loop() {
     display.display();
   }
 }
+
 
