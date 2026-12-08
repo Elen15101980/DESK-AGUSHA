@@ -45,6 +45,13 @@ void flipCoin();
 void waterPlant();
 void fertilizePlant();
 void sunPlant();
+void handleAppPage();
+void handleAppCmd();
+void handleAppChat();
+void handleAppStatus();
+void handleSaveKey();
+void handleSaveCity();
+
 
 // =========================================================================
 // БЛОК 2: БИТОВЫЕ ИКОНКИ ДЛЯ ИГРЫ, ПОГОДЫ И ЭМОЦИЙ (PROGMEM)
@@ -350,12 +357,13 @@ bool getFastLocalTime(struct tm* info) {
   return true;
 }
 // =========================================================================
-// БЛОК 5: НАСТРОЙКИ NVS И УМНЫЙ WI-FI (ЧИСТЫЙ STA ПРИ ПОДКЛЮЧЕНИИ)
+// БЛОК 5: НАСТРОЙКИ NVS И УМНЫЙ WI-FI (ВСЕ СЕТИ + ОБНОВЛЕНИЕ + ОФЛАЙН)
 // =========================================================================
 #define CONFIG_AP_SSID "Pixel-Setup"
 #define CONFIG_AP_PASS "12345678"
 Preferences prefs;
 bool inConfigMode = false;
+unsigned long configPortalDeadline = 0;
 
 String city = "Magnitogorsk", wifiSsid = "", wifiPass = "", tzString = "YEKT-5";
 String aiApiKey = "";
@@ -375,6 +383,7 @@ String scannedNetworksHtml = "";
 
 String htmlEscape(const String& s) {
   String out = "";
+  out.reserve(s.length() + 16);
   for (size_t i = 0; i < s.length(); i++) {
     char c = s[i];
     if (c == '&') out += "&amp;";
@@ -421,39 +430,107 @@ void saveAffection() {
   prefs.end();
 }
 
-void scanWifiOptions() {
-  int n = WiFi.scanNetworks();
+void enterOfflineModeNow() {
+  inConfigMode = false;
+  isOfflineMode = true;
+  WiFi.softAPdisconnect(true);
+  WiFi.disconnect(true);
+  WiFi.mode(WIFI_OFF);
+
+  display.clearDisplay();
+  display.setFont(NULL);
+  display.setCursor(22, 28);
+  display.print("Offline Mode!");
+  display.display();
+  delay(1000);
+}
+
+bool hasRealInternet() {
+  WiFiClient client;
+  HTTPClient http;
+  http.setFollowRedirects(HTTPC_DISABLE_FOLLOW_REDIRECTS);
+  http.setTimeout(3500);
+
+  String dot = ".";
+  String checkUrl = "http://connectivitycheck" + dot + "gstatic" + dot + "com/generate_204";
+  bool ok = false;
+
+  if (http.begin(client, checkUrl)) {
+    int code = http.GET();
+    if (code == 204) ok = true;
+    http.end();
+  }
+  client.stop();
+  return ok;
+}
+
+void showConnectedIpScreen() {
+  String ipStr = WiFi.localIP().toString();
+  display.clearDisplay();
+  display.drawRoundRect(0, 0, 128, 64, 4, SSD1306_WHITE);
+  display.setFont(NULL);
+  display.setCursor(22, 8);  display.print("WI-FI CONNECTED!");
+  display.setCursor(8, 24);  display.print("Open in browser:");
+  display.setCursor(8, 37);  display.print("http://"); display.print(ipStr);
+  display.setCursor(16, 52); display.print("[Tap to continue]");
+  display.display();
+
+  unsigned long showStart = millis();
+  while (millis() - showStart < 4000) {
+    if (digitalRead(TOUCH_PIN) == HIGH) { delay(200); break; }
+    delay(50);
+  }
+}
+void buildAllNetworksHtml(int netCount) {
   scannedNetworksHtml = "";
-  for (int i = 0; i < n; i++) {
+  String addedList = "|";
+  for (int i = 0; i < netCount; i++) {
     String s = WiFi.SSID(i);
-    if (s.length() > 0 && s != CONFIG_AP_SSID) {
-      String sel = (s == wifiSsid) ? " selected" : "";
-      scannedNetworksHtml += "<option value='" + htmlEscape(s) + "'" + sel + ">" + htmlEscape(s) + " (" + String(WiFi.RSSI(i)) + " dBm)</option>";
-    }
+    if (s.length() == 0 || s == CONFIG_AP_SSID) continue;
+    if (addedList.indexOf("|" + s + "|") >= 0) continue;
+    addedList += s + "|";
+
+    bool isOpen = (WiFi.encryptionType(i) == WIFI_AUTH_OPEN);
+    String prefix = isOpen ? "🔓 [Открытая] " : "🔒 ";
+    String sel = (s == wifiSsid) ? " selected" : "";
+    scannedNetworksHtml += "<option value='" + htmlEscape(s) + "'" + sel + ">" +
+                           prefix + htmlEscape(s) + " (" + String(WiFi.RSSI(i)) + " dBm)</option>";
   }
   if (scannedNetworksHtml.isEmpty()) {
-    scannedNetworksHtml = "<option value=''>Сети не найдены</option>";
+    scannedNetworksHtml = "<option value=''>Сети не найдены (нажмите Обновить)</option>";
   }
 }
 
 void handleConfigRoot() {
-  scanWifiOptions();
+  configPortalDeadline = millis() + 180000UL;
+
   String html = F("<!DOCTYPE html><html lang='ru'><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
                   "<title>Pixel Wi-Fi Setup</title><style>body{font-family:sans-serif;max-width:420px;margin:20px auto;padding:20px;background:#0c1929;color:#e8f4fc;}"
-                  "input,select{width:100%;padding:11px;margin:6px 0 12px;border:1px solid #2d4a6f;border-radius:8px;box-sizing:border-box;background:#1a2d47;color:#e8f4fc;font-size:15px;}"
+                  "input,select{width:100%;padding:12px;margin:6px 0 14px;border:1px solid #2d4a6f;border-radius:8px;box-sizing:border-box;background:#1a2d47;color:#e8f4fc;font-size:15px;}"
                   "button{width:100%;padding:13px;background:#0284c7;color:#fff;border:none;border-radius:8px;font-size:16px;font-weight:bold;margin-top:8px;cursor:pointer;}"
-                  ".off{background:#475569;margin-top:14px;}</style></head><body>"
+                  ".rescan{background:#334155;margin-top:10px;font-size:14px;}.off{background:#475569;margin-top:10px;font-size:14px;}</style></head><body>"
                   "<h2>Настройка Wi-Fi Пикселя</h2><form action='/save' method='POST'>"
-                  "<label>Выберите домашнюю сеть:</label><select name='ssid'>");
+                  "<label>Выберите сеть (открытую или закрытую):</label><select name='ssid'>");
   html += scannedNetworksHtml;
-  html += F("</select><label>Пароль от Wi-Fi:</label><input name='pass' type='password' placeholder='Введите пароль...'>"
-            "<label>Город (на англ.):</label><input name='city' value='");
+  html += F("</select><label>Пароль (оставьте пустым для открытой сети):</label><input name='pass' type='password' placeholder='Пароль от Wi-Fi (если нужен)...'>"
+            "<label>Город (на рус. или англ.):</label><input name='city' value='");
   html += htmlEscape(city);
   html += F("'><label>Часовой пояс (POSIX):</label><input name='tz' value='");
   html += htmlEscape(tzString);
   html += F("'><button type='submit'>Сохранить и подключить</button></form>"
-            "<form action='/offline' method='POST'><button type='submit' class='off'>Работать автономно (пульт по 192.168.4.1)</button></form></body></html>");
+            "<form action='/rescan' method='POST'><button type='submit' class='rescan'>Обновить список сетей</button></form>"
+            "<form action='/offline' method='POST'><button type='submit' class='off'>Работать автономно (без Wi-Fi)</button></form></body></html>");
   server.send(200, "text/html", html);
+}
+
+void handleConfigRescan() {
+  configPortalDeadline = millis() + 180000UL;
+  WiFi.mode(WIFI_AP_STA);
+  delay(100);
+  int n = WiFi.scanNetworks();
+  buildAllNetworksHtml(n);
+  server.sendHeader("Location", "/");
+  server.send(302, "text/plain", "");
 }
 
 void handleConfigSave() {
@@ -463,103 +540,115 @@ void handleConfigSave() {
   saveConfig(server.arg("ssid"), server.arg("pass"),
              server.arg("city").isEmpty() ? "Magnitogorsk" : server.arg("city"),
              server.arg("tz").isEmpty() ? "YEKT-5" : server.arg("tz"));
-  server.send(200, "text/html; charset=utf-8", "<html><body style='background:#0c1929;color:#fff;padding:40px;font-family:sans-serif;'><h2>Сохранено! Перезагрузка...</h2></body></html>");
-  delay(1000);
+  server.send(200, "text/html; charset=utf-8", "<html><body style='background:#0c1929;color:#fff;padding:40px;font-family:sans-serif;'><h2>Сохранено! Подключаюсь...</h2></body></html>");
+  delay(1200);
   ESP.restart();
 }
 
 void handleConfigOffline() {
   server.send(200, "text/html; charset=utf-8", "<html><body style='background:#0c1929;color:#fff;padding:40px;font-family:sans-serif;'><h2>Запуск автономного режима...</h2></body></html>");
-  delay(500);
-  inConfigMode = false;
-  isOfflineMode = true;
-  server.on("/", handleAppPage);
-  server.on("/cmd", handleAppCmd);
-  server.on("/chat", handleAppChat);
-  server.on("/status", handleAppStatus);
-  server.on("/savekey", handleSaveKey);
-  server.on("/savecity", handleSaveCity);
-  server.begin();
+  delay(600);
+  enterOfflineModeNow();
 }
 
-void startConfigPortal() {
+void startConfigPortal(int netCount) {
   inConfigMode = true;
+  configPortalDeadline = millis() + 180000UL;
+  buildAllNetworksHtml(netCount);
+
   WiFi.disconnect(true);
   delay(100);
   WiFi.mode(WIFI_AP_STA);
   WiFi.setTxPower(WIFI_POWER_19_5dBm);
-  WiFi.setHostname("Pixel-Robot");
   WiFi.softAP(CONFIG_AP_SSID, CONFIG_AP_PASS);
 
   server.on("/", handleConfigRoot);
   server.on("/save", HTTP_POST, handleConfigSave);
+  server.on("/rescan", HTTP_POST, handleConfigRescan);
   server.on("/offline", HTTP_POST, handleConfigOffline);
   server.begin();
 
   display.clearDisplay(); display.setFont(NULL); display.setCursor(0, 0);
-  display.print("Setup WiFi:\n\nAP:   Pixel-Setup\nPass: 12345678\nIP:   192.168.4.1");
+  display.print("Select ANY WiFi:\n\nAP:   Pixel-Setup\nPass: 12345678\nIP:   192.168.4.1\n(3m -> Offline)");
   display.display();
 }
 
 bool smartConnectWiFi() {
-  WiFi.mode(WIFI_AP_STA);
+  WiFi.mode(WIFI_STA);
   WiFi.setSleep(false);
   WiFi.setTxPower(WIFI_POWER_19_5dBm);
-  WiFi.setHostname("Pixel-Robot");
-  WiFi.softAP(CONFIG_AP_SSID, CONFIG_AP_PASS);
 
   if (!wifiSsid.isEmpty()) {
-    display.clearDisplay();
-    display.setFont(NULL);
-    display.setCursor(6, 18);
-    display.print("WiFi: ");
-    display.print(wifiSsid.substring(0, 14));
-    display.setCursor(6, 34);
-    display.print("Connecting...");
-    display.display();
-
-    WiFi.begin(wifiSsid.c_str(), wifiPass.c_str());
+    display.clearDisplay(); display.setFont(NULL); display.setCursor(16, 28);
+    display.print("Saved WiFi..."); display.display();
+    if (wifiPass.isEmpty()) WiFi.begin(wifiSsid.c_str());
+    else WiFi.begin(wifiSsid.c_str(), wifiPass.c_str());
     unsigned long st = millis();
-    while (WiFi.status() != WL_CONNECTED && millis() - st < 15000) {
-      delay(200);
-    }
-
+    while (WiFi.status() != WL_CONNECTED && millis() - st < 12000) delay(200);
     if (WiFi.status() == WL_CONNECTED) {
-      isOfflineMode = false;
-      WiFi.softAPdisconnect(true); // Отключаем внутреннюю точку доступа, чтобы не мешала смартфону
-      WiFi.mode(WIFI_STA);         // Переводим ESP32 в чистый режим клиента
-      String ipStr = WiFi.localIP().toString();
-
-      display.clearDisplay();
-      display.drawRoundRect(0, 0, 128, 64, 4, SSD1306_WHITE);
-      display.setFont(NULL);
-      display.setCursor(22, 8);
-      display.print("WI-FI CONNECTED!");
-      display.setCursor(8, 24);
-      display.print("Open in browser:");
-      display.setCursor(8, 37);
-      display.print("http://");
-      display.print(ipStr);
-      display.setCursor(16, 52);
-      display.print("[Tap to continue]");
-      display.display();
-
-      unsigned long showStart = millis();
-      while (millis() - showStart < 4000) {
-        if (digitalRead(TOUCH_PIN) == HIGH) {
-          delay(200);
-          break;
-        }
-        delay(50);
-      }
+      showConnectedIpScreen();
       return true;
     }
-
     WiFi.disconnect(true);
     delay(200);
   }
 
-  startConfigPortal();
+  display.clearDisplay(); display.setFont(NULL); display.setCursor(16, 28);
+  display.print("Scanning WiFi..."); display.display();
+  int n = WiFi.scanNetworks();
+
+  if (n <= 0) {
+    enterOfflineModeNow();
+    return false;
+  }
+
+  int openIndices[32];
+  int openCount = 0;
+  for (int i = 0; i < n && openCount < 32; i++) {
+    if (WiFi.SSID(i).length() == 0) continue;
+    if (WiFi.encryptionType(i) == WIFI_AUTH_OPEN) openIndices[openCount++] = i;
+  }
+  for (int i = 0; i < openCount - 1; i++) {
+    for (int j = i + 1; j < openCount; j++) {
+      if (WiFi.RSSI(openIndices[j]) > WiFi.RSSI(openIndices[i])) {
+        int tmp = openIndices[i];
+        openIndices[i] = openIndices[j];
+        openIndices[j] = tmp;
+      }
+    }
+  }
+
+  for (int k = 0; k < openCount; k++) {
+    int idx = openIndices[k];
+    String openSsid = WiFi.SSID(idx);
+
+    display.clearDisplay(); display.setFont(NULL);
+    display.setCursor(6, 20); display.print("Open: "); display.print(openSsid.substring(0, 14));
+    display.setCursor(6, 36); display.print("Checking net...");
+    display.display();
+
+    WiFi.begin(openSsid.c_str());
+    unsigned long st = millis();
+    while (WiFi.status() != WL_CONNECTED && millis() - st < 8000) delay(200);
+
+    if (WiFi.status() == WL_CONNECTED) {
+      if (hasRealInternet()) {
+        wifiSsid = openSsid;
+        showConnectedIpScreen();
+        return true;
+      } else {
+        display.clearDisplay(); display.setFont(NULL);
+        display.setCursor(6, 20); display.print(openSsid.substring(0, 18));
+        display.setCursor(6, 36); display.print("Skip (Auth portal)");
+        display.display();
+        delay(900);
+      }
+    }
+    WiFi.disconnect(true);
+    delay(200);
+  }
+
+  startConfigPortal(n);
   return false;
 }
 
@@ -577,11 +666,9 @@ String urlEncode(const String &str) {
 
 void resolveCityCoordsIfNeeded() {
   if (isOfflineMode || WiFi.status() != WL_CONNECTED || city == cachedCoordsCity) return;
-  WiFiClientSecure client;
-  client.setInsecure();
-  HTTPClient http;
+  WiFiClientSecure client; client.setInsecure(); HTTPClient http;
   String dot = ".";
-  String url = "https://geocoding-api" + dot + "open-meteo" + dot + "com/v1/search?name=" + urlEncode(city) + "&count=1&language=en&format=json";
+  String url = "https://geocoding-api" + dot + "open-meteo" + dot + "com/v1/search?name=" + urlEncode(city) + "&count=1&format=json";
 
   if (http.begin(client, url)) {
     if (http.GET() == 200) {
@@ -604,11 +691,11 @@ void resolveCityCoordsIfNeeded() {
 // =========================================================================
 // БЛОК 6: ПОГОДА OPEN-METEO И ИИ (Z.AI, GIGACHAT, DEEPSEEK, QWEN)
 // =========================================================================
-String gigaAccessToken = "";         // Временный OAuth-токен для Сбер GigaChat (действует 30 мин)
-unsigned long gigaTokenExpires = 0;  // Время истечения токена GigaChat
-String lastAiError = "";             // Текст последней ошибки сети/ИИ для диагностики
-bool pendingChatRequest = false;     // Флаг отложенного запроса из веб-чата
-String pendingChatText = "";         // Текст вопроса от пользователя из веб-чата
+String gigaAccessToken = "";
+unsigned long gigaTokenExpires = 0;
+String lastAiError = "";
+bool pendingChatRequest = false;
+String pendingChatText = "";
 
 const unsigned char* getBigIcon(String w) {
   if (w == "Clear") return bmp_clear;
@@ -675,11 +762,11 @@ bool refreshGigaChatToken(int timeoutMs) {
 
   WiFiClientSecure client;
   client.setInsecure();
-  client.setTimeout(20);
-  client.setHandshakeTimeout(12);
+  client.setTimeout(10);
+  client.setHandshakeTimeout(8);
   HTTPClient http;
   http.setReuse(false);
-  http.setTimeout(max(timeoutMs, 20000));
+  http.setTimeout(10000);
 
   String url = "https://" + ngwHost + ":9443/api/v2/oauth";
   if (http.begin(client, url)) {
@@ -698,7 +785,7 @@ bool refreshGigaChatToken(int timeoutMs) {
       String payload = http.getString();
       http.end();
       client.stop();
-      delay(60);
+      delay(40);
       JSONVar resp = JSON.parse(payload);
       if (JSON.typeof(resp["access_token"]) == "string") {
         gigaAccessToken = (const char*)resp["access_token"];
@@ -718,13 +805,14 @@ bool refreshGigaChatToken(int timeoutMs) {
   lastAiError = "Ошибка http.begin";
   return false;
 }
+
 String askPollinationsAI(String prompt, int timeoutMs, bool bypassCooldown = false) {
   unsigned long now = millis();
   if (isOfflineMode || aiApiKey.isEmpty() || WiFi.status() != WL_CONNECTED) return "";
   if (!bypassCooldown && lastPollinationsCall != 0 && now - lastPollinationsCall < 2000UL) return "";
   lastPollinationsCall = now;
 
-  int safeTimeout = max(timeoutMs, 20000);
+  int safeTimeout = 10000;
   String dot = ".";
   String apiHost = "";
   String apiPath = "";
@@ -759,8 +847,8 @@ String askPollinationsAI(String prompt, int timeoutMs, bool bypassCooldown = fal
 
   WiFiClientSecure client;
   client.setInsecure();
-  client.setTimeout(20);
-  client.setHandshakeTimeout(12);
+  client.setTimeout(10);
+  client.setHandshakeTimeout(8);
   HTTPClient http;
   http.setReuse(false);
   http.setTimeout(safeTimeout);
@@ -778,7 +866,7 @@ String askPollinationsAI(String prompt, int timeoutMs, bool bypassCooldown = fal
     body["messages"][0]["role"] = "user";
     body["messages"][0]["content"] = prompt;
     body["temperature"] = 0.7;
-    body["max_tokens"] = 1500;
+    body["max_tokens"] = 250;
 
     int code = http.POST(JSON.stringify(body));
     if (code == 200) {
@@ -1431,13 +1519,15 @@ void drawClock() {
   char timeStr[6]; sprintf(timeStr, "%02d:%02d", t.tm_hour, t.tm_min);
   int16_t x1, y1; uint16_t w, h;
   display.getTextBounds(timeStr, 0, 0, &x1, &y1, &w, &h);
-  display.setCursor((SCREEN_WIDTH - w) / 2, 36); display.print(timeStr);
+  display.setCursor((SCREEN_WIDTH - w) / 2, 31); display.print(timeStr);
+
   display.setFont(&FreeSans9pt7b);
   char dateStr[20]; strftime(dateStr, 20, "%a, %b %d", &t);
   display.getTextBounds(dateStr, 0, 0, &x1, &y1, &w, &h);
-  display.setCursor((SCREEN_WIDTH - w) / 2, 54); display.print(dateStr);
+  display.setCursor((SCREEN_WIDTH - w) / 2, 49); display.print(dateStr);
+
   display.setFont(NULL);
-  display.setCursor(26, 57); display.print("[Tap: World & IP]");
+  display.setCursor(26, 56); display.print("[Tap: World & IP]");
 }
 
 void drawWorldClock() {
@@ -1466,7 +1556,7 @@ void drawWorldClock() {
   display.drawLine(0, 48, 128, 48, SSD1306_WHITE);
   display.setFont(NULL); display.setCursor(2, 53);
   if (isOfflineMode || WiFi.status() != WL_CONNECTED) {
-    display.print("AP: 192.168.4.1 (Off)");
+    display.print("Mode: Offline (No WiFi)");
   } else {
     display.print(WiFi.localIP().toString());
     display.print(" ");
@@ -1485,17 +1575,24 @@ void drawWeatherCard() {
     return;
   }
   display.drawBitmap(96, 0, getBigIcon(weatherMain), 32, 32, SSD1306_WHITE);
-  display.setFont(&FreeSansBold9pt7b);
-  String c = city; c.toUpperCase();
-  display.setCursor(0, 14);
-  if (c.length() > 9) c = c.substring(0, 8) + ".";
-  display.print(c);
+
+  u8g2_for_adafruit_gfx.setFont(u8g2_font_6x12_t_cyrillic);
+  u8g2_for_adafruit_gfx.setFontMode(1);
+  u8g2_for_adafruit_gfx.setForegroundColor(SSD1306_WHITE);
+  String c = city;
+  while (c.length() > 1 && u8g2_for_adafruit_gfx.getUTF8Width(c.c_str()) > 92) {
+    c.remove(c.length() - 1);
+  }
+  u8g2_for_adafruit_gfx.setCursor(0, 12);
+  u8g2_for_adafruit_gfx.print(c);
+
   display.setFont(&FreeSansBold18pt7b);
   int tempInt = (int)round(temperature);
   display.setCursor(0, 48); display.print(tempInt);
   int16_t x1, y1; uint16_t w, h;
   display.getTextBounds(String(tempInt).c_str(), 0, 48, &x1, &y1, &w, &h);
   display.fillCircle(x1 + w + 5, 26, 4, SSD1306_WHITE);
+
   display.setFont(NULL);
   display.drawBitmap(88, 32, bmp_tiny_drop, 8, 8, SSD1306_WHITE);
   display.setCursor(100, 32); display.print(humidity); display.print("%");
@@ -1525,6 +1622,8 @@ void drawForecastPage() {
     display.fillCircle(centerX + (w / 2) + 1, 52, 2, SSD1306_WHITE);
   }
 }
+
+
 
 // =========================================================================
 // БЛОК 12А: ЭКРАН 3 — ШУТКА И ОТВЕТ ИИ БЕГУЩЕЙ СТРОКОЙ (АВТОВЫХОД 1.5 МИН)
@@ -2015,7 +2114,7 @@ void drawAutoInformerPage() {
 }
 
 // =========================================================================
-// БЛОК 13: СКРИНСЕЙВЕРЫ (С ЗАЩИТОЙ ОТ ЗАВИСАНИЙ И СБРОСОМ WATCHDOG)
+// БЛОК 13: СКРИНСЕЙВЕРЫ (7 ОСНОВНЫХ + ПРАЗДНИЧНЫЕ В СВОИ ДАТЫ)
 // =========================================================================
 int getHolidayScreenCode() {
   struct tm t;
@@ -2042,7 +2141,7 @@ void drawScreensaverMode() {
 
   display.clearDisplay();
   int holidayCode = getHolidayScreenCode();
-  int totalSavers = (holidayCode > 0) ? 5 : 4;
+  int totalSavers = (holidayCode > 0) ? 8 : 7;
 
   if (screensaverType >= totalSavers || screensaverType < 0) screensaverType = 0;
   if (now - lastScreensaverSwitch > 20000UL) {
@@ -2051,82 +2150,175 @@ void drawScreensaverMode() {
   }
 
   if (screensaverType == 0) {
-    static int sx[20], sy[20], sz[20];
-    static bool starsInit = false;
-    if (!starsInit) {
-      for (int i = 0; i < 20; i++) {
-        sx[i] = random(-60, 61);
-        sy[i] = random(-30, 31);
-        sz[i] = random(10, 65);
-      }
-      starsInit = true;
+    // 1. АКВАРИУМ (Рыбки и пузырьки)
+    static float fx[3] = {15, 95, 50};
+    static float fy[3] = {18, 36, 50};
+    static float fvx[3] = {0.9, -1.1, 0.7};
+    static float bubY[5] = {60, 45, 30, 15, 52};
+    static int bubX[5] = {20, 48, 76, 102, 64};
+
+    for (int b = 0; b < 5; b++) {
+      bubY[b] -= 0.8;
+      if (bubY[b] < 2) { bubY[b] = 62; bubX[b] = random(10, 118); }
+      int bx = bubX[b] + (int)(sin(now / 300.0 + b) * 2.0);
+      display.drawCircle(constrain(bx, 2, 125), (int)bubY[b], (b % 2) + 1, SSD1306_WHITE);
     }
-    for (int i = 0; i < 20; i++) {
-      sz[i] -= 2;
-      if (sz[i] <= 6) {
-        sx[i] = random(-60, 61);
-        sy[i] = random(-30, 31);
-        sz[i] = 64;
-      }
-      int px = 64 + (sx[i] * 40) / sz[i];
-      int py = 32 + (sy[i] * 40) / sz[i];
-      if (px >= 1 && px < 126 && py >= 1 && py < 62) {
-        display.drawPixel(px, py, SSD1306_WHITE);
-        if (sz[i] < 24) {
-          display.drawPixel(px + 1, py, SSD1306_WHITE);
-          display.drawPixel(px, py + 1, SSD1306_WHITE);
-        }
-      } else {
-        sz[i] = 64;
-      }
+
+    for (int f = 0; f < 3; f++) {
+      fx[f] += fvx[f];
+      if (fx[f] > 116) { fx[f] = 116; fvx[f] = -abs(fvx[f]); }
+      if (fx[f] < 12)  { fx[f] = 12;  fvx[f] = abs(fvx[f]); }
+      int x = (int)fx[f];
+      int y = (int)fy[f] + (int)(sin(now / 350.0 + f * 2) * 2.0);
+      int dir = (fvx[f] > 0) ? 1 : -1;
+
+      display.fillEllipse(x, y, 7, 4, SSD1306_WHITE);
+      display.fillTriangle(x - 6 * dir, y, x - 11 * dir, y - 4, x - 11 * dir, y + 4, SSD1306_WHITE);
+      display.drawPixel(x + 3 * dir, y - 1, SSD1306_BLACK);
     }
   } else if (screensaverType == 1) {
-    static int dropY[14];
-    static bool matInit = false;
-    if (!matInit) {
-      for (int i = 0; i < 14; i++) dropY[i] = random(-64, 0);
-      matInit = true;
-    }
-    display.setFont(NULL);
-    display.setTextSize(1);
-    display.setTextWrap(false);
-    display.setTextColor(SSD1306_WHITE);
-    for (int i = 0; i < 14; i++) {
-      dropY[i] += 3;
-      if (dropY[i] > 72) dropY[i] = random(-36, 0);
-      int xx = 4 + i * 9;
-      if (xx > 120) continue;
-      for (int k = 0; k < 4; k++) {
-        int yy = dropY[i] - k * 9;
-        if (yy >= 0 && yy <= 55) {
-          display.setCursor(xx, yy);
-          display.write((uint8_t)random(48, 91));
-        }
-      }
+    // 2. ПУЛЬСИРУЮЩЕЕ СЕРДЦЕ И КАРДИОГРАММА
+    int beat = ((now % 900) < 160) ? 3 : 0;
+    int cx = 30, cy = 30;
+    display.fillCircle(cx - 7, cy - 3, 8 + beat, SSD1306_WHITE);
+    display.fillCircle(cx + 7, cy - 3, 8 + beat, SSD1306_WHITE);
+    display.fillTriangle(cx - 15 - beat, cy, cx + 15 + beat, cy, cx, cy + 16 + beat, SSD1306_WHITE);
+
+    int scanX = (now / 18) % 66;
+    display.drawLine(58, 34, 124, 34, SSD1306_WHITE);
+    int px = 58 + scanX;
+    display.fillRect(px - 2, 16, 8, 36, SSD1306_BLACK);
+    if (scanX > 20 && scanX < 36) {
+      display.drawLine(px - 3, 34, px, 20, SSD1306_WHITE);
+      display.drawLine(px, 20, px + 3, 46, SSD1306_WHITE);
+      display.drawLine(px + 3, 46, px + 6, 34, SSD1306_WHITE);
+    } else {
+      display.drawLine(px - 3, 34, px + 5, 34, SSD1306_WHITE);
     }
   } else if (screensaverType == 2) {
-    static float bx = 20, by = 20, vx = 1.8, vy = 1.3;
-    bx += vx; by += vy;
-    if (bx <= 2) { bx = 2; vx = abs(vx); }
-    if (bx >= 86) { bx = 86; vx = -abs(vx); }
-    if (by <= 2) { by = 2; vy = abs(vy); }
-    if (by >= 48) { by = 48; vy = -abs(vy); }
-    display.drawRoundRect((int)bx - 2, (int)by - 2, 36, 13, 3, SSD1306_WHITE);
-    display.setFont(NULL);
-    display.setTextColor(SSD1306_WHITE);
-    display.setCursor((int)bx + 1, (int)by + 1);
-    display.print("PIXEL");
-  } else if (screensaverType == 3) {
-    float phase = now / 220.0;
-    for (int x = 0; x < 128; x += 3) {
-      int y1 = 32 + (int)(sin(x * 0.08 + phase) * 18.0);
-      int y2 = 32 + (int)(cos(x * 0.05 - phase * 1.3) * 12.0);
-      y1 = constrain(y1, 1, 62);
-      y2 = constrain(y2, 1, 62);
-      display.drawPixel(x, y1, SSD1306_WHITE);
-      display.drawLine(x, y2, x, 32, SSD1306_WHITE);
+    // 3. ПЛАВАЮЩИЕ АНАЛОГОВЫЕ ЧАСЫ СО СТРЕЛКАМИ
+    static float cx = 64, cy = 32, vx = 0.45, vy = 0.35;
+    cx += vx; cy += vy;
+    if (cx <= 26 || cx >= 102) vx = -vx;
+    if (cy <= 26 || cy >= 38)  vy = -vy;
+    int ix = (int)cx, iy = (int)cy;
+
+    display.drawCircle(ix, iy, 23, SSD1306_WHITE);
+    for (int a = 0; a < 12; a++) {
+      float ang = a * 0.5236;
+      display.drawPixel(ix + (int)(cos(ang) * 19), iy + (int)(sin(ang) * 19), SSD1306_WHITE);
     }
+
+    struct tm t;
+    float hAng = -1.5708, mAng = 0.0;
+    if (getFastLocalTime(&t)) {
+      mAng = (t.tm_min * 6.0 - 90.0) * 0.017453;
+      hAng = (((t.tm_hour % 12) + t.tm_min / 60.0) * 30.0 - 90.0) * 0.017453;
+    } else {
+      mAng = (now / 1000.0);
+      hAng = (now / 12000.0);
+    }
+    display.drawLine(ix, iy, ix + (int)(cos(hAng) * 11), iy + (int)(sin(hAng) * 11), SSD1306_WHITE);
+    display.drawLine(ix, iy, ix + (int)(cos(mAng) * 17), iy + (int)(sin(mAng) * 17), SSD1306_WHITE);
+    display.fillCircle(ix, iy, 2, SSD1306_WHITE);
+  } else if (screensaverType == 3) {
+    // 4. БЕГУЩИЙ РОБОТ-ДИНОЗАВРИК (CHROME DINO)
+    static int cactusX = 128;
+    cactusX -= 3;
+    if (cactusX < -10) cactusX = 128 + random(10, 40);
+
+    int jumpY = 0;
+    if (cactusX > 12 && cactusX < 52) {
+      float tJump = (cactusX - 12) / 40.0;
+      jumpY = (int)(sin(tJump * 3.14159) * 20.0);
+    }
+
+    display.drawFastHLine(0, 54, 128, SSD1306_WHITE);
+    int dx = 22, dy = 40 - jumpY;
+    display.fillRoundRect(dx, dy, 10, 12, 2, SSD1306_WHITE);
+    display.fillRect(dx + 5, dy - 5, 8, 6, SSD1306_WHITE);
+    display.drawPixel(dx + 10, dy - 3, SSD1306_BLACK);
+    if (jumpY == 0 && ((now / 120) % 2 == 0)) {
+      display.drawLine(dx + 2, dy + 12, dx + 2, dy + 14, SSD1306_WHITE);
+    } else {
+      display.drawLine(dx + 7, dy + 12, dx + 7, dy + 14, SSD1306_WHITE);
+    }
+
+    display.fillRect(cactusX, 42, 4, 12, SSD1306_WHITE);
+    display.drawLine(cactusX - 2, 46, cactusX, 46, SSD1306_WHITE);
+    display.drawLine(cactusX + 4, 45, cactusX + 6, 45, SSD1306_WHITE);
+  } else if (screensaverType == 4) {
+    // 5. ДОЖДЬ С МОЛНИЯМИ
+    static int rx[24], ry[24];
+    static bool rainInit = false;
+    if (!rainInit) {
+      for (int i = 0; i < 24; i++) { rx[i] = random(0, 128); ry[i] = random(-64, 64); }
+      rainInit = true;
+    }
+    for (int i = 0; i < 24; i++) {
+      ry[i] += 5; rx[i] -= 1;
+      if (ry[i] > 64) { ry[i] = random(-15, 0); rx[i] = random(0, 128); }
+      if (rx[i] < 0) rx[i] += 128;
+      display.drawLine(rx[i], ry[i], rx[i] - 2, ry[i] + 5, SSD1306_WHITE);
+    }
+    if ((now % 3500) < 130) {
+      int lx = 64 + (int)(sin(now / 100.0) * 30);
+      display.drawLine(lx, 0, lx - 8, 24, SSD1306_WHITE);
+      display.drawLine(lx - 8, 24, lx + 4, 28, SSD1306_WHITE);
+      display.drawLine(lx + 4, 28, lx - 6, 56, SSD1306_WHITE);
+    }
+  } else if (screensaverType == 5) {
+    // 6. КОСМОЛЁТ С ЛАЗЕРОМ И МЕТЕОРИТАМИ
+    static int metX[4] = {120, 150, 180, 210};
+    static int metY[4] = {14, 46, 26, 52};
+    static int laserX = -20, laserY = 32;
+
+    int shipY = 32 + (int)(sin(now / 420.0) * 20.0);
+    display.fillTriangle(8, shipY - 6, 8, shipY + 6, 22, shipY, SSD1306_WHITE);
+    display.drawLine(3, shipY - 2, 7, shipY - 2, SSD1306_WHITE);
+    display.drawLine(3, shipY + 2, 7, shipY + 2, SSD1306_WHITE);
+
+    if (laserX < 0 || laserX > 128) {
+      laserX = 24;
+      laserY = shipY;
+    } else {
+      laserX += 8;
+      display.drawFastHLine(laserX, laserY, 7, SSD1306_WHITE);
+    }
+
+    for (int m = 0; m < 4; m++) {
+      metX[m] -= 3;
+      if (metX[m] < -8 || (abs(laserX - metX[m]) < 8 && abs(laserY - metY[m]) < 7)) {
+        if (abs(laserX - metX[m]) < 8 && abs(laserY - metY[m]) < 7) {
+          display.drawCircle(metX[m], metY[m], 6, SSD1306_WHITE);
+          laserX = -20;
+        }
+        metX[m] = 128 + random(10, 50);
+        metY[m] = random(8, 56);
+      }
+      display.drawCircle(metX[m], metY[m], 4, SSD1306_WHITE);
+    }
+  } else if (screensaverType == 6) {
+    // 7. ИГРАЮЩИЙ С КЛУБКОМ КОТЁНОК
+    display.drawFastHLine(0, 56, 128, SSD1306_WHITE);
+    int ballX = 82 + (int)(sin(now / 380.0) * 22.0);
+    int ballY = 50 - abs((int)(cos(now / 190.0) * 8.0));
+    display.drawCircle(ballX, ballY, 5, SSD1306_WHITE);
+    display.drawLine(ballX - 3, ballY - 2, ballX + 3, ballY + 2, SSD1306_WHITE);
+    display.drawLine(ballX - 18, 55, ballX - 4, ballY + 3, SSD1306_WHITE);
+
+    int cx = 36, cy = 44;
+    display.fillCircle(cx, cy + 4, 8, SSD1306_WHITE);
+    display.fillCircle(cx + 6, cy - 5, 6, SSD1306_WHITE);
+    display.fillTriangle(cx + 2, cy - 9, cx + 4, cy - 15, cx + 6, cy - 10, SSD1306_WHITE);
+    display.fillTriangle(cx + 7, cy - 10, cx + 10, cy - 15, cx + 11, cy - 9, SSD1306_WHITE);
+    display.drawPixel(cx + 8, cy - 6, SSD1306_BLACK);
+    int tailY = cy + (int)(sin(now / 220.0) * 5.0);
+    display.drawLine(cx - 7, cy + 5, cx - 15, tailY, SSD1306_WHITE);
+    int pawX = cx + 12 + ((now / 250) % 2) * 4;
+    display.drawLine(cx + 8, cy + 2, pawX, cy - 1, SSD1306_WHITE);
   } else {
+    // Праздничная открытка (в праздничные дни)
     u8g2_for_adafruit_gfx.setFont(u8g2_font_6x12_t_cyrillic);
     u8g2_for_adafruit_gfx.setFontMode(1);
     u8g2_for_adafruit_gfx.setForegroundColor(SSD1306_WHITE);
@@ -2146,146 +2338,797 @@ void drawScreensaverMode() {
 }
 
 // =========================================================================
-// БЛОК 14А: ВЕБ-ПРИЛОЖЕНИЕ PIXEL APP (11 ЭКРАНОВ + ТАМАГОЧИ + ГРОМКОСТЬ)
+// БЛОК 14А: ВЕБ-ПРИЛОЖЕНИЕ PIXEL APP (ПРЯМЫЕ ССЫЛКИ + АВТООБНОВЛЕНИЕ ЧАТА)
 // =========================================================================
 void handleAppPage() {
-  server.setContentLength(CONTENT_LENGTH_UNKNOWN);
-  server.sendHeader("Cache-Control", "no-cache, no-store, must-revalidate");
-  server.send(200, "text/html; charset=utf-8", "");
+  String html;
+  html.reserve(8200);
 
-  server.sendContent(F(
-    "<!DOCTYPE html><html lang='ru'><head>"
-    "<meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no'>"
-    "<title>Pixel App</title><style>"
-    "body{font-family:-apple-system,sans-serif;background:#0f172a;color:#f8fafc;margin:0;padding:14px;max-width:480px;margin:auto;touch-action:manipulation}"
-    "h2{text-align:center;color:#38bdf8;margin:4px 0 12px}"
-    ".card{background:#1e293b;border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:0 4px 12px rgba(0,0,0,.3)}"
-    ".title{font-size:11px;text-transform:uppercase;color:#94a3b8;margin-bottom:8px;letter-spacing:.5px}"
-    ".sub{font-size:11px;color:#64748b;margin:-4px 0 8px}"
-    ".grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}"
-    ".grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}"
-    ".grid4{display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:6px}"
-    "button{background:#334155;color:#fff;border:none;padding:12px 6px;border-radius:10px;font-size:13px;font-weight:600;cursor:pointer}"
-    "button:active{background:#0284c7;transform:scale(.96)}"
-    ".accent{background:#0284c7}.tama{background:#059669}.mute{background:#b45309}.danger{background:#be123c}"
-    ".row{display:flex;gap:8px;margin-bottom:8px;align-items:center}"
-    "input[type=text],input[type=password],select,textarea{flex:1;padding:12px;border-radius:10px;border:1px solid #475569;background:#0f172a;color:#fff;font-size:15px;width:100%;box-sizing:border-box;font-family:inherit}"
-    "input[type=range]{flex:1;accent-color:#38bdf8;height:28px;cursor:pointer}"
-    "textarea{min-height:76px;resize:vertical;line-height:1.4}"
-    ".send-btn{width:100%;padding:13px;font-size:15px;margin-top:8px}"
-    "#reply{margin-top:10px;padding:12px;border-radius:10px;background:#0f172a;border:1px solid #334155;font-size:15px;line-height:1.45;color:#e0f2fe;min-height:60px;max-height:200px;overflow-y:auto;white-space:pre-wrap;word-wrap:break-word}"
-    ".st-txt{margin-top:6px;font-size:13px;color:#38bdf8;min-height:16px}"
-    "</style></head><body><h2>Pixel App (ESP32)</h2>"
-    "<div class='card'><div class='title'>Чат с Пикселем (автовыход через 1.5 мин)</div>"
-    "<textarea id='msg' placeholder='Напишите вопрос или сообщение для Пикселя...' onkeydown=\"if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendChat();}\"></textarea>"
-    "<button type='button' class='accent send-btn' onclick='sendChat()'>Отправить сообщение</button>"
-    "<div id='reply'>"
-  ));
-  server.sendContent(htmlEscape(aiThought));
+  html += F("<!DOCTYPE html><html lang='ru'><head>"
+            "<meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no'>"
+            "<title>Pixel App</title><style>"
+            "body{font-family:-apple-system,sans-serif;background:#0f172a;color:#f8fafc;margin:0;padding:14px;max-width:480px;margin:auto}"
+            "h2{text-align:center;color:#38bdf8;margin:4px 0 12px}"
+            ".card{background:#1e293b;border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:0 4px 12px rgba(0,0,0,.3)}"
+            ".title{font-size:11px;text-transform:uppercase;color:#94a3b8;margin-bottom:8px;letter-spacing:.5px}"
+            ".grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}"
+            ".grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}"
+            ".grid4{display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:6px}"
+            "a.btn,button{display:block;text-align:center;text-decoration:none;background:#334155;color:#fff;border:none;padding:12px 6px;border-radius:10px;font-size:13px;font-weight:600;cursor:pointer;box-sizing:border-box}"
+            "a.btn:active,button:active{background:#0284c7;transform:scale(.97)}"
+            ".accent{background:#0284c7 !important}.tama{background:#059669 !important}.mute{background:#b45309 !important}.danger{background:#be123c !important}"
+            ".row{display:flex;gap:8px;margin-bottom:8px;align-items:center}"
+            "input,select,textarea{flex:1;padding:12px;border-radius:10px;border:1px solid #475569;background:#0f172a;color:#fff;font-size:15px;width:100%;box-sizing:border-box;font-family:inherit}"
+            "textarea{min-height:68px;resize:vertical;line-height:1.4}"
+            ".send-btn{width:100%;padding:13px;font-size:15px;margin-top:8px}"
+            "#reply{margin-top:10px;padding:12px;border-radius:10px;background:#0f172a;border:1px solid #334155;font-size:15px;line-height:1.45;color:#e0f2fe;min-height:50px;word-wrap:break-word}"
+            ".err-txt{margin-top:6px;font-size:12px;color:#fbbf24}"
+            ".st-txt{margin-top:6px;font-size:13px;color:#38bdf8}"
+            "</style></head><body><h2>Pixel App</h2>"
+            "<div class='card'><div class='title'>Чат с Пикселем</div>"
+            "<form action='/chat' method='GET'>"
+            "<textarea name='text' placeholder='Напишите вопрос для Пикселя...'></textarea>"
+            "<button type='submit' class='accent send-btn'>Отправить сообщение</button></form>"
+            "<div id='reply'>");
+  html += htmlEscape(aiThought);
+  html += F("</div>");
+  if (!lastAiError.isEmpty()) {
+    html += "<div class='err-txt'>Статус ИИ: " + htmlEscape(lastAiError) + "</div>";
+  }
+  html += F("</div>"
+            "<div class='card'><div class='title'>Тамагочи-Растение</div><div class='grid3'>"
+            "<a class='btn tama' href='/cmd?water=1'>Полить</a>"
+            "<a class='btn tama' href='/cmd?sun=1'>Солнышко</a>"
+            "<a class='btn tama' href='/cmd?fert=1'>Удобрить</a>"
+            "</div></div>"
+            "<div class='card'><div class='title'>Глаза, игры и громкость</div><div class='grid'>"
+            "<a class='btn accent' href='/cmd?mood=1'>Следующие глаза</a>"
+            "<a class='btn' href='/cmd?rps=1'>Камень-Ножницы</a>"
+            "<a class='btn' href='/cmd?dice=1'>Бросить кубик</a>"
+            "<a class='btn' href='/cmd?coin=1'>Подбросить монетку</a>"
+            "<a class='btn' href='/cmd?sound=1'>Сыграть мелодию</a>"
+            "<a class='btn' href='/cmd?bright=1'>Яркость экрана</a>"
+            "</div><div style='margin-top:12px;padding-top:10px;border-top:1px solid #334155'>"
+            "<div class='row' style='margin-bottom:6px'><span style='font-size:13px;color:#cbd5e1'>Громкость бипера:</span>"
+            "<b style='margin-left:auto;color:#38bdf8;font-size:14px'>");
+  html += (soundVolume == 0) ? "0% (Без звука)" : (String(soundVolume) + "%");
+  html += F("</b></div><div class='grid4'>"
+            "<a class='btn mute' href='/cmd?vol=0'>Выкл</a>"
+            "<a class='btn mute' href='/cmd?vol=15'>Тихо</a>"
+            "<a class='btn mute' href='/cmd?vol=50'>Средне</a>"
+            "<a class='btn mute' href='/cmd?vol=100'>Макс</a>"
+            "</div></div></div>");
+  html += F("<div class='card'><div class='title'>Все 11 экранов и скринсейверы</div><div class='grid3'>"
+            "<a class='btn' href='/cmd?page=0'>0. Глаза</a>"
+            "<a class='btn' href='/cmd?page=1'>1. Часы</a>"
+            "<a class='btn' href='/cmd?page=2'>2. Погода</a>"
+            "<a class='btn accent' href='/cmd?joke=1'>3. Шутка ИИ</a>"
+            "<a class='btn accent' href='/cmd?cat=1'>4. Арт / Смайл</a>"
+            "<a class='btn' href='/cmd?rps=1'>5. Игра К-Н-Б</a>"
+            "<a class='btn tama' href='/cmd?page=6'>6. Тамагочи</a>"
+            "<a class='btn' href='/cmd?page=7'>7. Календарь</a>"
+            "<a class='btn' href='/cmd?dice=1'>8. Кубики D6/20</a>"
+            "<a class='btn' href='/cmd?coin=1'>9. Монетка</a>"
+            "<a class='btn accent' href='/cmd?page=10'>10. Курсы валют</a>"
+            "<a class='btn accent' href='/cmd?saver=1'>Скринсейвер</a>"
+            "</div></div>"
+            "<div class='card'><div class='title'>Характер Пикселя</div><div class='grid3'>"
+            "<a class='btn' href='/cmd?char=0'>Весельчак</a>"
+            "<a class='btn' href='/cmd?char=1'>Ворчун</a>"
+            "<a class='btn' href='/cmd?char=2'>Соня</a>"
+            "<a class='btn' href='/cmd?char=3'>Киборг</a>"
+            "<a class='btn' href='/cmd?char=4'>Романтик</a>"
+            "<a class='btn' href='/cmd?char=5'>Безумец</a>"
+            "</div></div>"
+            "<div class='card'><div class='title'>Город и часовой пояс</div>"
+            "<form action='/savecity' method='GET'><div class='row'>"
+            "<input name='city' placeholder='Город (на англ. или рус.)' value='");
+  html += htmlEscape(city);
+  html += F("'><input name='tz' style='max-width:110px' placeholder='TZ' value='");
+  html += htmlEscape(tzString);
+  html += F("'></div><button type='submit' class='tama' style='width:100%'>Применить город и обновить погоду</button></form></div>"
+            "<div class='card'><div class='title'>Настройка ИИ и Wi-Fi</div>"
+            "<form action='/savekey' method='GET'><div class='row'><select name='prov'>");
+  html += "<option value='0'" + String(aiProvider == 0 ? " selected" : "") + ">Zhipu / Z.ai GLM-4.5-Flash</option>";
+  html += "<option value='3'" + String(aiProvider == 3 ? " selected" : "") + ">GigaChat (Сбер)</option>";
+  html += "<option value='1'" + String(aiProvider == 1 ? " selected" : "") + ">DeepSeek (deepseek-chat)</option>";
+  html += "<option value='2'" + String(aiProvider == 2 ? " selected" : "") + ">Alibaba Qwen (qwen-turbo)</option>";
+  html += F("</select></div><div class='row'><input name='key' type='password' placeholder='Вставьте API-ключ...' value='");
+  html += htmlEscape(aiApiKey);
+  html += F("'><button type='submit' class='tama' style='width:auto;padding:0 14px'>Сохранить</button></div></form>"
+            "<div class='st-txt'>");
+  html += aiApiKey.isEmpty() ? "Ключ не задан (офлайн-режим)" : "Ключ сохранён в памяти";
+  html += F("</div><a class='btn danger' style='width:100%;margin-top:10px' href='/cmd?resetwifi=1'>Сбросить Wi-Fi и выбрать другую сеть</a></div>"
+            "<script>setInterval(function(){var x=new XMLHttpRequest();x.open('GET','/status?t='+Date.now(),true);x.onload=function(){if(x.responseText&&x.responseText!=='BUSY'){document.getElementById('reply').innerText=x.responseText;}};x.send();},3000);</script>"
+            "</body></html>");
 
-  server.sendContent(F(
-    "</div></div>"
-    "<div class='card'><div class='title'>Тамагочи-Растение (1x вода, 2x свет, 3x удобр)</div><div class='grid3'>"
-    "<button type='button' class='tama' onclick=\"cmd('water=1')\">Полить</button>"
-    "<button type='button' class='tama' onclick=\"cmd('sun=1')\">Солнышко</button>"
-    "<button type='button' class='tama' onclick=\"cmd('fert=1')\">Удобрить</button>"
-    "</div></div>"
-    "<div class='card'><div class='title'>Глаза, игры и громкость (ночью 21:30–06:30 тихо)</div><div class='grid'>"
-    "<button type='button' class='accent' onclick=\"cmd('mood=1')\">Следующие глаза</button>"
-    "<button type='button' onclick=\"cmd('rps=1')\">Камень-Ножницы</button>"
-    "<button type='button' onclick=\"cmd('dice=1')\">Бросить кубик</button>"
-    "<button type='button' onclick=\"cmd('coin=1')\">Подбросить монетку</button>"
-    "<button type='button' onclick=\"cmd('sound=1')\">Случайная мелодия</button>"
-    "<button type='button' onclick=\"cmd('bright=1')\">Яркость экрана</button>"
-    "</div>"
-    "<div style='margin-top:12px;padding-top:10px;border-top:1px solid #334155'>"
-    "<div class='row' style='margin-bottom:6px'><span style='font-size:13px;color:#cbd5e1'>Громкость бипера:</span>"
-    "<b id='volVal' style='margin-left:auto;color:#38bdf8;font-size:14px'>"
-  ));
-  server.sendContent(soundVolume == 0 ? "0% (Без звука)" : (String(soundVolume) + "%"));
-  server.sendContent(F("</b></div><div class='row'><input type='range' id='volRange' min='0' max='100' step='5' value='"));
-  server.sendContent(String(soundVolume));
-  server.sendContent(F(
-    "' oninput='updVolLabel(this.value)' onchange='setVol(this.value)'></div>"
-    "<div class='grid4'>"
-    "<button type='button' class='mute' onclick='setVol(0)'>Выкл</button>"
-    "<button type='button' class='mute' onclick='setVol(15)'>Тихо</button>"
-    "<button type='button' class='mute' onclick='setVol(50)'>Средне</button>"
-    "<button type='button' class='mute' onclick='setVol(100)'>Макс</button>"
-    "</div></div></div>"
-  ));
-  server.sendContent(F(
-    "<div class='card'><div class='title'>Все 11 экранов и скринсейверы</div><div class='grid3'>"
-    "<button type='button' onclick=\"cmd('page=0')\">0. Глаза</button>"
-    "<button type='button' onclick=\"cmd('page=1')\">1. Часы</button>"
-    "<button type='button' onclick=\"cmd('page=2')\">2. Погода</button>"
-    "<button type='button' class='accent' onclick=\"cmd('joke=1')\">3. Шутка ИИ</button>"
-    "<button type='button' class='accent' onclick=\"cmd('cat=1')\">4. Арт / Смайл</button>"
-    "<button type='button' onclick=\"cmd('rps=1')\">5. Игра К-Н-Б</button>"
-    "<button type='button' class='tama' onclick=\"cmd('page=6')\">6. Растение</button>"
-    "<button type='button' onclick=\"cmd('page=7')\">7. Календарь</button>"
-    "<button type='button' class='accent' onclick=\"cmd('dice=1')\">8. Кубики D6/20</button>"
-    "<button type='button' class='accent' onclick=\"cmd('coin=1')\">9. Монетка</button>"
-    "<button type='button' onclick=\"cmd('page=10')\">10. Курсы валют</button>"
-    "<button type='button' class='accent' onclick=\"cmd('saver=1')\">Скринсейвер</button>"
-    "</div></div>"
-    "<div class='card'><div class='title'>Характер Пикселя (по 10 глазок + мелодия)</div>"
-    "<div class='sub'>Перелистываются только 10 глазок выбранного характера</div>"
-    "<div class='grid3'>"
-    "<button type='button' onclick=\"cmd('char=0')\">Весельчак</button>"
-    "<button type='button' onclick=\"cmd('char=1')\">Ворчун</button>"
-    "<button type='button' onclick=\"cmd('char=2')\">Соня</button>"
-    "<button type='button' onclick=\"cmd('char=3')\">Киборг</button>"
-    "<button type='button' onclick=\"cmd('char=4')\">Романтик</button>"
-    "<button type='button' onclick=\"cmd('char=5')\">Безумец</button>"
-    "</div></div>"
-    "<div class='card'><div class='title'>Город, погода и часовой пояс</div>"
-    "<div class='row'><select id='cityPreset' onchange='pickPreset()'>"
-    "<option value=''>-- Быстрый выбор города --</option>"
-    "<option value='Magnitogorsk|YEKT-5'>Магнитогорск (UTC+5)</option>"
-    "<option value='Chelyabinsk|YEKT-5'>Челябинск (UTC+5)</option>"
-    "<option value='Yekaterinburg|YEKT-5'>Екатеринбург (UTC+5)</option>"
-    "<option value='Ufa|YEKT-5'>Уфа (UTC+5)</option>"
-    "<option value='Moscow|MSK-3'>Москва (UTC+3)</option>"
-    "<option value='Saint Petersburg|MSK-3'>Санкт-Петербург (UTC+3)</option>"
-    "<option value='Kazan|MSK-3'>Казань (UTC+3)</option>"
-    "<option value='Samara|SAMT-4'>Самара (UTC+4)</option>"
-    "<option value='Novosibirsk|NOVT-7'>Новосибирск (UTC+7)</option>"
-    "</select></div>"
-    "<div class='row'><input type='text' id='cityIn' placeholder='Город (на англ.)' value='"
-  ));
-  server.sendContent(htmlEscape(city));
-  server.sendContent(F("'><input type='text' id='tzIn' style='max-width:110px' placeholder='TZ' value='"));
-  server.sendContent(htmlEscape(tzString));
-  server.sendContent(F(
-    "'></div><button type='button' class='tama' style='width:100%' onclick='saveCity()'>Применить город и обновить погоду</button>"
-    "<div id='cityStatus' class='st-txt'></div></div>"
-    "<div class='card'><div class='title'>Настройка ИИ и Wi-Fi</div><div class='row'><select id='prov'>"
-  ));
-  server.sendContent("<option value='0'" + String(aiProvider == 0 ? " selected" : "") + ">Zhipu / Z.ai GLM-4.5-Flash</option>");
-  server.sendContent("<option value='3'" + String(aiProvider == 3 ? " selected" : "") + ">GigaChat (Сбер)</option>");
-  server.sendContent("<option value='1'" + String(aiProvider == 1 ? " selected" : "") + ">DeepSeek (deepseek-chat)</option>");
-  server.sendContent("<option value='2'" + String(aiProvider == 2 ? " selected" : "") + ">Alibaba Qwen (qwen-turbo)</option>");
+  server.send(200, "text/html; charset=utf-8", html);
+}
 
-  server.sendContent(F("</select></div><div class='row'><input id='apikey' type='password' placeholder='Вставьте API-ключ...' value='"));
-  server.sendContent(htmlEscape(aiApiKey));
-  server.sendContent(F("'><button type='button' class='tama' style='width:auto;padding:0 14px' onclick='saveKey()'>Сохранить</button></div><div id='keyStatus' class='st-txt'>"));
-  server.sendContent(aiApiKey.isEmpty() ? "Ключ не задан (офлайн-режим)" : "Ключ сохранён в памяти");
+// =========================================================================
+// БЛОК 14Б: ОБРАБОТЧИКИ КОМАНД ПУЛЬТА, ЧАТА, ГОРОДА И КЛЮЧА ИИ
+// =========================================================================
+bool pendingJokeRequest = false;
 
-  server.sendContent(F(
-    "</div><button type='button' class='danger' style='width:100%;margin-top:10px' onclick='resetWifi()'>Сбросить Wi-Fi и выбрать другую сеть</button></div>"
-    "<script>"
-    "let isWaitingChat=false;"
-    "function cmd(q){if(q==='joke=1')document.getElementById('reply').innerText='Генерирую шутку...';fetch('/cmd?'+q+'&t='+Date.now()).catch(()=>{});}"
-    "function updVolLabel(v){document.getElementById('volVal').innerText=(parseInt(v)===0)?'0% (Без звука)':(v+'%');}"
-    "function setVol(v){v=Math.max(0,Math.min(100,parseInt(v)));document.getElementById('volRange').value=v;updVolLabel(v);fetch('/cmd?vol='+v+'&t='+Date.now()).catch(()=>{});}"
-    "function pickPreset(){let v=document.getElementById('cityPreset').value;if(!v)return;let p=v.split('|');document.getElementById('cityIn').value=p[0];document.getElementById('tzIn').value=p[1];}"
-    "async function saveCity(){let c=document.getElementById('cityIn').value.trim();let z=document.getElementById('tzIn').value.trim();if(!c)return;document.getElementById('cityStatus').innerText='Обновляю город и погоду...';let r=await fetch('/savecity?city='+encodeURIComponent(c)+'&tz='+encodeURIComponent(z));document.getElementById('cityStatus').innerText=await r.text();}"
-    "async function sendChat(){let m=document.getElementById('msg').value.trim();if(!m)return;let rep=document.getElementById('reply');isWaitingChat=true;rep.innerText='Пиксель думает...';document.getElementById('msg').value='';await fetch('/chat?text='+encodeURIComponent(m));for(let i=0;i<25;i++){await new Promise(r=>setTimeout(r,1000));let st=await(await fetch('/status?t='+Date.now())).text();if(st!=='BUSY'){rep.innerText=st;break;}}isWaitingChat=false;}"
-    "async function saveKey(){let k=document.getElementById('apikey').value.trim();let p=document.getElementById('prov').value;document.getElementById('keyStatus').innerText='Сохраняю...';let r=await fetch('/savekey?prov='+p+'&key='+encodeURIComponent(k));document.getElementById('keyStatus').innerText=await r.text();}"
-    "function resetWifi(){if(confirm('Сбросить Wi-Fi и открыть меню выбора сетей?')){fetch('/cmd?resetwifi=1').catch(()=>{});alert('Wi-Fi сброшен! Подключитесь к точке Pixel-Setup (пароль 12345678) и откройте 192.168.4.1');}}"
-    "setInterval(async()=>{if(isWaitingChat||document.hidden)return;try{let st=await(await fetch('/status?t='+Date.now())).text();let rep=document.getElementById('reply');if(st&&st!=='BUSY'&&rep.innerText!==st)rep.innerText=st;}catch(e){}},4000);"
-    "</script></body></html>"
-  ));
-  server.sendContent("");
+void handleSaveKey() {
+  if (server.hasArg("prov")) aiProvider = server.arg("prov").toInt();
+  if (server.hasArg("key")) {
+    aiApiKey = server.arg("key");
+    aiApiKey.trim();
+  }
+  prefs.begin("pixel", false);
+  prefs.putString("ai_key", aiApiKey);
+  prefs.putInt("ai_prov", aiProvider);
+  prefs.end();
+
+  gigaAccessToken = "";
+  gigaTokenExpires = 0;
+  lastPollinationsCall = 0;
+  lastAiError = "";
+
+  server.sendHeader("Location", "/");
+  server.send(303, "text/plain", "OK");
+  playHappySound();
+}
+
+void handleSaveCity() {
+  if (server.hasArg("city")) {
+    String newCity = server.arg("city");
+    newCity.trim();
+    if (!newCity.isEmpty()) city = newCity;
+  }
+  if (server.hasArg("tz")) {
+    String newTz = server.arg("tz");
+    newTz.trim();
+    if (!newTz.isEmpty()) tzString = newTz;
+  }
+
+  cachedCoordsCity = "";
+  prefs.begin("pixel", false);
+  prefs.putString("city", city);
+  prefs.putString("tz", tzString);
+  prefs.putString("latCity", "");
+  prefs.end();
+
+  setenv("TZ", tzString.c_str(), 1);
+  tzset();
+  getWeatherAndForecast();
+  lastWeatherUpdate = millis();
+
+  currentPage = 2;
+  weatherSubPage = 0;
+  autoScreensaverActive = false;
+  lastUserInteraction = millis();
+
+  server.sendHeader("Location", "/");
+  server.send(303, "text/plain", "OK");
+  playHappySound();
+}
+
+void handleAppCmd() {
+  unsigned long now = millis();
+  lastUserInteraction = now;
+
+  if (server.hasArg("resetwifi")) {
+    prefs.begin("pixel", false);
+    prefs.remove("ssid");
+    prefs.remove("pass");
+    prefs.putBool("offline", false);
+    prefs.end();
+    server.send(200, "text/html; charset=utf-8", "<html><body style='background:#0f172a;color:#fff;padding:40px;font-family:sans-serif;'><h2>Сброс Wi-Fi... Перезагрузка!</h2></body></html>");
+    delay(400);
+    ESP.restart();
+    return;
+  }
+
+  server.sendHeader("Location", "/");
+  server.send(303, "text/plain", "OK");
+
+  if (server.hasArg("saver")) {
+    int totalSavers = (getHolidayScreenCode() > 0) ? 8 : 7;
+    if (!autoScreensaverActive) {
+      autoScreensaverActive = true;
+      currentPage = 0;
+      screensaverType = 0;
+    } else {
+      screensaverType = (screensaverType + 1) % totalSavers;
+    }
+    lastScreensaverSwitch = now;
+    playTapSound();
+    return;
+  }
+
+  if (autoScreensaverActive) {
+    autoScreensaverActive = false;
+  }
+
+  if (server.hasArg("vol")) {
+    soundVolume = constrain(server.arg("vol").toInt(), 0, 100);
+    prefs.begin("pixel", false);
+    prefs.putInt("vol", soundVolume);
+    prefs.putBool("muted", soundVolume == 0);
+    prefs.end();
+    if (soundVolume > 0) playTapSound();
+    return;
+  }
+
+  if (server.hasArg("page")) {
+    int p = server.arg("page").toInt();
+    if (p >= 0 && p < TOTAL_PAGES) {
+      if (currentPage == 1 && p == 1) clockSubPage = (clockSubPage + 1) % 2;
+      else if (currentPage == 2 && p == 2) weatherSubPage = (weatherSubPage + 1) % 2;
+      else if (currentPage == 7 && p == 7) calMonthOffset = (calMonthOffset + 1) % 12;
+      else if (currentPage == 8 && p == 8) rollDice(false);
+      else if (currentPage == 9 && p == 9) flipCoin();
+      else if (currentPage == 10 && p == 10) rateUsdRub = 0.0;
+      else {
+        currentPage = p;
+        clockSubPage = 0;
+        weatherSubPage = 0;
+        calMonthOffset = 0;
+        if (currentPage == 8) rollDice(false);
+        else if (currentPage == 9) flipCoin();
+      }
+      lastUserInteraction = millis();
+      playTapSound();
+    }
+  }
+  if (server.hasArg("joke")) {
+    pendingJokeRequest = true;
+    currentPage = 3;
+    aiThought = "Генерирую шутку...";
+    playTapSound();
+  }
+  if (server.hasArg("cat")) {
+    hasAiCat = false;
+    currentPage = 4;
+    playTapSound();
+  }
+  if (server.hasArg("dice")) {
+    rollDice(currentPage == 8);
+  }
+  if (server.hasArg("coin")) {
+    flipCoin();
+  }
+  if (server.hasArg("char")) {
+    int c = server.arg("char").toInt();
+    if (c >= 0 && c < TOTAL_CHARS) {
+      robotCharacter = c;
+      currentMood = pickMoodByCharacter();
+      currentPage = 0;
+      lastSaccade = 0;
+      charBannerUntil = millis() + 2200;
+      playCharacterMelody(robotCharacter);
+    }
+  }
+  if (server.hasArg("mood")) {
+    currentMood = getNextUniqueRandomMood();
+    affectionLevel = min(100, affectionLevel + 10);
+    saveAffection();
+    currentPage = 0;
+    lastSaccade = 0;
+    lastRandomMood = millis();
+    playHappySound();
+  }
+  if (server.hasArg("water")) { waterPlant(); currentPage = 6; }
+  if (server.hasArg("sun"))   { sunPlant(); currentPage = 6; }
+  if (server.hasArg("fert"))  { fertilizePlant(); currentPage = 6; }
+  if (server.hasArg("rps"))   { startRpsGame(); }
+  if (server.hasArg("sound")) { playRandomMelody(); }
+  if (server.hasArg("bright")) {
+    highBrightness = !highBrightness;
+    display.ssd1306_command(0x81);
+    display.ssd1306_command(highBrightness ? 255 : 20);
+    display.display();
+    playTapSound();
+  }
+}
+
+void handleAppStatus() {
+  if (pendingChatRequest || pendingJokeRequest) {
+    server.send(200, "text/plain; charset=utf-8", "BUSY");
+  } else {
+    String webReply = lastAiError.isEmpty() ? aiThought : (aiThought + " [" + lastAiError + "]");
+    server.send(200, "text/plain; charset=utf-8", webReply);
+  }
+}
+
+void handleAppChat() {
+  if (!server.hasArg("text")) {
+    server.sendHeader("Location", "/");
+    server.send(303, "text/plain", "Empty");
+    return;
+  }
+  pendingChatText = server.arg("text");
+  pendingChatRequest = true;
+  lastAiError = "";
+  autoScreensaverActive = false;
+  lastUserInteraction = millis();
+
+  server.sendHeader("Location", "/");
+  server.send(303, "text/plain", "OK");
+}
+
+
+// =========================================================================
+// БЛОК 15: СЕНСОР TTP223 (11 ЭКРАНОВ, ЗАЩИТА ОТ ЗАЛИПАНИЯ И ТАПЫ)
+// =========================================================================
+void handleTouch() {
+  bool currentPinState = digitalRead(TOUCH_PIN);
+  unsigned long now = millis();
+
+  static unsigned long lastEdgeTime = 0;
+  if (currentPinState != lastPinState) {
+    if (now - lastEdgeTime < 35) return;
+    lastEdgeTime = now;
+  }
+
+  if (currentPinState && !lastPinState) {
+    lastUserInteraction = now;
+    if (autoScreensaverActive) {
+      autoScreensaverActive = false;
+      currentPage = 0;
+      isLongPressHandled = true;
+      tapCounter = 0;
+      lastPinState = currentPinState;
+      playTapSound();
+      return;
+    }
+    pressStartTime = now;
+    isLongPressHandled = false;
+  } 
+  else if (currentPinState && lastPinState) {
+    if (now - pressStartTime > 5000UL) return;
+    lastUserInteraction = now;
+    if ((now - pressStartTime > LONG_PRESS_TIME) && !isLongPressHandled) {
+      playTapSound();
+      currentPage = (currentPage + 1) % TOTAL_PAGES;
+      clockSubPage = 0;
+      weatherSubPage = 0;
+      calMonthOffset = 0;
+      if (currentPage == 5) startRpsGame();
+      else if (currentPage == 8) rollDice(false);
+      else if (currentPage == 9) flipCoin();
+      isLongPressHandled = true;
+      tapCounter = 0;
+    }
+  } 
+  else if (!currentPinState && lastPinState) {
+    lastUserInteraction = now;
+    unsigned long pressDur = now - pressStartTime;
+    if (pressDur >= 35 && pressDur < LONG_PRESS_TIME && !isLongPressHandled) {
+      tapCounter++;
+      lastTapTime = now;
+    }
+  }
+  lastPinState = currentPinState;
+
+  if (tapCounter > 0 && (now - lastTapTime > DOUBLE_TAP_DELAY)) {
+    lastUserInteraction = now;
+    if (tapCounter >= 3) {
+      if (currentPage == 6) {
+        fertilizePlant(); // Тройной тап на экране растения: удобрить
+      } else {
+        robotCharacter = (robotCharacter + 1) % TOTAL_CHARS;
+        currentMood = pickMoodByCharacter();
+        currentPage = 0;
+        charBannerUntil = now + 2200;
+        playCharacterMelody(robotCharacter);
+      }
+    } else if (tapCounter == 2) {
+      if (currentPage == 6) {
+        sunPlant(); // Двойной тап на экране растения: дать солнца
+      } else if (currentPage == 8) {
+        rollDice(true);
+      } else {
+        highBrightness = !highBrightness;
+        display.ssd1306_command(0x81);
+        display.ssd1306_command(highBrightness ? 255 : 20);
+        display.display();
+        playNote(1200, 40); playNote(1200, 40);
+      }
+    } else if (tapCounter == 1) {
+      if (currentPage == 0) {
+        currentMood = getNextUniqueRandomMood();
+        affectionLevel = min(100, affectionLevel + 10);
+        saveAffection();
+        lastSaccade = 0;
+        lastRandomMood = now;
+        playHappySound();
+      } else if (currentPage == 1) {
+        clockSubPage = (clockSubPage + 1) % 2;
+        playTapSound();
+      } else if (currentPage == 2) {
+        weatherSubPage = (weatherSubPage + 1) % 2;
+        playTapSound();
+      } else if (currentPage == 3) {
+        fetchAiThought();
+      } else if (currentPage == 4) {
+        fetchAiCatArt();
+      } else if (currentPage == 5) {
+        startRpsGame();
+      } else if (currentPage == 6) {
+        waterPlant(); // Одиночный тап на экране растения: полить
+      } else if (currentPage == 7) {
+        calMonthOffset = (calMonthOffset + 1) % 12;
+        playTapSound();
+      } else if (currentPage == 8) {
+        rollDice(false);
+      } else if (currentPage == 9) {
+        flipCoin();
+      } else if (currentPage == 10) {
+        rateUsdRub = 0.0;
+        playTapSound();
+      }
+    }
+    tapCounter = 0;
+  }
+}
+// =========================================================================
+// БЛОК 16: ПРИВЕТСТВЕННАЯ ЗАСТАВКА PIXEL, SETUP() И ГЛАВНЫЙ ЦИКЛ LOOP()
+// =========================================================================
+void startOnlineServices() {
+  if (MDNS.begin("pixel")) {
+    MDNS.addService("http", "tcp", 80);
+  }
+  server.on("/", handleAppPage);
+  server.on("/cmd", handleAppCmd);
+  server.on("/chat", handleAppChat);
+  server.on("/status", handleAppStatus);
+  server.on("/savekey", handleSaveKey);
+  server.on("/savecity", handleSaveCity);
+  server.begin();
+
+  configTime(0, 0, ntpServer);
+  setenv("TZ", tzString.isEmpty() ? "YEKT-5" : tzString.c_str(), 1);
+  tzset();
+
+  resolveCityCoordsIfNeeded();
+  getWeatherAndForecast();
+  fetchCurrencyRates();
+}
+
+void playBootAnimation() {
+  display.setTextColor(SSD1306_WHITE);
+
+  for (int i = 2; i <= 32; i += 4) {
+    display.clearDisplay();
+    display.drawRoundRect(64 - i * 2, 32 - i, i * 4, i * 2, 6, SSD1306_WHITE);
+    display.display();
+    delay(18);
+  }
+
+  const int bootNotes[] = {
+    523, 659, 784, 1047, 0,
+    988, 1047, 1319, 0,
+    1175, 1319, 1568, 0,
+    1319, 1568, 2093, 2093, 0
+  };
+  const int bootDurs[] = {
+    60, 60, 60, 110, 40,
+    60, 60, 110, 40,
+    60, 60, 110, 40,
+    65, 65, 90, 160, 50
+  };
+
+  bool canPlayBootSound = (soundVolume > 0 && time(nullptr) >= 1600000000 && !isSilentNightTime());
+
+  for (int step = 0; step < 18; step++) {
+    display.clearDisplay();
+    display.drawRoundRect(0, 0, 128, 64, 6, SSD1306_WHITE);
+    display.drawBitmap(56, 4, bmp_crown, 16, 16, SSD1306_WHITE);
+
+    if (step % 2 == 0) {
+      display.drawBitmap(8, 10, bmp_heart, 16, 16, SSD1306_WHITE);
+      display.drawBitmap(104, 10, bmp_heart, 16, 16, SSD1306_WHITE);
+      display.drawPixel(24, 34, SSD1306_WHITE);
+      display.drawPixel(103, 34, SSD1306_WHITE);
+    } else {
+      display.drawBitmap(8, 10, bmp_star, 16, 16, SSD1306_WHITE);
+      display.drawBitmap(104, 10, bmp_star, 16, 16, SSD1306_WHITE);
+    }
+
+    display.setFont(&FreeSansBold9pt7b);
+    int16_t x1, y1; uint16_t w, h;
+    display.getTextBounds("PIXEL", 0, 0, &x1, &y1, &w, &h);
+    display.setCursor((SCREEN_WIDTH - w) / 2, 36);
+    display.print("PIXEL");
+
+    display.drawLine(54, 43, 58, 47, SSD1306_WHITE);
+    display.drawLine(58, 47, 64, 44, SSD1306_WHITE);
+    display.drawLine(64, 44, 70, 47, SSD1306_WHITE);
+    display.drawLine(70, 47, 74, 43, SSD1306_WHITE);
+    display.drawLine(42, 43, 45, 40, SSD1306_WHITE); display.drawLine(46, 43, 49, 40, SSD1306_WHITE);
+    display.drawLine(79, 43, 82, 40, SSD1306_WHITE); display.drawLine(83, 43, 86, 40, SSD1306_WHITE);
+
+    int barW = map(step, 0, 17, 4, 96);
+    display.drawRoundRect(15, 52, 98, 6, 2, SSD1306_WHITE);
+    display.fillRect(16, 53, barW, 4, SSD1306_WHITE);
+
+    display.display();
+
+    if (canPlayBootSound) {
+      playNote(bootNotes[step], bootDurs[step]);
+    } else {
+      delay(65);
+    }
+  }
+}
+
+void setup() {
+  Serial.begin(115200);
+  randomSeed(esp_random());
+
+  delay(250);
+  Wire.begin(SDA_PIN, SCL_PIN);
+  Wire.setClock(100000);
+  pinMode(TOUCH_PIN, INPUT_PULLDOWN);
+  pinMode(BUZZER_PIN, OUTPUT);
+
+  if (!display.begin(SSD1306_SWITCHCAPVCC, 0x3C)) {
+    delay(200);
+    display.begin(SSD1306_SWITCHCAPVCC, 0x3C);
+  }
+  display.ssd1306_command(0x81);
+  display.ssd1306_command(255);
+  highBrightness = true;
+  display.setTextColor(SSD1306_WHITE);
+  display.setTextWrap(false);
+
+  u8g2_for_adafruit_gfx.begin(display);
+  u8g2_for_adafruit_gfx.setFont(u8g2_font_6x12_t_cyrillic);
+
+  loadConfig();
+  loadTamagotchi();
+  reshuffleMoodBag();
+  leftEye.init(18, 14, 36, 36);
+  rightEye.init(74, 14, 36, 36);
+
+  bool connected = smartConnectWiFi();
+  if (inConfigMode) return;
+
+  if (connected && !isOfflineMode) {
+    startOnlineServices();
+    unsigned long ntpWait = millis();
+    while (time(nullptr) < 1600000000 && millis() - ntpWait < 2000) {
+      delay(100);
+    }
+  }
+
+  if (isSilentNightTime()) {
+    highBrightness = false;
+    display.ssd1306_command(0x81);
+    display.ssd1306_command(20);
+  }
+
+  playBootAnimation();
+
+  int thoughtsCount = sizeof(offlineThoughts) / sizeof(offlineThoughts[0]);
+  offlineThoughtIdx = random(0, thoughtsCount);
+  aiThought = String(offlineThoughts[offlineThoughtIdx]);
+
+  unsigned long now = millis();
+  lastWeatherUpdate = now;
+  lastAiUpdate = now;
+  lastRandomMood = now;
+  lastUserInteraction = now;
+}
+void loop() {
+  if (inConfigMode) {
+    server.handleClient();
+    if (millis() > configPortalDeadline) {
+      enterOfflineModeNow();
+    }
+    delay(2);
+    return;
+  }
+
+  if (!isOfflineMode && WiFi.status() == WL_CONNECTED) {
+    server.handleClient();
+  }
+
+  static unsigned long lastWifiCheck = 0;
+  static int wifiFailCount = 0;
+  if (!isOfflineMode && !wifiSsid.isEmpty() && (millis() - lastWifiCheck > 15000UL)) {
+    lastWifiCheck = millis();
+    if (WiFi.status() != WL_CONNECTED) {
+      wifiFailCount++;
+      WiFi.reconnect();
+      if (wifiFailCount >= 8) {
+        wifiFailCount = 0;
+        enterOfflineModeNow();
+      }
+    } else {
+      wifiFailCount = 0;
+    }
+  }
+
+  static unsigned long lastOfflineScan = 0;
+  static bool bgScanning = false;
+  if (isOfflineMode) {
+    if (!bgScanning && (millis() - lastOfflineScan > 180000UL)) {
+      lastOfflineScan = millis();
+      WiFi.mode(WIFI_STA);
+      WiFi.setSleep(false);
+      WiFi.setTxPower(WIFI_POWER_19_5dBm);
+      WiFi.scanNetworks(true);
+      bgScanning = true;
+    } else if (bgScanning) {
+      int n = WiFi.scanComplete();
+      if (n >= 0) {
+        bgScanning = false;
+        bool foundSaved = false;
+        String foundOpen = "";
+
+        for (int i = 0; i < n; i++) {
+          String s = WiFi.SSID(i);
+          if (s.isEmpty()) continue;
+          if (!wifiSsid.isEmpty() && s == wifiSsid) {
+            foundSaved = true;
+            break;
+          }
+          if (WiFi.encryptionType(i) == WIFI_AUTH_OPEN && foundOpen.isEmpty()) {
+            foundOpen = s;
+          }
+        }
+        WiFi.scanDelete();
+
+        if (foundSaved || !foundOpen.isEmpty()) {
+          if (foundSaved) {
+            if (wifiPass.isEmpty()) WiFi.begin(wifiSsid.c_str());
+            else WiFi.begin(wifiSsid.c_str(), wifiPass.c_str());
+          } else {
+            WiFi.begin(foundOpen.c_str());
+          }
+
+          unsigned long st = millis();
+          while (WiFi.status() != WL_CONNECTED && millis() - st < 8000) delay(150);
+
+          if (WiFi.status() == WL_CONNECTED && (foundSaved || hasRealInternet())) {
+            if (!foundSaved) wifiSsid = foundOpen;
+            isOfflineMode = false;
+            showConnectedIpScreen();
+            startOnlineServices();
+            lastWeatherUpdate = millis();
+          } else {
+            WiFi.disconnect(true);
+            WiFi.mode(WIFI_OFF);
+          }
+        } else {
+          WiFi.mode(WIFI_OFF);
+        }
+      } else if (n == -2) {
+        bgScanning = false;
+        WiFi.mode(WIFI_OFF);
+      }
+    }
+  }
+
+  if (pendingChatRequest) {
+    delay(60);
+    String prompt = "Ты дружелюбный и остроумный настольный мини-робот Пиксель. Тебе написали: " + pendingChatText +
+                    ". Ответь вежливо, с лёгким юмором и по делу, строго без мата, грубости и пошлости. "
+                    "1-2 коротких предложения на русском языке без смайлов.";
+    String reply = askPollinationsAI(prompt, 10000, true);
+    bool hasCyrillic = (reply.indexOf((char)0xD0) >= 0 || reply.indexOf((char)0xD1) >= 0);
+
+    if (!hasCyrillic || reply.length() < 2) {
+      if (lastAiError.isEmpty()) {
+        if (isOfflineMode) lastAiError = "Автономный режим";
+        else if (aiApiKey.isEmpty()) lastAiError = "Ключ пуст";
+        else lastAiError = "Пустой ответ от сервера";
+      }
+      reply = "Бип-буп! Понял тебя, хозяин!";
+    }
+
+    aiThought = reply;
+    currentPage = 3;
+    currentMood = MOOD_EXCITED;
+    autoScreensaverActive = false;
+    lastUserInteraction = millis();
+    pendingChatRequest = false;
+    playHappySound();
+  }
+
+  if (pendingJokeRequest) {
+    delay(60);
+    pendingJokeRequest = false;
+    fetchAiThought();
+    lastUserInteraction = millis();
+  }
+
+  unsigned long now = millis();
+  handleTouch();
+
+  static int lastNightState = -1;
+  int currentNightState = isSilentNightTime() ? 1 : 0;
+  if (currentNightState != lastNightState) {
+    lastNightState = currentNightState;
+    highBrightness = (currentNightState == 0);
+    display.ssd1306_command(0x81);
+    display.ssd1306_command(highBrightness ? 255 : 20);
+  }
+
+  updateTamagotchiNeeds();
+
+  now = millis();
+  unsigned long idleElapsed = (now >= lastUserInteraction) ? (now - lastUserInteraction) : 0;
+
+  if (!autoScreensaverActive && currentPage != 0) {
+    unsigned long returnTimeout = INACTIVITY_TIMEOUT_MS;
+    if (currentPage == 3 || currentPage == 4 || currentPage == 8 || currentPage == 9) {
+      returnTimeout = AI_AND_GAMES_TIMEOUT_MS;
+    } else if (currentPage == 6 || currentPage == 7 || currentPage == 10) {
+      returnTimeout = 60000UL;
+    }
+
+    if (idleElapsed > returnTimeout) {
+      currentPage = 0;
+      clockSubPage = 0;
+      weatherSubPage = 0;
+      calMonthOffset = 0;
+      tapCounter = 0;
+      lastSaccade = 0;
+      playTapSound();
+    }
+  }
+
+  if (!autoScreensaverActive && (idleElapsed > SCREENSAVER_IDLE_MS)) {
+    autoScreensaverActive = true;
+    currentPage = 0;
+    lastScreensaverSwitch = now;
+    screensaverType = 0;
+  }
+
+  struct tm t;
+  if (getFastLocalTime(&t)) {
+    if (t.tm_min == 0 && t.tm_sec < 3 && t.tm_hour != lastChimeHour) {
+      lastChimeHour = t.tm_hour;
+      if (t.tm_hour >= 8 && t.tm_hour <= 22) playHourlyMelody();
+    }
+  }
+
+  if (now - lastRandomMood > AUTO_EYE_SHUFFLE_MS) {
+    lastRandomMood = now;
+    currentMood = getNextUniqueRandomMood();
+    lastSaccade = 0;
+  }
+
+  if (!isOfflineMode && currentPage == 0 && !autoScreensaverActive) {
+    if (now - lastWeatherUpdate > 600000UL) {
+      getWeatherAndForecast();
+      lastWeatherUpdate = now;
+    }
+  }
+
+  static unsigned long lastFrameTime = 0;
+  if (millis() - lastFrameTime >= 40) {
+    lastFrameTime = millis();
+    if (autoScreensaverActive) {
+      drawScreensaverMode();
+    } else {
+      display.clearDisplay();
+      switch (currentPage) {
+        case 0: drawEmoPage(); break;
+        case 1:
+          if (clockSubPage == 0) drawClock();
+          else drawWorldClock();
+          break;
+        case 2:
+          if (weatherSubPage == 0) drawWeatherCard();
+          else drawForecastPage();
+          break;
+        case 3: drawAiThoughtPage(); break;
+        case 4: drawAiCatPage(); break;
+        case 5: drawRpsPage(); break;
+        case 6: drawTamagotchiPage(); break;
+        case 7: drawCalendarPage(); break;
+        case 8: drawDicePage(); break;
+        case 9: drawCoinPage(); break;
+        case 10: drawAutoInformerPage(); break;
+      }
+      display.display();
+    }
+  }
+  delay(2);
 }
