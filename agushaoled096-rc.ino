@@ -959,7 +959,6 @@ const char* const offlineThoughtsList[30] PROGMEM = {
   "На Урале даже микроконтроллеру зимой хочется тёплый плед и чай.",
   "Мой любимый перекус — свежий пакет данных без потерь и пинга.",
   "Я не маленький, я просто флагманский суперкомпьютер в компактном корпусе!",
-// Дополнительный код и функции для работы с шутками, пиксель-артами и их перемешиванием (getOfflineThoughtByIdx, builtInArtNames, getNextUniqueThoughtIdx, getNextUniqueArtIdx)
   "Формула идеального дня: ноль багов в прошивке и стабильный коннект.",
   "Мои пиксели сегодня светятся особенно чётко — чувствуешь эту харизму?",
   "Если долго смотреть мне в глаза, я моргну первым. Или включу скринсейвер!",
@@ -981,15 +980,47 @@ String getOfflineThoughtByIdx(int idx) {
   if (idx < 0 || idx >= 30) idx = 0;
   return String((const __FlashStringHelper*)pgm_read_ptr(&offlineThoughtsList[idx]));
 }
-// Массив с названиями 16 пиксель-артов
-const char* builtInArtNames[16] = { /* 16 названий от кота в очках до смайла */ };
 
-// Алгоритм Фишера-Йейтса для случайного выбора без повторов (шутки и арты)
+const char* builtInArtNames[16] = {
+  "Кот в очках", "Чашка кофе", "Ракета", "Геймпад",
+  "Пришелец", "Робот", "Корона", "Сердце",
+  "Замок", "Бриллиант", "Молния", "Привидение",
+  "Звезда", "Ёлочка", "НЛО", "Смайл"
+};
 int thoughtBag[30], thoughtBagPos = 99, lastShownThought = -1;
-int getNextUniqueThoughtIdx() { /* Генерация и перемешивание индекса шуток */ }
+int getNextUniqueThoughtIdx() {
+  if (thoughtBagPos >= 30) {
+    for (int i = 0; i < 30; i++) thoughtBag[i] = i;
+    for (int i = 29; i > 0; i--) {
+      int j = random(0, i + 1);
+      int tmp = thoughtBag[i]; thoughtBag[i] = thoughtBag[j]; thoughtBag[j] = tmp;
+    }
+    if (thoughtBag[0] == lastShownThought) {
+      int tmp = thoughtBag[0]; thoughtBag[0] = thoughtBag[29]; thoughtBag[29] = tmp;
+    }
+    thoughtBagPos = 0;
+  }
+  lastShownThought = thoughtBag[thoughtBagPos++];
+  return lastShownThought;
+}
 
 int artBag[16], artBagPos = 99, lastShownArt = -1;
-int getNextUniqueArtIdx() { /* Генерация и перемешивание индекса пиксель-артов */ }
+int getNextUniqueArtIdx() {
+  if (artBagPos >= 16) {
+    for (int i = 0; i < 16; i++) artBag[i] = i;
+    for (int i = 15; i > 0; i--) {
+      int j = random(0, i + 1);
+      int tmp = artBag[i]; artBag[i] = artBag[j]; artBag[j] = tmp;
+    }
+    if (artBag[0] == lastShownArt) {
+      int tmp = artBag[0]; artBag[0] = artBag[15]; artBag[15] = tmp;
+    }
+    artBagPos = 0;
+  }
+  lastShownArt = artBag[artBagPos++];
+  return lastShownArt;
+}
+
 void fetchAiThought() {
   lastAiError = "";
   if (currentPage == 3) {
@@ -1014,7 +1045,6 @@ void fetchAiThought() {
   }
   if (currentPage == 3) playHappySound();
 }
-
 void fetchAiCatArt() {
   lastAiError = "";
   display.clearDisplay();
@@ -1043,8 +1073,8 @@ void fetchAiCatArt() {
     };
     int idx = random(0, 16);
 
-    String prompt = "Create a symmetric 8x8 monochrome pixel art icon of a " + String(subjEn[idx]) + ". "
-                    "Use '#' for lit pixels and '.' for dark background. "
+    String prompt = "Create a symmetric 8x8 monochrome pixel art icon of a " + String(subjEn[idx]) + ". " +
+                    "Use '#' for lit pixels and '.' for dark background. " +
                     "Output EXACTLY 8 lines of 8 characters (64 grid symbols total), no explanations or markdown.";
 
     String body = askAiAssistant(prompt, 35000, true);
@@ -2412,9 +2442,11 @@ void setup() {
   offlineThoughtIdx = getNextUniqueThoughtIdx();
   aiThought = getOfflineThoughtByIdx(offlineThoughtIdx);
 
-
   unsigned long now = millis();
-  lastWeatherUpdate = now; lastAiUpdate = now; lastRandomMood = now; lastUserInteraction = now; lastOfflineScanTime = now;
+  lastWeatherUpdate = now;
+  lastRandomMood = now;
+  lastUserInteraction = now;
+  lastOfflineScanTime = now;
 }
 
 void loop() {
