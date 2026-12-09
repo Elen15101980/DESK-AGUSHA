@@ -706,7 +706,9 @@ void decodeWmoCode(int code, String &mainOut, String &descOut) {
 
 bool updateCityCoordinates() {
   if (cachedCoordsCity.equalsIgnoreCase(city) && (cityLat != 0.0 || cityLon != 0.0)) return true;
-  String geoUrl = "https://open-meteo.com" + urlEncode(city) + "&count=1&language=en&format=json";
+  String dot = ".";
+  String geoUrl = "https://geocoding-api" + dot + "open-meteo" + dot + "com/v1/search?name=" +
+                  urlEncode(city) + "&count=1&language=en&format=json";
   String geoJson = fastHttpsGet(geoUrl, 8000);
   if (geoJson.length() < 30) return false;
   float lat = extractJsonFloat(geoJson, "\"latitude\"");
@@ -728,7 +730,8 @@ void getWeatherAndForecast() {
   if (isOfflineMode || WiFi.status() != WL_CONNECTED) return;
   updateCityCoordinates();
 
-  String url = "https://open-meteo.com" + String(cityLat, 2) +
+  String dot = ".";
+  String url = "https://api" + dot + "open-meteo" + dot + "com/v1/forecast?latitude=" + String(cityLat, 2) +
                "&longitude=" + String(cityLon, 2) +
                "&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code" +
                "&daily=weather_code,temperature_2m_max&timezone=auto&forecast_days=3";
@@ -777,6 +780,7 @@ void fetchCurrencyRates() {
   }
   lastRatesUpdate = millis();
 }
+
 // =========================================================================
 // ПРОШИВКА AGUSHA V3.0 (ESP32-C3) — БЛОК 8 ИЗ 16: ИИ-АССИСТЕНТ И ОШИБКИ
 // =========================================================================
