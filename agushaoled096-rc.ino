@@ -449,7 +449,7 @@ bool hasRealInternetAccess() {
   http.setReuse(false);
   http.setFollowRedirects(HTTPC_DISABLE_FOLLOW_REDIRECTS);
   http.setTimeout(3500);
-  if (http.begin(client, "http://gstatic.com")) {
+    if (http.begin(client, "http://gstatic.com")) {
     int code = http.GET();
     http.end();
     client.stop();
@@ -457,6 +457,7 @@ bool hasRealInternetAccess() {
   }
   return false;
 }
+
 // =========================================================================
 // БЛОК 6 ИЗ 14: ПОРТАЛ НАСТРОЙКИ WI-FI, АВТОПОДКЛЮЧЕНИЕ И ЭКРАН IP-АДРЕСА
 // =========================================================================
@@ -2048,125 +2049,132 @@ void drawScreensaverMode() {
 }
 
 // =========================================================================
-// ВЕБ-ПРИЛОЖЕНИЕ AGUSHA APP (HTML-ИНТЕРФЕЙС С ВЫВОДОМ ОШИБОК ОТ ИИ)
+// ВЕБ-ПРИЛОЖЕНИЕ AGUSHA APP (ПОЛНЫЙ ИНТЕРФЕЙС БЕЗ ОБРЫВОВ)
 // =========================================================================
 void handleAppPage() {
-  server.setContentLength(CONTENT_LENGTH_UNKNOWN);
-  server.send(200, "text/html; charset=utf-8", "");
+  String html;
+  html.reserve(6800);
 
-  server.sendContent(F(
-    "<!DOCTYPE html><html lang='ru'><head>"
-    "<meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no'>"
-    "<title>Agusha App</title><style>"
-    "body{font-family:-apple-system,sans-serif;background:#0f172a;color:#f8fafc;margin:0;padding:14px;max-width:480px;margin:auto;touch-action:manipulation}"
-    "h2{text-align:center;color:#38bdf8;margin:4px 0 12px}"
-    ".card{background:#1e293b;border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:0 4px 12px rgba(0,0,0,.3)}"
-    ".title{font-size:11px;text-transform:uppercase;color:#94a3b8;margin-bottom:8px;letter-spacing:.5px}"
-    ".grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}"
-    ".grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}"
-    "button{background:#334155;color:#fff;border:none;padding:12px 6px;border-radius:10px;font-size:13px;font-weight:600;cursor:pointer}"
-    "button:active{background:#0284c7;transform:scale(.96)}"
-    ".accent{background:#0284c7}.tama{background:#059669}.mute{background:#b45309}.danger{background:#be123c}"
-    ".row{display:flex;gap:8px;margin-bottom:8px}"
-    "input,select,textarea{flex:1;padding:12px;border-radius:10px;border:1px solid #475569;background:#0f172a;color:#fff;font-size:15px;width:100%;box-sizing:border-box;font-family:inherit}"
-    "textarea{min-height:76px;resize:vertical;line-height:1.4}"
-    ".send-btn{width:100%;padding:13px;font-size:15px;margin-top:8px}"
-    "#reply{margin-top:10px;padding:12px;border-radius:10px;background:#0f172a;border:1px solid #334155;font-size:15px;line-height:1.45;color:#e0f2fe;min-height:60px;max-height:200px;overflow-y:auto;white-space:pre-wrap;word-wrap:break-word}"
-    ".err-box{margin-top:8px;padding:10px 12px;border-radius:10px;background:#450a0a;border:1px solid #ef4444;color:#fecaca;font-size:13px;line-height:1.4;display:none;word-wrap:break-word}"
-    ".st-txt{margin-top:6px;font-size:13px;color:#38bdf8;min-height:16px}"
-    "</style></head><body><h2>Agusha App</h2>"
-    "<div class='card'><div class='title'>Чат с Agusha (дублируется на экран и сюда)</div>"
-    "<textarea id='msg' placeholder='Напишите вопрос или сообщение для Agusha...' onkeydown=\"if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendChat();}\"></textarea>"
-    "<button class='accent send-btn' onclick='sendChat()'>Отправить сообщение</button>"
-    "<div id='reply'>"
-  ));
-  server.sendContent(htmlEscape(aiThought));
-  server.sendContent(F("</div><div id='aiErrBox' class='err-box'></div></div>"));
+  html += F("<!DOCTYPE html><html lang='ru'><head>"
+            "<meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no'>"
+            "<title>Agusha App</title><style>"
+            "body{font-family:sans-serif;background:#0f172a;color:#f8fafc;margin:0;padding:12px;max-width:480px;margin:auto}"
+            "h2{text-align:center;color:#38bdf8;margin:4px 0 12px}"
+            ".card{background:#1e293b;border-radius:12px;padding:12px;margin-bottom:10px}"
+            ".title{font-size:11px;text-transform:uppercase;color:#94a3b8;margin-bottom:8px}"
+            ".grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}"
+            ".grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}"
+            "button{background:#334155;color:#fff;border:none;padding:11px 6px;border-radius:9px;font-size:13px;font-weight:bold;cursor:pointer}"
+            "button:active{background:#0284c7}"
+            ".accent{background:#0284c7}.tama{background:#059669}.mute{background:#b45309}.danger{background:#be123c}"
+            ".row{display:flex;gap:8px;margin-bottom:8px}"
+            "input,select,textarea{flex:1;padding:10px;border-radius:9px;border:1px solid #475569;background:#0f172a;color:#fff;font-size:14px;width:100%;box-sizing:border-box}"
+            "textarea{min-height:68px;resize:vertical}"
+            ".send-btn{width:100%;padding:12px;font-size:15px;margin-top:6px}"
+            "#reply{margin-top:8px;padding:10px;border-radius:9px;background:#0f172a;border:1px solid #334155;font-size:14px;color:#e0f2fe;min-height:50px;white-space:pre-wrap;word-wrap:break-word}"
+            ".err-box{margin-top:8px;padding:9px;border-radius:9px;background:#450a0a;border:1px solid #ef4444;color:#fecaca;font-size:13px;display:none}"
+            ".st-txt{margin-top:6px;font-size:13px;color:#38bdf8}"
+            "</style></head><body><h2>Agusha App</h2>"
+            "<div class='card'><div class='title'>Чат с Agusha</div>"
+            "<textarea id='msg' placeholder='Напишите вопрос для Agusha...' onkeydown=\"if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendChat();}\"></textarea>"
+            "<button class='accent send-btn' onclick='sendChat()'>Отправить сообщение</button>"
+            "<div id='reply'>");
+  html += htmlEscape(aiThought);
+  html += F("</div><div id='aiErrBox' class='err-box'></div></div>"
+            "<div class='card'><div class='title'>API-ключ нейросети (ИИ)</div><div class='row'><select id='prov'>");
 
-  server.sendContent(F(
-    "<div class='card'><div class='title'>Подключение нейросети (API-ключ ИИ)</div><div class='row'><select id='prov'>"
-  ));
-  server.sendContent("<option value='0'" + String(aiProvider == 0 ? " selected" : "") + ">Zhipu / Z.ai GLM-4.5-Flash</option>");
-  server.sendContent("<option value='3'" + String(aiProvider == 3 ? " selected" : "") + ">GigaChat (Сбер)</option>");
-  server.sendContent("<option value='1'" + String(aiProvider == 1 ? " selected" : "") + ">DeepSeek (deepseek-chat)</option>");
-  server.sendContent("<option value='2'" + String(aiProvider == 2 ? " selected" : "") + ">Alibaba Qwen (qwen-turbo)</option>");
+  html += "<option value='0'" + String(aiProvider == 0 ? " selected" : "") + ">Z.ai GLM-4.5-Flash (Бесплатно)</option>";
+  html += "<option value='3'" + String(aiProvider == 3 ? " selected" : "") + ">GigaChat (Сбер)</option>";
+  html += "<option value='1'" + String(aiProvider == 1 ? " selected" : "") + ">DeepSeek</option>";
+  html += "<option value='2'" + String(aiProvider == 2 ? " selected" : "") + ">Alibaba Qwen</option>";
 
-  server.sendContent(F("</select></div><div class='row'><input id='apikey' type='text' placeholder='Вставьте API-ключ сюда...' value='"));
-  server.sendContent(htmlEscape(aiApiKey));
-  server.sendContent(F("'><button class='tama' style='width:auto;padding:0 14px' onclick='saveKey()'>Сохранить</button></div><div id='keyStatus' class='st-txt'>"));
-  server.sendContent(aiApiKey.isEmpty() ? "Ключ не задан (офлайн-режим)" : "Ключ сохранён в памяти");
-  server.sendContent(F("</div></div>"));
-  server.sendContent(F(
-    "<div class='card'><div class='title'>Тамагочи Agusha</div><div class='grid3'>"
-    "<button class='tama' onclick=\"cmd('feed=1')\">Покормить</button>"
-    "<button class='tama' onclick=\"cmd('play=1')\">Погладить</button>"
-    "<button class='tama' onclick=\"cmd('sleep=1')\">Спать/Будить</button>"
-    "</div></div>"
-    "<div class='card'><div class='title'>Глаза и звук (ночь 21:30–06:30)</div><div class='grid'>"
-    "<button class='accent' onclick=\"cmd('mood=1')\">Сменить глаза</button>"
-    "<button onclick=\"cmd('sound=1')\">Сыграть мелодию</button>"
-    "<button onclick=\"cmd('bright=1')\">Яркость экрана</button>"
-    "<button id='muteBtn' class='"
-  ));
-  server.sendContent(soundMuted ? "mute" : "tama");
-  server.sendContent(F("' onclick='toggleMute()'>"));
-  server.sendContent(soundMuted ? "Звук: ВЫКЛ" : "Звук: ВКЛ");
+  html += F("</select></div><div class='row'><input id='apikey' type='text' placeholder='Вставьте API-ключ сюда...' value='");
+  html += htmlEscape(aiApiKey);
+  html += F("'><button class='tama' style='width:auto;padding:0 14px' onclick='saveKey()'>Сохранить</button></div><div id='keyStatus' class='st-txt'>");
+  html += aiApiKey.isEmpty() ? "Ключ не задан (офлайн-режим)" : "Ключ сохранён в памяти";
 
-  server.sendContent(F(
-    "</button></div></div>"
-    "<div class='card'><div class='title'>Все 12 экранов и скринсейвер</div><div class='grid3'>"
-    "<button onclick=\"cmd('page=0')\">0. Глаза</button>"
-    "<button onclick=\"cmd('page=1')\">1. Часы</button>"
-    "<button onclick=\"cmd('page=2')\">2. Погода</button>"
-    "<button class='accent' onclick=\"cmd('joke=1')\">3. Шутка ИИ</button>"
-    "<button class='accent' onclick=\"cmd('cat=1')\">4. Пиксель-арт</button>"
-    "<button class='accent' onclick=\"cmd('rps=1')\">5. Игра К-Н-Б</button>"
-    "<button class='tama' onclick=\"cmd('page=6')\">6. Тамагочи</button>"
-    "<button onclick=\"cmd('page=7')\">7. Календарь</button>"
-    "<button onclick=\"cmd('d6=1')\">8. Кубик D6</button>"
-    "<button onclick=\"cmd('coin=1')\">9. Монетка</button>"
-    "<button onclick=\"cmd('dpoly=1')\">10. D12 / D20</button>"
-    "<button class='accent' onclick=\"cmd('page=11')\">11. Валюты</button>"
-    "</div><div class='grid' style='margin-top:8px'>"
-    "<button onclick=\"cmd('dpoly_sw=1')\">Сменить D12 ↔ D20</button>"
-    "<button class='accent' onclick=\"cmd('saver=1')\">Скринсейвер</button>"
-    "</div></div>"
-    "<div class='card'><div class='title'>Город, погода и Wi-Fi</div>"
-    "<div class='row'><select id='cityPreset' onchange='pickPreset()'>"
-    "<option value=''>-- Быстрый выбор города --</option>"
-    "<option value='Magnitogorsk|YEKT-5'>Магнитогорск (UTC+5)</option>"
-    "<option value='Chelyabinsk|YEKT-5'>Челябинск (UTC+5)</option>"
-    "<option value='Yekaterinburg|YEKT-5'>Екатеринбург (UTC+5)</option>"
-    "<option value='Ufa|YEKT-5'>Уфа (UTC+5)</option>"
-    "<option value='Moscow|MSK-3'>Москва (UTC+3)</option>"
-    "<option value='Saint Petersburg|MSK-3'>Санкт-Петербург (UTC+3)</option>"
-    "<option value='Kazan|MSK-3'>Казань (UTC+3)</option>"
-    "<option value='Samara|SAMT-4'>Самара (UTC+4)</option>"
-    "<option value='Novosibirsk|NOVT-7'>Новосибирск (UTC+7)</option>"
-    "</select></div>"
-    "<div class='row'><input id='cityIn' placeholder='Город' value='"
-  ));
-  server.sendContent(htmlEscape(city));
-  server.sendContent(F("'><input id='tzIn' style='max-width:110px' placeholder='TZ' value='"));
-  server.sendContent(htmlEscape(tzString));
-  server.sendContent(F(
-    "'></div><button class='tama' style='width:100%' onclick='saveCity()'>Применить город и обновить погоду</button>"
-    "<div id='cityStatus' class='st-txt'></div>"
-    "<button class='danger' style='width:100%;margin-top:10px' onclick='resetWifi()'>Сбросить Wi-Fi и выбрать другую сеть</button></div>"
-    "<script>"
-    "let isWaitingChat=false;"
-    "function cmd(q){if(q==='joke=1')document.getElementById('reply').innerText='Генерирую шутку...';fetch('/cmd?'+q+'&t='+Date.now());}"
-    "function pickPreset(){let v=document.getElementById('cityPreset').value;if(!v)return;let p=v.split('|');document.getElementById('cityIn').value=p[0];document.getElementById('tzIn').value=p[1];}"
-    "async function saveCity(){let c=document.getElementById('cityIn').value.trim();let z=document.getElementById('tzIn').value.trim();if(!c)return;document.getElementById('cityStatus').innerText='Обновляю погоду...';let r=await fetch('/savecity?city='+encodeURIComponent(c)+'&tz='+encodeURIComponent(z));document.getElementById('cityStatus').innerText=await r.text();}"
-    "async function toggleMute(){let r=await(await fetch('/cmd?mute=1&t='+Date.now())).text();let b=document.getElementById('muteBtn');b.innerText=(r==='MUTED')?'Звук: ВЫКЛ':'Звук: ВКЛ';b.className=(r==='MUTED')?'mute':'tama';}"
-    "function updateAiUi(d){let rep=document.getElementById('reply');let eb=document.getElementById('aiErrBox');if(d.text&&rep.innerText!==d.text)rep.innerText=d.text;if(d.error&&d.error.length>0){eb.style.display='block';eb.innerText='Ошибка ИИ: '+d.error;}else{eb.style.display='none';eb.innerText='';}}"
-    "async function sendChat(){let m=document.getElementById('msg').value.trim();if(!m)return;let rep=document.getElementById('reply');let eb=document.getElementById('aiErrBox');isWaitingChat=true;rep.innerText='Agusha думает...';eb.style.display='none';document.getElementById('msg').value='';await fetch('/chat?text='+encodeURIComponent(m));for(let i=0;i<35;i++){await new Promise(r=>setTimeout(r,1000));let d=await(await fetch('/status?t='+Date.now())).json();if(!d.busy){updateAiUi(d);break;}}isWaitingChat=false;}"
-    "async function saveKey(){let k=document.getElementById('apikey').value.trim();let p=document.getElementById('prov').value;document.getElementById('keyStatus').innerText='Сохраняю...';let r=await fetch('/savekey?prov='+p+'&key='+encodeURIComponent(k));document.getElementById('keyStatus').innerText=await r.text();}"
-    "function resetWifi(){if(confirm('Сбросить Wi-Fi и открыть меню выбора сетей?'))fetch('/cmd?resetwifi=1');}"
-    "setInterval(async()=>{if(isWaitingChat)return;try{let d=await(await fetch('/status?t='+Date.now())).json();if(!d.busy)updateAiUi(d);}catch(e){}},2500);"
-    "</script></body></html>"
-  ));
-  server.sendContent("");
+  html += F("</div></div>"
+            "<div class='card'><div class='title'>Тамагочи Agusha</div><div class='grid3'>"
+            "<button class='tama' onclick=\"cmd('feed=1')\">Покормить</button>"
+            "<button class='tama' onclick=\"cmd('play=1')\">Погладить</button>"
+            "<button class='tama' onclick=\"cmd('sleep=1')\">Спать/Будить</button>"
+            "</div></div>"
+            "<div class='card'><div class='title'>Глаза и звук</div><div class='grid'>"
+            "<button class='accent' onclick=\"cmd('mood=1')\">Сменить глаза</button>"
+            "<button onclick=\"cmd('sound=1')\">Мелодия</button>"
+            "<button onclick=\"cmd('bright=1')\">Яркость</button>"
+            "<button id='muteBtn' class='");
+  html += soundMuted ? "mute" : "tama";
+  html += F("' onclick='toggleMute()'>");
+  html += soundMuted ? "Звук: ВЫКЛ" : "Звук: ВКЛ";
+  html += F("</button></div></div>"
+            "<div class='card'><div class='title'>Все 12 экранов и скринсейвер</div><div class='grid3'>"
+            "<button onclick=\"cmd('page=0')\">0. Глаза</button>"
+            "<button onclick=\"cmd('page=1')\">1. Часы</button>"
+            "<button onclick=\"cmd('page=2')\">2. Погода</button>"
+            "<button class='accent' onclick=\"cmd('joke=1')\">3. Шутка ИИ</button>"
+            "<button class='accent' onclick=\"cmd('cat=1')\">4. Пиксель-арт</button>"
+            "<button class='accent' onclick=\"cmd('rps=1')\">5. Игра К-Н-Б</button>"
+            "<button class='tama' onclick=\"cmd('page=6')\">6. Тамагочи</button>"
+            "<button onclick=\"cmd('page=7')\">7. Календарь</button>"
+            "<button onclick=\"cmd('d6=1')\">8. Кубик D6</button>"
+            "<button onclick=\"cmd('coin=1')\">9. Монетка</button>"
+            "<button onclick=\"cmd('dpoly=1')\">10. D12 / D20</button>"
+            "<button class='accent' onclick=\"cmd('page=11')\">11. Валюты</button>"
+            "</div><div class='grid' style='margin-top:8px'>"
+            "<button onclick=\"cmd('dpoly_sw=1')\">Сменить D12/D20</button>"
+            "<button class='accent' onclick=\"cmd('saver=1')\">Скринсейвер</button>"
+            "</div></div>"
+            "<div class='card'><div class='title'>Характер Agusha (6 режимов)</div><div class='grid3'>"
+            "<button class='tama' onclick=\"cmd('char=0')\">Дружелюбный</button>"
+            "<button class='tama' onclick=\"cmd('char=1')\">Весельчак</button>"
+            "<button class='tama' onclick=\"cmd('char=2')\">Ворчун</button>"
+            "<button class='tama' onclick=\"cmd('char=3')\">Соня</button>"
+            "<button class='tama' onclick=\"cmd('char=4')\">Киборг</button>"
+            "<button class='tama' onclick=\"cmd('char=5')\">Романтик</button>"
+            "</div></div>"
+            "<div class='card'><div class='title'>Город и погода</div>"
+            "<div class='row'><select id='cityPreset' onchange='pickPreset()'>"
+            "<option value=''>-- Быстрый выбор города --</option>"
+            "<option value='Magnitogorsk|YEKT-5'>Магнитогорск (UTC+5)</option>"
+            "<option value='Chelyabinsk|YEKT-5'>Челябинск (UTC+5)</option>"
+            "<option value='Yekaterinburg|YEKT-5'>Екатеринбург (UTC+5)</option>"
+            "<option value='Ufa|YEKT-5'>Уфа (UTC+5)</option>"
+            "<option value='Moscow|MSK-3'>Москва (UTC+3)</option>"
+            "<option value='Saint Petersburg|MSK-3'>Санкт-Петербург (UTC+3)</option>"
+            "<option value='Kazan|MSK-3'>Казань (UTC+3)</option>"
+            "<option value='Samara|SAMT-4'>Самара (UTC+4)</option>"
+            "<option value='Novosibirsk|NOVT-7'>Новосибирск (UTC+7)</option>"
+            "</select></div>"
+            "<div class='row'><input id='cityIn' placeholder='Город' value='");
+  html += htmlEscape(city);
+  html += F("'><input id='tzIn' style='max-width:100px' placeholder='TZ' value='");
+  html += htmlEscape(tzString);
+  html += F("'></div><button class='tama' style='width:100%' onclick='saveCity()'>Применить город</button>"
+            "<div id='cityStatus' class='st-txt'></div></div>"
+            "<div class='card'><div class='title'>Настройка Wi-Fi и перезагрузка</div>"
+            "<div class='row'><input id='wifiSsidIn' placeholder='Имя сети Wi-Fi (SSID)' value='");
+  html += htmlEscape(wifiSsid);
+  html += F("'></div><div class='row'><input id='wifiPassIn' type='text' placeholder='Пароль от Wi-Fi...' value='");
+  html += htmlEscape(wifiPass);
+  html += F("'></div><button class='accent' style='width:100%' onclick='saveWifi()'>Сохранить Wi-Fi и перезагрузить</button>"
+            "<div id='wifiStatus' class='st-txt'></div>"
+            "<button class='danger' style='width:100%;margin-top:8px' onclick='resetWifi()'>Сбросить Wi-Fi (режим точки доступа)</button></div>"
+            "<script>"
+            "let isWaitingChat=false;"
+            "function cmd(q){if(q==='joke=1')document.getElementById('reply').innerText='Генерирую шутку...';fetch('/cmd?'+q+'&t='+Date.now());}"
+            "function pickPreset(){let v=document.getElementById('cityPreset').value;if(!v)return;let p=v.split('|');document.getElementById('cityIn').value=p[0];document.getElementById('tzIn').value=p[1];}"
+            "async function saveCity(){let c=document.getElementById('cityIn').value.trim();let z=document.getElementById('tzIn').value.trim();if(!c)return;document.getElementById('cityStatus').innerText='Обновляю...';let r=await fetch('/savecity?city='+encodeURIComponent(c)+'&tz='+encodeURIComponent(z));document.getElementById('cityStatus').innerText=await r.text();}"
+            "async function toggleMute(){let r=await(await fetch('/cmd?mute=1&t='+Date.now())).text();let b=document.getElementById('muteBtn');b.innerText=(r==='MUTED')?'Звук: ВЫКЛ':'Звук: ВКЛ';b.className=(r==='MUTED')?'mute':'tama';}"
+            "function updateAiUi(d){let rep=document.getElementById('reply');let eb=document.getElementById('aiErrBox');if(d.text&&rep.innerText!==d.text)rep.innerText=d.text;if(d.error&&d.error.length>0){eb.style.display='block';eb.innerText='Ошибка ИИ: '+d.error;}else{eb.style.display='none';eb.innerText='';}}"
+            "async function sendChat(){let m=document.getElementById('msg').value.trim();if(!m)return;let rep=document.getElementById('reply');let eb=document.getElementById('aiErrBox');isWaitingChat=true;rep.innerText='Agusha думает...';eb.style.display='none';document.getElementById('msg').value='';await fetch('/chat?text='+encodeURIComponent(m));for(let i=0;i<35;i++){await new Promise(r=>setTimeout(r,1000));let d=await(await fetch('/status?t='+Date.now())).json();if(!d.busy){updateAiUi(d);break;}}isWaitingChat=false;}"
+            "async function saveKey(){let k=document.getElementById('apikey').value.trim();let p=document.getElementById('prov').value;document.getElementById('keyStatus').innerText='Сохраняю...';let r=await fetch('/savekey?prov='+p+'&key='+encodeURIComponent(k));document.getElementById('keyStatus').innerText=await r.text();}"
+            "async function saveWifi(){let s=document.getElementById('wifiSsidIn').value.trim();let p=document.getElementById('wifiPassIn').value;if(!s){alert('Введите имя сети Wi-Fi!');return;}document.getElementById('wifiStatus').innerText='Сохранено! Робот перезагружается...';try{await fetch('/savewifi?ssid='+encodeURIComponent(s)+'&pass='+encodeURIComponent(p));}catch(e){}}"
+            "function resetWifi(){if(confirm('Сбросить Wi-Fi и открыть меню выбора сетей?'))fetch('/cmd?resetwifi=1');}"
+            "setInterval(async()=>{if(isWaitingChat)return;try{let d=await(await fetch('/status?t='+Date.now())).json();if(!d.busy)updateAiUi(d);}catch(e){}},2500);"
+            "</script></body></html>");
+
+  server.send(200, "text/html; charset=utf-8", html);
 }
 
 // =========================================================================
@@ -2210,6 +2218,25 @@ void handleSaveCity() {
   playHappySound();
   server.send(200, "text/plain; charset=utf-8", "Город: " + city + " (" + tzString + ")");
 }
+
+void handleSaveWifi() {
+  if (!server.hasArg("ssid") || server.arg("ssid").length() == 0) {
+    server.send(400, "text/plain; charset=utf-8", "Пустое имя сети");
+    return;
+  }
+  String newSsid = server.arg("ssid"); newSsid.trim();
+  String newPass = server.hasArg("pass") ? server.arg("pass") : "";
+
+  prefs.begin("agusha", false);
+  prefs.putString("ssid", newSsid);
+  prefs.putString("pass", newPass);
+  prefs.end();
+
+  playHappySound();
+  server.send(200, "text/plain; charset=utf-8", "OK");
+  delay(800);
+  ESP.restart();
+}
 void handleAppCmd() {
   unsigned long now = millis();
   lastUserInteraction = now;
@@ -2251,6 +2278,12 @@ void handleAppCmd() {
   if (server.hasArg("coin"))     { flipCoin(); }
   if (server.hasArg("dpoly"))    { rollDicePoly(false); }
   if (server.hasArg("dpoly_sw")) { rollDicePoly(true); }
+  if (server.hasArg("char")) {
+    int c = server.arg("char").toInt();
+    if (c >= 0 && c < TOTAL_CHARS) {
+      setRobotCharacter(c); currentPage = 0; lastSaccade = 0; charBannerUntil = now + 2200; playMusicMelody();
+    }
+  }
   if (server.hasArg("mood")) {
     currentMood = getNextCharacterMood();
     affectionLevel = min(100, affectionLevel + 10); saveAffection();
@@ -2282,6 +2315,7 @@ void handleAppChat() {
   autoScreensaverActive = false; lastUserInteraction = millis();
   server.send(200, "text/plain; charset=utf-8", "OK");
 }
+
 
 // =========================================================================
 // БЛОК 12.5Б: СЕНСОРНАЯ КНОПКА TTP223, СТАРТОВАЯ АНИМАЦИЯ И СЕТЕВЫЕ СЛУЖБЫ
@@ -2391,11 +2425,13 @@ void startNetworkServices() {
   server.on("/status", handleAppStatus);
   server.on("/savekey", handleSaveKey);
   server.on("/savecity", handleSaveCity);
+  server.on("/savewifi", handleSaveWifi);
   server.begin();
   showWebAppAddressScreen();
   getWeatherAndForecast();
   fetchCurrencyRates();
 }
+
 // =========================================================================
 // БЛОК 12.5В: ИНИЦИАЛИЗАЦИЯ SETUP() И ГЛАВНЫЙ ЦИКЛ LOOP()
 // =========================================================================
@@ -2503,8 +2539,8 @@ void loop() {
     }
   }
 
-  // Автосмена 10 глазок выбранного характера без повторов каждые 7 секунд
-  if (now - lastRandomMood > AUTO_EYE_SHUFFLE_MS) {
+     // Автосмена 10 глазок выбранного характера без повторов каждые 7 секунд (только на экране глаз)
+  if (currentPage == 0 && !autoScreensaverActive && (now - lastRandomMood > AUTO_EYE_SHUFFLE_MS)) {
     lastRandomMood = now;
     if (!tamaSleeping) currentMood = getNextCharacterMood();
     lastSaccade = 0;
@@ -2513,6 +2549,8 @@ void loop() {
   if (!isOfflineMode && currentPage == 0 && !autoScreensaverActive) {
     if (now - lastWeatherUpdate > 900000UL) { getWeatherAndForecast(); lastWeatherUpdate = now; }
   }
+
+
 
   display.clearDisplay();
   if (autoScreensaverActive) {
