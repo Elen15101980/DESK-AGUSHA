@@ -978,8 +978,9 @@ const char* const offlineThoughtsList[30] PROGMEM = {
 
 String getOfflineThoughtByIdx(int idx) {
   if (idx < 0 || idx >= 30) idx = 0;
-  return String((const __FlashStringHelper*)pgm_read_ptr(&offlineThoughtsList[idx]));
+  return String(offlineThoughtsList[idx]);
 }
+
 
 const char* builtInArtNames[16] = {
   "Кот в очках", "Чашка кофе", "Ракета", "Геймпад",
