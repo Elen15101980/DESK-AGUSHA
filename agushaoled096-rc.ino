@@ -2468,26 +2468,29 @@ void setup() {
   delay(1500);
   Serial.println("\n=== ЗАПУСК AGUSHA V3.0 ===");
 
-  randomSeed(esp_random());
   Wire.begin(SDA_PIN, SCL_PIN);
   Wire.setTimeOut(50);
   pinMode(TOUCH_PIN, INPUT_PULLDOWN);
   pinMode(BUZZER_PIN, OUTPUT);
 
-  // Автопроверка физического наличия OLED-дисплея на адресе 0x3C
+  // Всегда инициализируем буфер дисплея в RAM, чтобы не было ребута при обращении к display
+  display.begin(SSD1306_SWITCHCAPVCC, 0x3C);
+  display.setTextColor(SSD1306_WHITE);
+  display.setTextWrap(false);
+  u8g2_for_adafruit_gfx.begin(display);
+  u8g2_for_adafruit_gfx.setFont(u8g2_font_6x12_t_cyrillic);
+
+  // Проверяем физическое наличие экрана на шине I2C
   Wire.beginTransmission(0x3C);
   if (Wire.endTransmission() == 0) {
     hasOledDisplay = true;
-    Serial.println("OLED 0x3C: найден!");
-    display.begin(SSD1306_SWITCHCAPVCC, 0x3C);
     display.ssd1306_command(0x81); display.ssd1306_command(255);
-    highBrightness = true; display.setTextColor(SSD1306_WHITE); display.setTextWrap(false);
-    u8g2_for_adafruit_gfx.begin(display);
-    u8g2_for_adafruit_gfx.setFont(u8g2_font_6x12_t_cyrillic);
+    Serial.println("OLED 0x3C: найден!");
   } else {
     hasOledDisplay = false;
     Serial.println("OLED 0x3C: НЕ подключён (работа без экрана)");
   }
+  highBrightness = true;
 
   loadConfig();
   loadTamagotchi();
@@ -2542,6 +2545,7 @@ void loop() {
   if (pendingJokeRequest) {
     delay(60); pendingJokeRequest = false; fetchAiThought(); lastUserInteraction = millis();
   }
+
   unsigned long now = millis();
   handleTouch();
 
