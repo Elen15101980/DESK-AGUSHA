@@ -807,7 +807,7 @@ String parseApiErrorMessage(const String& payload, int httpCode) {
   return "HTTP ошибка " + String(httpCode);
 }
 
-// Получение OAuth-токена для Сбер GigaChat
+// Получение OAuth-токена для Сбер GigaChat (порт 9443)
 bool refreshGigaChatToken(int timeoutMs) {
   if (gigaAccessToken.length() > 20 && millis() < gigaTokenExpires) return true;
   if (aiApiKey.isEmpty()) { lastAiError = "Пустой ключ GigaChat"; return false; }
@@ -874,7 +874,7 @@ String askAiAssistant(String prompt, int timeoutMs, bool bypassCooldown = false,
 
   if (aiProvider == 3) {
     if (!refreshGigaChatToken(safeTimeout)) return "";
-    apiHost = "gigachat" + dot + "devices" + dot + "sberbank" + dot + "ru";
+    apiHost = "api" + dot + "giga" + dot + "chat";
     apiPath = "/api/v1/chat/completions";
     apiModel = "GigaChat";
     authHeader = "Bearer " + gigaAccessToken;
@@ -948,6 +948,7 @@ String askAiAssistant(String prompt, int timeoutMs, bool bypassCooldown = false,
   }
   return "";
 }
+
 // =========================================================================
 // ПРОШИВКА AGUSHA V3.0 (ESP32-C3) — БЛОК 9 ИЗ 16: 30 ШУТОК И ГЕНЕРАЦИЯ ИИ
 // =========================================================================
