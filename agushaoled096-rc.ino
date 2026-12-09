@@ -1611,6 +1611,117 @@ void drawForecastPage() {
   }
 }
 // =========================================================================
+// БЛОК 12.1: ЭКРАН 3 (БЕГУЩАЯ СТРОКА ИИ), ЭКРАН 4 (АРТ) И ЭКРАН 5 (К-Н-Б)
+// =========================================================================
+int aiScrollX = 128;
+int cachedScrollWidth = 120;
+String lastScrolledText = "";
+unsigned long lastScrollTick = 0;
+
+void drawAiThoughtPage() {
+  unsigned long now = millis();
+  u8g2_for_adafruit_gfx.setFont(u8g2_font_6x12_t_cyrillic);
+  u8g2_for_adafruit_gfx.setFontMode(1);
+  u8g2_for_adafruit_gfx.setForegroundColor(SSD1306_WHITE);
+
+  if (aiThought != lastScrolledText) {
+    lastScrolledText = aiThought;
+    aiScrollX = 128;
+    cachedScrollWidth = u8g2_for_adafruit_gfx.getUTF8Width(lastScrolledText.c_str());
+    if (cachedScrollWidth < 40) cachedScrollWidth = lastScrolledText.length() * 6;
+  }
+
+  display.drawRoundRect(0, 0, 128, 64, 4, SSD1306_WHITE);
+  u8g2_for_adafruit_gfx.setCursor(6, 12);
+  u8g2_for_adafruit_gfx.print(isOfflineMode ? "ШУТКА ОТ АГУШИ:" : "ОТВЕТ / ШУТКА ИИ:");
+  display.drawLine(4, 15, 123, 15, SSD1306_WHITE);
+
+  u8g2_for_adafruit_gfx.setCursor(aiScrollX, 38);
+  u8g2_for_adafruit_gfx.print(lastScrolledText);
+
+  display.fillRect(0, 20, 4, 26, SSD1306_BLACK);
+  display.fillRect(124, 20, 4, 26, SSD1306_BLACK);
+  display.drawFastVLine(0, 20, 26, SSD1306_WHITE);
+  display.drawFastVLine(127, 20, 26, SSD1306_WHITE);
+
+  if (now - lastScrollTick > 25) {
+    lastScrollTick = now;
+    aiScrollX -= 3;
+    if (aiScrollX < -cachedScrollWidth - 15) aiScrollX = 128;
+  }
+
+  display.drawLine(4, 49, 123, 49, SSD1306_WHITE);
+  u8g2_for_adafruit_gfx.setCursor(16, 60);
+  u8g2_for_adafruit_gfx.print("Тап: новая шутка");
+}
+
+void drawAiCatPage() {
+  if (!hasAiCat) {
+    fetchAiCatArt();
+    lastUserInteraction = millis();
+  }
+  u8g2_for_adafruit_gfx.setFont(u8g2_font_6x12_t_cyrillic);
+  u8g2_for_adafruit_gfx.setFontMode(1);
+  u8g2_for_adafruit_gfx.setForegroundColor(SSD1306_WHITE);
+  int w = u8g2_for_adafruit_gfx.getUTF8Width(artStatus.c_str());
+  u8g2_for_adafruit_gfx.setCursor((128 - w) / 2, 10);
+  u8g2_for_adafruit_gfx.print(artStatus);
+
+  int scale = 3;
+  int startX = (128 - 32 * scale) / 2;
+  int startY = 14;
+  display.drawRect(startX - 2, startY - 2, 32 * scale + 4, 16 * scale + 4, SSD1306_WHITE);
+
+  for (int y = 0; y < 16; y++)
+    for (int x = 0; x < 32; x++)
+      if (aiCatGrid[y][x]) display.fillRect(startX + x * scale, startY + y * scale, scale, scale, SSD1306_WHITE);
+}
+
+int rpsChoice = 0;
+bool rpsSpinning = false;
+unsigned long rpsSpinStart = 0;
+
+void startRpsGame() {
+  currentPage = 5;
+  rpsSpinning = true;
+  rpsSpinStart = millis();
+  rpsChoice = random(0, 3);
+  lastUserInteraction = millis();
+}
+
+void drawRpsPage() {
+  unsigned long now = millis();
+  display.fillRect(0, 0, 128, 14, SSD1306_WHITE);
+  u8g2_for_adafruit_gfx.setFont(u8g2_font_6x12_t_cyrillic);
+  u8g2_for_adafruit_gfx.setFontMode(1);
+  u8g2_for_adafruit_gfx.setForegroundColor(SSD1306_BLACK);
+  u8g2_for_adafruit_gfx.setCursor(18, 11);
+  u8g2_for_adafruit_gfx.print("КАМЕНЬ-НОЖНИЦЫ");
+
+  int displayItem = rpsChoice;
+  if (rpsSpinning) {
+    unsigned long elapsed = now - rpsSpinStart;
+    if (elapsed < 1200) {
+      displayItem = (elapsed / 120) % 3;
+      static int lastTick = -1;
+      if (displayItem != lastTick) { lastTick = displayItem; playNote(600 + displayItem * 200, 25); }
+    } else {
+      rpsSpinning = false;
+      playHappySound();
+    }
+  }
+  const unsigned char* bmp = (displayItem == 1) ? bmp_scissors : (displayItem == 2 ? bmp_paper : bmp_rock);
+  String label = (displayItem == 1) ? "НОЖНИЦЫ" : (displayItem == 2 ? "БУМАГА" : "КАМЕНЬ");
+  display.drawBitmap(52, 18, bmp, 24, 24, SSD1306_WHITE);
+
+  u8g2_for_adafruit_gfx.setForegroundColor(SSD1306_WHITE);
+  u8g2_for_adafruit_gfx.setCursor(40, 52);
+  u8g2_for_adafruit_gfx.print(rpsSpinning ? "Думаю..." : label);
+  u8g2_for_adafruit_gfx.setCursor(14, 63);
+  u8g2_for_adafruit_gfx.print("Тап: бросить ещё раз");
+}
+
+// =========================================================================
 // БЛОК 12.2: КАЛЕНДАРЬ РФ (7), КУБИК D6 (8), МОНЕТА (9), D12/D20 (10), ВАЛЮТЫ (11)
 // =========================================================================
 int calMonthOffset = 0;
@@ -2305,9 +2416,9 @@ void setup() {
 
   if (connected && !isOfflineMode) startNetworkServices();
 
-  int thoughtsCount = sizeof(offlineThoughts) / sizeof(offlineThoughts[0]);
-  offlineThoughtIdx = random(0, thoughtsCount);
-  aiThought = String(offlineThoughts[offlineThoughtIdx]);
+   offlineThoughtIdx = getNextUniqueThoughtIdx();
+  aiThought = getOfflineThoughtByIdx(offlineThoughtIdx);
+
 
   unsigned long now = millis();
   lastWeatherUpdate = now; lastAiUpdate = now; lastRandomMood = now; lastUserInteraction = now; lastOfflineScanTime = now;
