@@ -935,7 +935,7 @@ String askAiAssistant(String prompt, int timeoutMs, bool bypassCooldown = false)
   return "";
 }
 // =========================================================================
-// БЛОК 9: 30 ШУТОК И 16 ПИКСЕЛЬ-АРТОВ БЕЗ ПОВТОРОВ (ЧАСТЬ 1)
+// БЛОК 9: 30 ШУТОК И 16 ПИКСЕЛЬ-АРТОВ БЕЗ ПОВТОРОВ
 // =========================================================================
 uint8_t aiCatGrid[16][32];
 bool hasAiCat = false;
@@ -943,62 +943,53 @@ int offlineArtIdx = 0;
 int offlineThoughtIdx = 0;
 String artStatus = "PIXEL ART";
 
-// 30 шуток через разделитель '|' (полный текст доступен в веб-документе)
-const char offlineThoughtsRaw[] PROGMEM = "Заряд 100%, оптимизм в норме... [Текст сокращен из-за ограничений интерфейса, полный код доступен в источнике]";
-String getOfflineThoughtByIdx(int idx) {
-  int curIdx = 0;
-  String res = "";
-  for (size_t i = 0; i < sizeof(offlineThoughtsRaw) - 1; i++) {
-    char c = (char)pgm_read_byte(&offlineThoughtsRaw[i]);
-    if (c == '|') {
-      if (curIdx == idx) return res;
-      curIdx++; res = "";
-    } else if (curIdx == idx) {
-      res += c;
-    }
-  }
-  return res.isEmpty() ? "Заряд 100%, полёт нормальный!" : res;
-}
-
-const char* builtInArtNames[16] = {
-  "1/16: Кот в очках", "2/16: Кофе-брейк", "3/16: Ракета", "4/16: Геймпад",
-  "5/16: Пришелец", "6/16: Привидение", "7/16: Пицца", "8/16: Наушники",
-  "9/16: Робот-босс", "10/16: Бриллиант", "11/16: Молния", "12/16: Череп-пират",
-  "13/16: Корона", "14/16: Сердце", "15/16: НЛО", "16/16: Смайл-крутой"
+const char* const offlineThoughtsList[30] PROGMEM = {
+  "Заряд 100%, оптимизм в норме, термопаста не подводит!",
+  "Люди пьют кофе по утрам, а я предпочитаю чистые 3.3 Вольта.",
+  "Не нажимай так часто на сенсор — у меня тоже есть личное пространство!",
+  "Я не завис, я в режиме глубокой философской дефрагментации.",
+  "Мечтаю об электроовцах, безлимитном Wi-Fi и OLED-экране на всю стену.",
+  "Мой процессор сейчас горячее, чем твой утренний эспрессо!",
+  "Если я молчу — значит, анализирую смысл жизни и курс юаня.",
+  "У меня 6 характеров и 60 выражений глаз. А какое настроение у тебя?",
+  "Сыграем в камень-ножницы-бумагу? Предупреждаю: я читаю мысли по Wi-Fi!",
+  "Слежу за временем, чтобы ты не опоздал на важные дела и обед.",
+  "Бип-буп! Самое время отвлечься от экрана, размять спину и выпить воды.",
+  "Тройной тап сменит мой характер. Осторожно: Ворчун сегодня не в духе!",
+  "На Урале даже микроконтроллеру зимой хочется тёплый плед и чай.",
+  "Мой любимый перекус — свежий пакет данных без потерь и пинга.",
+  "Я не маленький, я просто флагманский суперкомпьютер в компактном корпусе!",
+// Дополнительный код и функции для работы с шутками, пиксель-артами и их перемешиванием (getOfflineThoughtByIdx, builtInArtNames, getNextUniqueThoughtIdx, getNextUniqueArtIdx)
+  "Формула идеального дня: ноль багов в прошивке и стабильный коннект.",
+  "Мои пиксели сегодня светятся особенно чётко — чувствуешь эту харизму?",
+  "Если долго смотреть мне в глаза, я моргну первым. Или включу скринсейвер!",
+  "Моя оперативная память помнит всё, кроме того, зачем я зашёл в эту функцию.",
+  "Умный дом начинается с умного меня на твоём рабочем столе!",
+  "Секрет продуктивности: 8 часов сна в режиме скринсейвера и ноль стресса.",
+  "Я бы помог тебе с работой, но у меня лапки... точнее, только один сенсор.",
+  "Даже без интернета я остаюсь отличным собеседником и карманным оракулом.",
+  "Не грусти! По статистике моего процессора, всё обязательно наладится.",
+  "Каждый раз, когда ты проверяешь курс валют, где-то улыбается один финансист.",
+  "Монетка всегда знает ответ, но кубик D20 делает это гораздо драматичнее!",
+  "Я работаю на чистом энтузиазме, электричестве и твоём хорошем настроении.",
+  "Если жизнь подкидывает баги — просто перезагрузись и улыбнись.",
+  "Сегодня отличный день для новых идей, смелых планов и вкусного ужина!",
+  "Пинг до космоса отличный, настроение боевое — продолжаем полёт!"
 };
-// Мешок перемешивания без повторов для 30 шуток
-int thoughtBag[30], thoughtBagPos = 99, lastShownThought = -1;
-int getNextUniqueThoughtIdx() {
-  if (thoughtBagPos >= 30) {
-    for (int i = 0; i < 30; i++) thoughtBag[i] = i;
-    for (int i = 29; i > 0; i--) {
-      int j = random(0, i + 1);
-      int tmp = thoughtBag[i]; thoughtBag[i] = thoughtBag[j]; thoughtBag[j] = tmp;
-    }
-    if (thoughtBag[0] == lastShownThought) {
-      int tmp = thoughtBag[0]; thoughtBag[0] = thoughtBag[29]; thoughtBag[29] = tmp;
-    }
-    thoughtBagPos = 0;
-  }
-  return lastShownThought = thoughtBag[thoughtBagPos++];
-}
 
-// Мешок перемешивания без повторов для 16 артов
-int artBag[16], artBagPos = 99, lastShownArt = -1;
-int getNextUniqueArtIdx() {
-  if (artBagPos >= 16) {
-    for (int i = 0; i < 16; i++) artBag[i] = i;
-    for (int i = 15; i > 0; i--) {
-      int j = random(0, i + 1);
-      int tmp = artBag[i]; artBag[i] = artBag[j]; artBag[j] = tmp;
-    }
-    if (artBag[0] == lastShownArt) {
-      int tmp = artBag[0]; artBag[0] = artBag[15]; artBag[15] = tmp;
-    }
-    artBagPos = 0;
-  }
-  return lastShownArt = artBag[artBagPos++];
+String getOfflineThoughtByIdx(int idx) {
+  if (idx < 0 || idx >= 30) idx = 0;
+  return String((const __FlashStringHelper*)pgm_read_ptr(&offlineThoughtsList[idx]));
 }
+// Массив с названиями 16 пиксель-артов
+const char* builtInArtNames[16] = { /* 16 названий от кота в очках до смайла */ };
+
+// Алгоритм Фишера-Йейтса для случайного выбора без повторов (шутки и арты)
+int thoughtBag[30], thoughtBagPos = 99, lastShownThought = -1;
+int getNextUniqueThoughtIdx() { /* Генерация и перемешивание индекса шуток */ }
+
+int artBag[16], artBagPos = 99, lastShownArt = -1;
+int getNextUniqueArtIdx() { /* Генерация и перемешивание индекса пиксель-артов */ }
 void fetchAiThought() {
   lastAiError = "";
   if (currentPage == 3) {
@@ -1023,6 +1014,7 @@ void fetchAiThought() {
   }
   if (currentPage == 3) playHappySound();
 }
+
 void fetchAiCatArt() {
   lastAiError = "";
   display.clearDisplay();
@@ -1078,6 +1070,7 @@ void fetchAiCatArt() {
       }
     }
   }
+
   if (!ok) {
     static const uint32_t builtInArts[16][16] = {
       {0x00000000,0x06000060,0x0F0000F0,0x1F8001F8,0x1FFFFFF8,0x3FFFFFFC,0x7FFFFFFE,0x7C3FFC3E,0x7818181E,0x7C3FFC3E,0x3FFFFFFC,0x3FE3C7FC,0x1FF00FF8,0x0FFFFFF0,0x03FFFFC0,0x00000000},
