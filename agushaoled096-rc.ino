@@ -2416,7 +2416,7 @@ void setup() {
 
   if (connected && !isOfflineMode) startNetworkServices();
 
-   offlineThoughtIdx = getNextUniqueThoughtIdx();
+  offlineThoughtIdx = getNextUniqueThoughtIdx();
   aiThought = getOfflineThoughtByIdx(offlineThoughtIdx);
 
 
