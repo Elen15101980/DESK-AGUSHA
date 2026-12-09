@@ -403,8 +403,10 @@ void loadConfig() {
   cityLon          = prefs.getFloat("lon", 58.98);
   cachedCoordsCity = prefs.getString("latCity", "Magnitogorsk");
   affectionLevel   = prefs.getInt("affection", 50);
-  aiApiKey         = prefs.getString("ai_key", "");
   aiProvider       = prefs.getInt("ai_prov", 0);
+  aiApiKey         = prefs.getString(("key_" + String(aiProvider)).c_str(), prefs.getString("ai_key", ""));
+
+
   soundMuted       = prefs.getBool("muted", false);
   prefs.end();
 }
@@ -449,7 +451,8 @@ bool hasRealInternetAccess() {
   http.setReuse(false);
   http.setFollowRedirects(HTTPC_DISABLE_FOLLOW_REDIRECTS);
   http.setTimeout(3500);
-    if (http.begin(client, "http://gstatic.com")) {
+  String checkUrl = String("http://connectivitycheck.") + "gstatic.com" + "/generate_204";
+  if (http.begin(client, checkUrl)) {
     int code = http.GET();
     http.end();
     client.stop();
@@ -457,6 +460,7 @@ bool hasRealInternetAccess() {
   }
   return false;
 }
+
 
 // =========================================================================
 // БЛОК 6 ИЗ 14: ПОРТАЛ НАСТРОЙКИ WI-FI, АВТОПОДКЛЮЧЕНИЕ И ЭКРАН IP-АДРЕСА
@@ -2081,7 +2085,8 @@ void handleAppPage() {
             "<div id='reply'>");
   html += htmlEscape(aiThought);
   html += F("</div><div id='aiErrBox' class='err-box'></div></div>"
-            "<div class='card'><div class='title'>API-ключ нейросети (ИИ)</div><div class='row'><select id='prov'>");
+            "<div class='card'><div class='title'>API-ключ нейросети (ИИ)</div><div class='row'><select id='prov' onchange='loadProvKey()'>");
+
 
   html += "<option value='0'" + String(aiProvider == 0 ? " selected" : "") + ">Z.ai GLM-4.5-Flash (Бесплатно)</option>";
   html += "<option value='3'" + String(aiProvider == 3 ? " selected" : "") + ">GigaChat (Сбер)</option>";
@@ -2168,6 +2173,8 @@ void handleAppPage() {
             "async function toggleMute(){let r=await(await fetch('/cmd?mute=1&t='+Date.now())).text();let b=document.getElementById('muteBtn');b.innerText=(r==='MUTED')?'Звук: ВЫКЛ':'Звук: ВКЛ';b.className=(r==='MUTED')?'mute':'tama';}"
             "function updateAiUi(d){let rep=document.getElementById('reply');let eb=document.getElementById('aiErrBox');if(d.text&&rep.innerText!==d.text)rep.innerText=d.text;if(d.error&&d.error.length>0){eb.style.display='block';eb.innerText='Ошибка ИИ: '+d.error;}else{eb.style.display='none';eb.innerText='';}}"
             "async function sendChat(){let m=document.getElementById('msg').value.trim();if(!m)return;let rep=document.getElementById('reply');let eb=document.getElementById('aiErrBox');isWaitingChat=true;rep.innerText='Agusha думает...';eb.style.display='none';document.getElementById('msg').value='';await fetch('/chat?text='+encodeURIComponent(m));for(let i=0;i<35;i++){await new Promise(r=>setTimeout(r,1000));let d=await(await fetch('/status?t='+Date.now())).json();if(!d.busy){updateAiUi(d);break;}}isWaitingChat=false;}"
+            "async function loadProvKey(){let p=document.getElementById('prov').value;document.getElementById('keyStatus').innerText='Загружаю ключ...';let k=await(await fetch('/getkey?prov='+p)).text();document.getElementById('apikey').value=k;document.getElementById('keyStatus').innerText=k?'Ключ загружен (нажмите Сохранить для активации)':'Ключ для этого ИИ не задан';}"
+
             "async function saveKey(){let k=document.getElementById('apikey').value.trim();let p=document.getElementById('prov').value;document.getElementById('keyStatus').innerText='Сохраняю...';let r=await fetch('/savekey?prov='+p+'&key='+encodeURIComponent(k));document.getElementById('keyStatus').innerText=await r.text();}"
             "async function saveWifi(){let s=document.getElementById('wifiSsidIn').value.trim();let p=document.getElementById('wifiPassIn').value;if(!s){alert('Введите имя сети Wi-Fi!');return;}document.getElementById('wifiStatus').innerText='Сохранено! Робот перезагружается...';try{await fetch('/savewifi?ssid='+encodeURIComponent(s)+'&pass='+encodeURIComponent(p));}catch(e){}}"
             "function resetWifi(){if(confirm('Сбросить Wi-Fi и открыть меню выбора сетей?'))fetch('/cmd?resetwifi=1');}"
@@ -2200,12 +2207,23 @@ void handleSaveKey() {
   if (server.hasArg("prov")) aiProvider = server.arg("prov").toInt();
   if (server.hasArg("key")) { aiApiKey = server.arg("key"); aiApiKey.trim(); }
   prefs.begin("agusha", false);
-  prefs.putString("ai_key", aiApiKey); prefs.putInt("ai_prov", aiProvider);
+  prefs.putString(("key_" + String(aiProvider)).c_str(), aiApiKey);
+  prefs.putInt("ai_prov", aiProvider);
   prefs.end();
   gigaAccessToken = ""; gigaTokenExpires = 0; lastAiCallTime = 0; lastAiError = "";
   playHappySound();
-  server.send(200, "text/plain; charset=utf-8", aiApiKey.isEmpty() ? "Ключ очищен (офлайн)" : "Ключ сохранён! ИИ готов.");
+  server.send(200, "text/plain; charset=utf-8", aiApiKey.isEmpty() ? "Ключ очищен (офлайн)" : "Ключ сохранён для этого ИИ!");
 }
+
+void handleGetKey() {
+  int p = server.hasArg("prov") ? server.arg("prov").toInt() : 0;
+  prefs.begin("agusha", true);
+  String k = prefs.getString(("key_" + String(p)).c_str(), "");
+  prefs.end();
+  server.send(200, "text/plain; charset=utf-8", k);
+}
+
+
 
 void handleSaveCity() {
   if (server.hasArg("city")) { String c = server.arg("city"); c.trim(); if (!c.isEmpty()) city = c; }
@@ -2424,6 +2442,7 @@ void startNetworkServices() {
   server.on("/chat", handleAppChat);
   server.on("/status", handleAppStatus);
   server.on("/savekey", handleSaveKey);
+  server.on("/getkey", handleGetKey);
   server.on("/savecity", handleSaveCity);
   server.on("/savewifi", handleSaveWifi);
   server.begin();
@@ -2431,6 +2450,8 @@ void startNetworkServices() {
   getWeatherAndForecast();
   fetchCurrencyRates();
 }
+
+
 
 // =========================================================================
 // БЛОК 12.5В: ИНИЦИАЛИЗАЦИЯ SETUP() И ГЛАВНЫЙ ЦИКЛ LOOP()
