@@ -2082,9 +2082,20 @@ void handleAppPage() {
   ));
   server.sendContent(htmlEscape(aiThought));
   server.sendContent(F("</div><div id='aiErrBox' class='err-box'></div></div>"));
-// =========================================================================
-// БЛОК 12.4: ВЕБ-ПРИЛОЖЕНИЕ AGUSHA APP (ЧАСТЬ 2 — КНОПКИ И СКРИПТЫ)
-// =========================================================================
+
+  server.sendContent(F(
+    "<div class='card'><div class='title'>Подключение нейросети (API-ключ ИИ)</div><div class='row'><select id='prov'>"
+  ));
+  server.sendContent("<option value='0'" + String(aiProvider == 0 ? " selected" : "") + ">Zhipu / Z.ai GLM-4.5-Flash</option>");
+  server.sendContent("<option value='3'" + String(aiProvider == 3 ? " selected" : "") + ">GigaChat (Сбер)</option>");
+  server.sendContent("<option value='1'" + String(aiProvider == 1 ? " selected" : "") + ">DeepSeek (deepseek-chat)</option>");
+  server.sendContent("<option value='2'" + String(aiProvider == 2 ? " selected" : "") + ">Alibaba Qwen (qwen-turbo)</option>");
+
+  server.sendContent(F("</select></div><div class='row'><input id='apikey' type='text' placeholder='Вставьте API-ключ сюда...' value='"));
+  server.sendContent(htmlEscape(aiApiKey));
+  server.sendContent(F("'><button class='tama' style='width:auto;padding:0 14px' onclick='saveKey()'>Сохранить</button></div><div id='keyStatus' class='st-txt'>"));
+  server.sendContent(aiApiKey.isEmpty() ? "Ключ не задан (офлайн-режим)" : "Ключ сохранён в памяти");
+  server.sendContent(F("</div></div>"));
   server.sendContent(F(
     "<div class='card'><div class='title'>Тамагочи Agusha</div><div class='grid3'>"
     "<button class='tama' onclick=\"cmd('feed=1')\">Покормить</button>"
@@ -2109,7 +2120,7 @@ void handleAppPage() {
     "<button onclick=\"cmd('page=2')\">2. Погода</button>"
     "<button class='accent' onclick=\"cmd('joke=1')\">3. Шутка ИИ</button>"
     "<button class='accent' onclick=\"cmd('cat=1')\">4. Пиксель-арт</button>"
-    "<button onclick=\"cmd('rps=1')\">5. Игра К-Н-Б</button>"
+    "<button class='accent' onclick=\"cmd('rps=1')\">5. Игра К-Н-Б</button>"
     "<button class='tama' onclick=\"cmd('page=6')\">6. Тамагочи</button>"
     "<button onclick=\"cmd('page=7')\">7. Календарь</button>"
     "<button onclick=\"cmd('d6=1')\">8. Кубик D6</button>"
@@ -2120,15 +2131,7 @@ void handleAppPage() {
     "<button onclick=\"cmd('dpoly_sw=1')\">Сменить D12 ↔ D20</button>"
     "<button class='accent' onclick=\"cmd('saver=1')\">Скринсейвер</button>"
     "</div></div>"
-    "<div class='card'><div class='title'>Характер Agusha (6 режимов по 10 эмоций)</div><div class='grid3'>"
-    "<button class='tama' onclick=\"cmd('char=0')\">Дружелюбный</button>"
-    "<button onclick=\"cmd('char=1')\">Весельчак</button>"
-    "<button onclick=\"cmd('char=2')\">Ворчун</button>"
-    "<button onclick=\"cmd('char=3')\">Соня</button>"
-    "<button onclick=\"cmd('char=4')\">Киборг</button>"
-    "<button onclick=\"cmd('char=5')\">Романтик</button>"
-    "</div></div>"
-    "<div class='card'><div class='title'>Город, погода и часовой пояс</div>"
+    "<div class='card'><div class='title'>Город, погода и Wi-Fi</div>"
     "<div class='row'><select id='cityPreset' onchange='pickPreset()'>"
     "<option value=''>-- Быстрый выбор города --</option>"
     "<option value='Magnitogorsk|YEKT-5'>Магнитогорск (UTC+5)</option>"
@@ -2148,21 +2151,8 @@ void handleAppPage() {
   server.sendContent(htmlEscape(tzString));
   server.sendContent(F(
     "'></div><button class='tama' style='width:100%' onclick='saveCity()'>Применить город и обновить погоду</button>"
-    "<div id='cityStatus' class='st-txt'></div></div>"
-    "<div class='card'><div class='title'>Настройка ИИ и Wi-Fi</div><div class='row'><select id='prov'>"
-  ));
-  server.sendContent("<option value='0'" + String(aiProvider == 0 ? " selected" : "") + ">Zhipu / Z.ai GLM-4.5-Flash</option>");
-  server.sendContent("<option value='3'" + String(aiProvider == 3 ? " selected" : "") + ">GigaChat (Сбер)</option>");
-  server.sendContent("<option value='1'" + String(aiProvider == 1 ? " selected" : "") + ">DeepSeek (deepseek-chat)</option>");
-  server.sendContent("<option value='2'" + String(aiProvider == 2 ? " selected" : "") + ">Alibaba Qwen (qwen-turbo)</option>");
-
-  server.sendContent(F("</select></div><div class='row'><input id='apikey' type='password' placeholder='Вставьте API-ключ...' value='"));
-  server.sendContent(htmlEscape(aiApiKey));
-  server.sendContent(F("'><button class='tama' style='width:auto;padding:0 14px' onclick='saveKey()'>Сохранить</button></div><div id='keyStatus' class='st-txt'>"));
-  server.sendContent(aiApiKey.isEmpty() ? "Ключ не задан (офлайн-режим)" : "Ключ сохранён в памяти");
-
-  server.sendContent(F(
-    "</div><button class='danger' style='width:100%;margin-top:10px' onclick='resetWifi()'>Сбросить Wi-Fi и выбрать другую сеть</button></div>"
+    "<div id='cityStatus' class='st-txt'></div>"
+    "<button class='danger' style='width:100%;margin-top:10px' onclick='resetWifi()'>Сбросить Wi-Fi и выбрать другую сеть</button></div>"
     "<script>"
     "let isWaitingChat=false;"
     "function cmd(q){if(q==='joke=1')document.getElementById('reply').innerText='Генерирую шутку...';fetch('/cmd?'+q+'&t='+Date.now());}"
@@ -2178,6 +2168,7 @@ void handleAppPage() {
   ));
   server.sendContent("");
 }
+
 // =========================================================================
 // БЛОК 12.5А: ОБРАБОТЧИКИ КОМАНД ВЕБ-ПРИЛОЖЕНИЯ AGUSHA APP
 // =========================================================================
@@ -2219,7 +2210,6 @@ void handleSaveCity() {
   playHappySound();
   server.send(200, "text/plain; charset=utf-8", "Город: " + city + " (" + tzString + ")");
 }
-
 void handleAppCmd() {
   unsigned long now = millis();
   lastUserInteraction = now;
@@ -2261,12 +2251,6 @@ void handleAppCmd() {
   if (server.hasArg("coin"))     { flipCoin(); }
   if (server.hasArg("dpoly"))    { rollDicePoly(false); }
   if (server.hasArg("dpoly_sw")) { rollDicePoly(true); }
-  if (server.hasArg("char")) {
-    int c = server.arg("char").toInt();
-    if (c >= 0 && c < TOTAL_CHARS) {
-      setRobotCharacter(c); currentPage = 0; lastSaccade = 0; charBannerUntil = now + 2200; playMusicMelody();
-    }
-  }
   if (server.hasArg("mood")) {
     currentMood = getNextCharacterMood();
     affectionLevel = min(100, affectionLevel + 10); saveAffection();
@@ -2298,6 +2282,7 @@ void handleAppChat() {
   autoScreensaverActive = false; lastUserInteraction = millis();
   server.send(200, "text/plain; charset=utf-8", "OK");
 }
+
 // =========================================================================
 // БЛОК 12.5Б: СЕНСОРНАЯ КНОПКА TTP223, СТАРТОВАЯ АНИМАЦИЯ И СЕТЕВЫЕ СЛУЖБЫ
 // =========================================================================
