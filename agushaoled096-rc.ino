@@ -987,6 +987,7 @@ const char* builtInArtNames[16] = {
   "Замок", "Бриллиант", "Молния", "Привидение",
   "Звезда", "Ёлочка", "НЛО", "Смайл"
 };
+
 int thoughtBag[30], thoughtBagPos = 99, lastShownThought = -1;
 int getNextUniqueThoughtIdx() {
   if (thoughtBagPos >= 30) {
@@ -1020,7 +1021,6 @@ int getNextUniqueArtIdx() {
   lastShownArt = artBag[artBagPos++];
   return lastShownArt;
 }
-
 void fetchAiThought() {
   lastAiError = "";
   if (currentPage == 3) {
@@ -1045,6 +1045,7 @@ void fetchAiThought() {
   }
   if (currentPage == 3) playHappySound();
 }
+
 void fetchAiCatArt() {
   lastAiError = "";
   display.clearDisplay();
