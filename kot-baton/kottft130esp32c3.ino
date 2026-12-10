@@ -529,6 +529,7 @@ void startConfigPortal(int netCount) {
   server.on("/", handleConfigRoot);
   server.on("/save", HTTP_POST, handleConfigSave);
   server.on("/offline", HTTP_POST, handleConfigOffline);
+  server.onNotFound(handleConfigRoot);
   server.begin();
 
   display.fillScreen(C_BG);
@@ -644,6 +645,7 @@ void showWebAppAddressScreen() {
   playHappySound();
   delay(3500);
 }
+
 // =========================================================================
 // ПРОШИВКА KOT-BATON V4.0 COLOR — КУСОК 5 ИЗ 12
 // =========================================================================
@@ -799,7 +801,7 @@ void fetchCurrencyRates() {
   lastRatesUpdate = millis();
 }
 // =========================================================================
-// ПРОШИВКА KOT-BATON V4.0 COLOR — КУСОК 6 ИЗ 12
+// ПРОШИВКА KOT-BATON V4.0 COLOR — КУСОК 6 ИЗ 12 (ЗАЩИТА ОТ ЗАМИРАНИЯ)
 // =========================================================================
 String parseApiErrorMessage(const String& payload, int httpCode) {
   JSONVar errObj = JSON.parse(payload);
@@ -817,24 +819,25 @@ String parseApiErrorMessage(const String& payload, int httpCode) {
   }
   if (httpCode == 401) return "HTTP 401: Неверный API-ключ или токен";
   if (httpCode == 402) return "HTTP 402: Недостаточно средств на балансе API";
-  if (httpCode == 403) return "HTTP 403: Доступ запрещён (проверьте регион/права)";
-  if (httpCode == 404) return "HTTP 404: Модель или адрес API не найдены";
-  if (httpCode == 429) return "HTTP 429: Превышен лимит запросов (Rate Limit)";
-  if (httpCode >= 500) return "HTTP " + String(httpCode) + ": Ошибка на сервере нейросети";
+  if (httpCode == 403) return "HTTP 403: Доступ запрещён";
+  if (httpCode == 404) return "HTTP 404: Модель не найдена";
+  if (httpCode == 429) return "HTTP 429: Лимит запросов";
+  if (httpCode >= 500) return "HTTP " + String(httpCode) + ": Ошибка сервера ИИ";
   return "HTTP ошибка " + String(httpCode);
 }
 
 bool refreshGigaChatToken(int timeoutMs) {
   if (gigaAccessToken.length() > 20 && millis() < gigaTokenExpires) return true;
   if (aiApiKey.isEmpty()) { lastAiError = "Пустой ключ GigaChat"; return false; }
+  if (ESP.getMaxAllocHeap() < 22000) { lastAiError = "Мало RAM для TLS"; return false; }
 
   WiFiClientSecure client;
   client.setInsecure();
-  client.setTimeout(timeoutMs / 1000);
-  client.setHandshakeTimeout(10);
+  client.setTimeout(6);
+  client.setHandshakeTimeout(6);
   HTTPClient http;
   http.setReuse(false);
-  http.setTimeout(timeoutMs);
+  http.setTimeout(6000);
 
   String dot = ".", proto = "https"; proto += "://";
   String url = proto + "ngw" + dot + "devices" + dot + "sberbank" + dot + "ru:9443/api/v2/oauth";
@@ -862,27 +865,30 @@ bool refreshGigaChatToken(int timeoutMs) {
         lastAiError = "";
         return true;
       }
-      lastAiError = "GigaChat OAuth: нет access_token в ответе";
+      lastAiError = "GigaChat: нет токена";
       return false;
     } else {
-      lastAiError = (code < 0) ? ("GigaChat OAuth: порт 9443 недоступен (" + String(code) + ")") : parseApiErrorMessage(payload, code);
+      lastAiError = (code < 0) ? ("GigaChat таймаут (" + String(code) + ")") : parseApiErrorMessage(payload, code);
       return false;
     }
   }
-  lastAiError = "Ошибка инициализации HTTPS для GigaChat";
+  lastAiError = "Ошибка HTTPS GigaChat";
   return false;
 }
 
 String askAiAssistant(String prompt, int timeoutMs, bool bypassCooldown = false, int maxTokens = 500) {
   unsigned long now = millis();
-  if (isOfflineMode) { lastAiError = "Включён автономный режим (без Wi-Fi)"; return ""; }
-  if (WiFi.status() != WL_CONNECTED) { lastAiError = "Нет подключения к Wi-Fi"; return ""; }
-  if (aiApiKey.isEmpty()) { lastAiError = "API-ключ не задан в настройках"; return ""; }
-  if (ESP.getFreeHeap() < 26000) { lastAiError = "Мало свободной RAM (" + String(ESP.getFreeHeap()) + " Б)"; return ""; }
+  if (isOfflineMode) { lastAiError = "Автономный режим (без Wi-Fi)"; return ""; }
+  if (WiFi.status() != WL_CONNECTED) { lastAiError = "Нет Wi-Fi"; return ""; }
+  if (aiApiKey.isEmpty()) { lastAiError = "API-ключ не задан"; return ""; }
+  if (ESP.getMaxAllocHeap() < 22000) {
+    lastAiError = "Мало RAM (" + String(ESP.getMaxAllocHeap()) + " Б)";
+    return "";
+  }
   if (!bypassCooldown && lastAiCallTime != 0 && now - lastAiCallTime < 2000UL) return "";
   lastAiCallTime = now;
 
-  int safeTimeout = constrain(timeoutMs, 10000, 20000);
+  int safeTimeout = constrain(timeoutMs, 6000, 10000);
   String dot = ".";
   String apiHost = "", apiPath = "", apiModel = "";
   String authHeader = "Bearer " + aiApiKey;
@@ -910,7 +916,7 @@ String askAiAssistant(String prompt, int timeoutMs, bool bypassCooldown = false,
   WiFiClientSecure client;
   client.setInsecure();
   client.setTimeout(safeTimeout / 1000);
-  client.setHandshakeTimeout(10);
+  client.setHandshakeTimeout(6);
   HTTPClient http;
   http.setReuse(false);
   http.setTimeout(safeTimeout);
@@ -918,7 +924,6 @@ String askAiAssistant(String prompt, int timeoutMs, bool bypassCooldown = false,
   if (http.begin(client, apiHost, 443, apiPath, true)) {
     http.addHeader("Content-Type", "application/json");
     http.addHeader("Accept", "application/json");
-    http.addHeader("User-Agent", "KotBatonESP32/4.0");
     http.addHeader("Connection", "close");
     http.addHeader("Authorization", authHeader);
 
@@ -927,7 +932,7 @@ String askAiAssistant(String prompt, int timeoutMs, bool bypassCooldown = false,
     body["messages"][0]["role"] = "user";
     body["messages"][0]["content"] = prompt;
     body["temperature"] = 0.7;
-    body["max_tokens"] = min(maxTokens, 550);
+    body["max_tokens"] = min(maxTokens, 350);
     if (aiProvider == 0) {
       body["thinking"]["type"] = "disabled";
     }
@@ -945,24 +950,25 @@ String askAiAssistant(String prompt, int timeoutMs, bool bypassCooldown = false,
           result = (const char*)resp["choices"][0]["message"]["content"];
         }
         result.trim();
-        if (result.isEmpty()) { lastAiError = "Пустой ответ от модели " + apiModel; return ""; }
+        if (result.isEmpty()) { lastAiError = "Пустой ответ ИИ"; return ""; }
         result.replace("\n", " ");
         result.replace("\r", "");
         result.replace("\"", "");
         lastAiError = "";
         return result;
       } else {
-        lastAiError = "Некорректный JSON (нет поля choices)";
+        lastAiError = "Ошибка JSON ответа";
       }
     } else {
-      lastAiError = (code < 0) ? ("TLS/таймаут соединения с " + apiHost + " (" + String(code) + ")") : parseApiErrorMessage(payload, code);
+      lastAiError = (code < 0) ? ("Таймаут " + apiHost) : parseApiErrorMessage(payload, code);
       if (code == 401 && aiProvider == 3) gigaAccessToken = "";
     }
   } else {
-    lastAiError = "Ошибка подключения HTTPS к " + apiHost;
+    lastAiError = "Ошибка HTTPS";
   }
   return "";
 }
+
 // =========================================================================
 // ПРОШИВКА KOT-BATON V4.0 COLOR — КУСОК 7А (ПОСЛЕ КУСКА 6)
 // =========================================================================
@@ -1278,7 +1284,7 @@ void playWithTamagotchi() {
 void toggleSleepTamagotchi() {
   tamaSleeping = !tamaSleeping;
   currentMood = tamaSleeping ? MOOD_CAT_SLEEP : MOOD_CAT_EYES;
-  tamaStatusMsg = tamaSleeping ? "Свернулся клубочком Zzz" : "Потянулся и проснулся!";
+  tamaStatusMsg = tamaSleeping ? "Спит клубочком Zzz" : "Потянулся и проснулся!";
   tamaMsgUntil = millis() + 2000UL;
   playTapSound();
 }
@@ -1309,18 +1315,18 @@ void updateTamagotchiNeeds() {
 void drawTamagotchiPage() {
   unsigned long now = millis();
   display.fillRect(0, 0, 240, 28, (now < tamaLevelUpUntil) ? C_YELLOW : C_GREEN);
-  u8g2_for_adafruit_gfx.setFont(u8g2_font_6x12_t_cyrillic);
+  u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
   u8g2_for_adafruit_gfx.setFontMode(1);
   u8g2_for_adafruit_gfx.setForegroundColor(C_BG);
 
   int level = 1 + (tamaXp / 100);
-  u8g2_for_adafruit_gfx.setCursor(12, 18);
+  u8g2_for_adafruit_gfx.setCursor(10, 19);
   if (now < tamaLevelUpUntil) {
     u8g2_for_adafruit_gfx.print("НОВЫЙ УРОВЕНЬ ");
     u8g2_for_adafruit_gfx.print(level);
     u8g2_for_adafruit_gfx.print("!");
   } else {
-    u8g2_for_adafruit_gfx.print("КОТ-БАТОН   LVL ");
+    u8g2_for_adafruit_gfx.print("КОТ-БАТОН  LVL ");
     u8g2_for_adafruit_gfx.print(level);
   }
 
@@ -1328,66 +1334,73 @@ void drawTamagotchiPage() {
   display.fillRect(0, 29, xpProgress, 4, C_YELLOW);
 
   int bobY = (int)(sin(now / 300.0) * 3.0);
-  int cx = 44, cy = 112 + bobY;
+  int cx = 42, cy = 112 + bobY;
 
-  display.fillRoundRect(cx - 32, cy - 28, 64, 56, 14, C_DARK_CARD);
-  display.drawRoundRect(cx - 32, cy - 28, 64, 56, 14, C_EYE_GOLD);
-  display.fillTriangle(cx - 28, cy - 26, cx - 20, cy - 40, cx - 10, cy - 28, C_EYE_GOLD);
-  display.fillTriangle(cx + 28, cy - 26, cx + 20, cy - 40, cx + 10, cy - 28, C_EYE_GOLD);
+  display.fillRoundRect(cx - 30, cy - 28, 60, 56, 14, C_DARK_CARD);
+  display.drawRoundRect(cx - 30, cy - 28, 60, 56, 14, C_EYE_GOLD);
+  display.fillTriangle(cx - 26, cy - 26, cx - 18, cy - 40, cx - 8, cy - 28, C_EYE_GOLD);
+  display.fillTriangle(cx + 26, cy - 26, cx + 18, cy - 40, cx + 8, cy - 28, C_EYE_GOLD);
 
   if (tamaSleeping) {
-    display.drawLine(cx - 20, cy - 6, cx - 8, cy - 6, C_BLUE);
-    display.drawLine(cx + 8, cy - 6, cx + 20, cy - 6, C_BLUE);
+    display.drawLine(cx - 18, cy - 6, cx - 6, cy - 6, C_BLUE);
+    display.drawLine(cx + 6, cy - 6, cx + 18, cy - 6, C_BLUE);
     display.drawCircle(cx, cy + 10, 4, C_EYE_GOLD);
     if ((now / 500) % 2 == 0) {
       display.setFont(&FreeSansBold9pt7b); display.setTextColor(C_BLUE);
-      display.setCursor(cx + 24, cy - 30); display.print("Zzz");
+      display.setCursor(cx + 22, cy - 30); display.print("Zzz");
     }
   } else if (now < tamaEatAnimUntil) {
-    display.drawLine(cx - 20, cy - 4, cx - 14, cy - 10, C_GREEN); display.drawLine(cx - 14, cy - 10, cx - 8, cy - 4, C_GREEN);
-    display.drawLine(cx + 8, cy - 4, cx + 14, cy - 10, C_GREEN); display.drawLine(cx + 14, cy - 10, cx + 20, cy - 4, C_GREEN);
+    display.drawLine(cx - 18, cy - 4, cx - 12, cy - 10, C_GREEN); display.drawLine(cx - 12, cy - 10, cx - 6, cy - 4, C_GREEN);
+    display.drawLine(cx + 6, cy - 4, cx + 12, cy - 10, C_GREEN); display.drawLine(cx + 12, cy - 10, cx + 18, cy - 4, C_GREEN);
     if ((now / 150) % 2 == 0) display.fillCircle(cx, cy + 10, 6, C_PINK);
     else display.drawLine(cx - 8, cy + 10, cx + 8, cy + 10, C_PINK);
   } else if (now < tamaPetAnimUntil) {
-    display.drawLine(cx - 20, cy - 4, cx - 14, cy - 10, C_PINK); display.drawLine(cx - 14, cy - 10, cx - 8, cy - 4, C_PINK);
-    display.drawLine(cx + 8, cy - 4, cx + 14, cy - 10, C_PINK); display.drawLine(cx + 14, cy - 10, cx + 20, cy - 4, C_PINK);
+    display.drawLine(cx - 18, cy - 4, cx - 12, cy - 10, C_PINK); display.drawLine(cx - 12, cy - 10, cx - 6, cy - 4, C_PINK);
+    display.drawLine(cx + 6, cy - 4, cx + 12, cy - 10, C_PINK); display.drawLine(cx + 12, cy - 10, cx + 18, cy - 4, C_PINK);
     display.drawLine(cx - 8, cy + 8, cx, cy + 14, C_PINK); display.drawLine(cx, cy + 14, cx + 8, cy + 8, C_PINK);
   } else if (tamaHunger < 25 || tamaHappy < 25 || tamaEnergy < 20) {
-    display.fillCircle(cx - 14, cy - 6, 4, C_RED); display.fillCircle(cx + 14, cy - 6, 4, C_RED);
+    display.fillCircle(cx - 12, cy - 6, 4, C_RED); display.fillCircle(cx + 12, cy - 6, 4, C_RED);
     display.drawLine(cx - 10, cy + 14, cx, cy + 8, C_RED); display.drawLine(cx, cy + 8, cx + 10, cy + 14, C_RED);
   } else {
     if ((now % 3500) < 140) {
-      display.drawLine(cx - 20, cy - 6, cx - 8, cy - 6, C_EYE_GOLD); display.drawLine(cx + 8, cy - 6, cx + 20, cy - 6, C_EYE_GOLD);
+      display.drawLine(cx - 18, cy - 6, cx - 6, cy - 6, C_EYE_GOLD); display.drawLine(cx + 6, cy - 6, cx + 18, cy - 6, C_EYE_GOLD);
     } else {
-      display.fillCircle(cx - 14, cy - 6, 4, C_EYE_GOLD); display.fillCircle(cx + 14, cy - 6, 4, C_EYE_GOLD);
+      display.fillCircle(cx - 12, cy - 6, 4, C_EYE_GOLD); display.fillCircle(cx + 12, cy - 6, 4, C_EYE_GOLD);
     }
     display.drawLine(cx - 10, cy + 8, cx, cy + 14, C_EYE_GOLD); display.drawLine(cx, cy + 14, cx + 10, cy + 8, C_EYE_GOLD);
   }
 
+  u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
+
   u8g2_for_adafruit_gfx.setForegroundColor(C_GREEN);
-  u8g2_for_adafruit_gfx.setCursor(90, 68); u8g2_for_adafruit_gfx.print("Еда");
-  display.drawRoundRect(128, 54, 102, 16, 4, C_GREEN);
-  display.fillRoundRect(131, 57, map(tamaHunger, 0, 100, 0, 96), 10, 2, C_GREEN);
+  u8g2_for_adafruit_gfx.setCursor(82, 68); u8g2_for_adafruit_gfx.print("Еда");
+  display.drawRoundRect(126, 52, 106, 18, 4, C_GREEN);
+  display.fillRoundRect(129, 55, map(tamaHunger, 0, 100, 0, 100), 12, 2, C_GREEN);
 
   u8g2_for_adafruit_gfx.setForegroundColor(C_PINK);
-  u8g2_for_adafruit_gfx.setCursor(90, 108); u8g2_for_adafruit_gfx.print("Рад.");
-  display.drawRoundRect(128, 94, 102, 16, 4, C_PINK);
-  display.fillRoundRect(131, 97, map(tamaHappy, 0, 100, 0, 96), 10, 2, C_PINK);
+  u8g2_for_adafruit_gfx.setCursor(82, 110); u8g2_for_adafruit_gfx.print("Рад.");
+  display.drawRoundRect(126, 94, 106, 18, 4, C_PINK);
+  display.fillRoundRect(129, 97, map(tamaHappy, 0, 100, 0, 100), 12, 2, C_PINK);
 
   u8g2_for_adafruit_gfx.setForegroundColor(C_BLUE);
-  u8g2_for_adafruit_gfx.setCursor(90, 148); u8g2_for_adafruit_gfx.print("Сон");
-  display.drawRoundRect(128, 134, 102, 16, 4, C_BLUE);
-  display.fillRoundRect(131, 137, map(tamaEnergy, 0, 100, 0, 96), 10, 2, C_BLUE);
+  u8g2_for_adafruit_gfx.setCursor(82, 152); u8g2_for_adafruit_gfx.print("Сон");
+  display.drawRoundRect(126, 136, 106, 18, 4, C_BLUE);
+  display.fillRoundRect(129, 139, map(tamaEnergy, 0, 100, 0, 100), 12, 2, C_BLUE);
 
-  display.fillRoundRect(8, 194, 224, 34, 8, C_DARK_CARD);
+  display.fillRoundRect(6, 190, 228, 38, 8, C_DARK_CARD);
+  u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
   u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
-  u8g2_for_adafruit_gfx.setCursor(16, 215);
-  if (now < tamaMsgUntil) u8g2_for_adafruit_gfx.print(tamaStatusMsg);
-  else if (tamaSleeping) u8g2_for_adafruit_gfx.print("Спит Zzz (1 тап: будить)");
-  else if (tamaHunger < 25) u8g2_for_adafruit_gfx.print("Хочу рыбки! (1 тап)");
-  else if (tamaHappy < 25) u8g2_for_adafruit_gfx.print("Погладь меня! (2 тапа)");
-  else u8g2_for_adafruit_gfx.print("1:Еда  2:Игра  3:Сон");
+  String stText = "1:Еда  2:Игра  3:Сон";
+  if (now < tamaMsgUntil) stText = tamaStatusMsg;
+  else if (tamaSleeping) stText = "Спит (1 тап: будить)";
+  else if (tamaHunger < 25) stText = "Хочу рыбки! (1 тап)";
+  else if (tamaHappy < 25) stText = "Погладь! (2 тапа)";
+
+  int sw = u8g2_for_adafruit_gfx.getUTF8Width(stText.c_str());
+  u8g2_for_adafruit_gfx.setCursor(max(10, (240 - sw) / 2), 214);
+  u8g2_for_adafruit_gfx.print(stText);
 }
+
 // =========================================================================
 // ПРОШИВКА KOT-BATON V4.0 COLOR — КУСОК 9А (ПОСЛЕ КУСКА 8)
 // =========================================================================
@@ -1817,31 +1830,33 @@ unsigned long lastScrollTick = 0;
 
 void drawAiThoughtPage() {
   unsigned long now = millis();
-  u8g2_for_adafruit_gfx.setFont(u8g2_font_6x12_t_cyrillic);
   u8g2_for_adafruit_gfx.setFontMode(1);
 
+  u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
   if (aiThought != lastScrolledText) {
     lastScrolledText = aiThought;
     aiScrollX = 240;
     cachedScrollWidth = u8g2_for_adafruit_gfx.getUTF8Width(lastScrolledText.c_str());
-    if (cachedScrollWidth < 60) cachedScrollWidth = lastScrolledText.length() * 6;
+    if (cachedScrollWidth < 60) cachedScrollWidth = lastScrolledText.length() * 10;
   }
 
   display.fillRect(0, 0, 240, 28, isOfflineMode ? C_ORANGE : C_EYE_CYAN);
+  u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
   u8g2_for_adafruit_gfx.setForegroundColor(C_BG);
-  u8g2_for_adafruit_gfx.setCursor(16, 18);
-  u8g2_for_adafruit_gfx.print(isOfflineMode ? "ШУТКА КОТА-БАТОНА:" : "ОТВЕТ / ШУТКА ИИ:");
+  u8g2_for_adafruit_gfx.setCursor(14, 19);
+  u8g2_for_adafruit_gfx.print(isOfflineMode ? "ШУТКА КОТА-БАТОНА" : "ОТВЕТ / ШУТКА ИИ");
 
-  display.fillRoundRect(8, 56, 224, 114, 12, C_DARK_CARD);
-  display.drawRoundRect(8, 56, 224, 114, 12, C_EYE_CYAN);
+  display.fillRoundRect(8, 52, 224, 122, 12, C_DARK_CARD);
+  display.drawRoundRect(8, 52, 224, 122, 12, C_EYE_CYAN);
 
+  u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
   u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
-  u8g2_for_adafruit_gfx.setCursor(aiScrollX, 116);
+  u8g2_for_adafruit_gfx.setCursor(aiScrollX, 120);
   u8g2_for_adafruit_gfx.print(lastScrolledText);
 
-  display.fillRect(0, 56, 8, 114, C_BG);
-  display.fillRect(232, 56, 8, 114, C_BG);
-  display.drawRoundRect(8, 56, 224, 114, 12, C_EYE_CYAN);
+  display.fillRect(0, 52, 8, 122, C_BG);
+  display.fillRect(232, 52, 8, 122, C_BG);
+  display.drawRoundRect(8, 52, 224, 122, 12, C_EYE_CYAN);
 
   if (now - lastScrollTick > 22) {
     lastScrollTick = now;
@@ -1849,8 +1864,9 @@ void drawAiThoughtPage() {
     if (aiScrollX < -cachedScrollWidth - 20) aiScrollX = 240;
   }
 
+  u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
   u8g2_for_adafruit_gfx.setForegroundColor(C_GRAY);
-  u8g2_for_adafruit_gfx.setCursor(64, 212);
+  u8g2_for_adafruit_gfx.setCursor(42, 214);
   u8g2_for_adafruit_gfx.print("Тап: новая шутка");
 }
 
@@ -1860,24 +1876,25 @@ void drawAiCatPage() {
     lastUserInteraction = millis();
   }
   display.fillRect(0, 0, 240, 28, C_DARK_CARD);
-  u8g2_for_adafruit_gfx.setFont(u8g2_font_6x12_t_cyrillic);
+  u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
   u8g2_for_adafruit_gfx.setFontMode(1);
   u8g2_for_adafruit_gfx.setForegroundColor(aiCatColor);
   int w = u8g2_for_adafruit_gfx.getUTF8Width(artStatus.c_str());
-  u8g2_for_adafruit_gfx.setCursor(max(6, (240 - w) / 2), 18);
+  u8g2_for_adafruit_gfx.setCursor(max(6, (240 - w) / 2), 19);
   u8g2_for_adafruit_gfx.print(artStatus);
 
   int scaleX = 6, scaleY = 9;
   int startX = (240 - 32 * scaleX) / 2;
-  int startY = 48;
+  int startY = 46;
   display.drawRoundRect(startX - 6, startY - 6, 32 * scaleX + 12, 16 * scaleY + 12, 8, C_GRAY);
 
   for (int y = 0; y < 16; y++)
     for (int x = 0; x < 32; x++)
       if (aiCatGrid[y][x]) display.fillRect(startX + x * scaleX, startY + y * scaleY, scaleX, scaleY, aiCatColor);
 
+  u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
   u8g2_for_adafruit_gfx.setForegroundColor(C_GRAY);
-  u8g2_for_adafruit_gfx.setCursor(62, 224);
+  u8g2_for_adafruit_gfx.setCursor(38, 226);
   u8g2_for_adafruit_gfx.print("Тап: новый рисунок");
 }
 
@@ -1906,10 +1923,10 @@ void startRpsGame() {
 void drawRpsPage() {
   unsigned long now = millis();
   display.fillRect(0, 0, 240, 28, C_PINK);
-  u8g2_for_adafruit_gfx.setFont(u8g2_font_6x12_t_cyrillic);
+  u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
   u8g2_for_adafruit_gfx.setFontMode(1);
   u8g2_for_adafruit_gfx.setForegroundColor(C_BG);
-  u8g2_for_adafruit_gfx.setCursor(66, 18);
+  u8g2_for_adafruit_gfx.setCursor(48, 19);
   u8g2_for_adafruit_gfx.print("КАМЕНЬ-НОЖНИЦЫ");
 
   int displayItem = rpsChoice;
@@ -1928,20 +1945,23 @@ void drawRpsPage() {
   uint16_t itemCol = (displayItem == 1) ? C_RED : (displayItem == 2 ? C_EYE_CYAN : C_YELLOW);
   String label = (displayItem == 1) ? "НОЖНИЦЫ" : (displayItem == 2 ? "БУМАГА" : "КАМЕНЬ");
 
-  display.fillRoundRect(40, 44, 160, 134, 14, C_DARK_CARD);
-  display.drawRoundRect(40, 44, 160, 134, 14, itemCol);
-  drawBitmap2x(96, 62, bmp, 24, 24, itemCol);
+  display.fillRoundRect(36, 42, 168, 140, 14, C_DARK_CARD);
+  display.drawRoundRect(36, 42, 168, 140, 14, itemCol);
+  drawBitmap2x(96, 58, bmp, 24, 24, itemCol);
 
+  u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
   u8g2_for_adafruit_gfx.setForegroundColor(itemCol);
   String shown = rpsSpinning ? "Думаю..." : label;
   int tw = u8g2_for_adafruit_gfx.getUTF8Width(shown.c_str());
-  u8g2_for_adafruit_gfx.setCursor((240 - tw) / 2, 154);
+  u8g2_for_adafruit_gfx.setCursor((240 - tw) / 2, 158);
   u8g2_for_adafruit_gfx.print(shown);
 
+  u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
   u8g2_for_adafruit_gfx.setForegroundColor(C_GRAY);
-  u8g2_for_adafruit_gfx.setCursor(58, 212);
+  u8g2_for_adafruit_gfx.setCursor(32, 214);
   u8g2_for_adafruit_gfx.print("Тап: бросить ещё раз");
 }
+
 // =========================================================================
 // ПРОШИВКА KOT-BATON V4.0 COLOR — КУСОК 11Б
 // =========================================================================
@@ -1982,16 +2002,16 @@ void drawCalendarPage() {
   const char* mNames[] = { "ЯНВАРЬ","ФЕВРАЛЬ","МАРТ","АПРЕЛЬ","МАЙ","ИЮНЬ","ИЮЛЬ","АВГУСТ","СЕНТЯБРЬ","ОКТЯБРЬ","НОЯБРЬ","ДЕКАБРЬ" };
 
   display.fillRect(0, 0, 240, 28, C_BLUE);
-  u8g2_for_adafruit_gfx.setFont(u8g2_font_6x12_t_cyrillic);
+  u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
   u8g2_for_adafruit_gfx.setFontMode(1);
   u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
-  u8g2_for_adafruit_gfx.setCursor(14, 18);
+  u8g2_for_adafruit_gfx.setCursor(12, 19);
   u8g2_for_adafruit_gfx.print(mNames[viewM - 1]); u8g2_for_adafruit_gfx.print(" "); u8g2_for_adafruit_gfx.print(viewY);
 
   const char* wd[] = {"Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"};
   for (int i = 0; i < 7; i++) {
     u8g2_for_adafruit_gfx.setForegroundColor(i >= 5 ? C_RED : C_EYE_CYAN);
-    u8g2_for_adafruit_gfx.setCursor(12 + i * 32, 46);
+    u8g2_for_adafruit_gfx.setCursor(10 + i * 32, 46);
     u8g2_for_adafruit_gfx.print(wd[i]);
   }
 
@@ -2012,7 +2032,7 @@ void drawCalendarPage() {
     bool isHol = !getRuHolidayName(d, viewM).isEmpty();
 
     if (isToday) {
-      display.fillRoundRect(x - 2, y - 12, 24, 17, 4, C_EYE_CYAN);
+      display.fillRoundRect(x - 2, y - 14, 26, 19, 4, C_EYE_CYAN);
       u8g2_for_adafruit_gfx.setForegroundColor(C_BG);
     } else if (isHol) {
       u8g2_for_adafruit_gfx.setForegroundColor(C_YELLOW);
@@ -2021,18 +2041,19 @@ void drawCalendarPage() {
     } else {
       u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
     }
-    u8g2_for_adafruit_gfx.setCursor(x + (d < 10 ? 6 : 2), y);
+    u8g2_for_adafruit_gfx.setCursor(x + (d < 10 ? 6 : 1), y);
     u8g2_for_adafruit_gfx.print(d);
 
-    if (!isToday && isHol) display.fillCircle(x + 10, y + 4, 2, C_YELLOW);
+    if (!isToday && isHol) display.fillCircle(x + 11, y + 4, 2, C_YELLOW);
     if (++col > 6) { col = 0; row++; }
   }
 
-  display.fillRoundRect(8, 202, 224, 30, 6, C_DARK_CARD);
+  display.fillRoundRect(6, 200, 228, 32, 6, C_DARK_CARD);
+  u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
   u8g2_for_adafruit_gfx.setForegroundColor(!activeHoliday.isEmpty() ? C_YELLOW : C_GRAY);
-  u8g2_for_adafruit_gfx.setCursor(14, 221);
-  String holOut = !activeHoliday.isEmpty() ? activeHoliday : "Вых: Сб/Вс (Тап: след.)";
-  while (u8g2_for_adafruit_gfx.getUTF8Width(holOut.c_str()) > 210 && holOut.length() > 4) {
+  u8g2_for_adafruit_gfx.setCursor(12, 221);
+  String holOut = !activeHoliday.isEmpty() ? activeHoliday : "Тап: след. месяц";
+  while (u8g2_for_adafruit_gfx.getUTF8Width(holOut.c_str()) > 214 && holOut.length() > 4) {
     holOut.remove(holOut.length() - 1);
   }
   u8g2_for_adafruit_gfx.print(holOut);
@@ -2044,8 +2065,8 @@ void rollDiceD6() { currentPage = 8; diceD6Spin = true; diceD6Start = millis(); 
 void drawDiceD6Page() {
   unsigned long now = millis();
   display.fillRect(0, 0, 240, 28, C_RED);
-  u8g2_for_adafruit_gfx.setFont(u8g2_font_6x12_t_cyrillic); u8g2_for_adafruit_gfx.setFontMode(1);
-  u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE); u8g2_for_adafruit_gfx.setCursor(66, 18);
+  u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic); u8g2_for_adafruit_gfx.setFontMode(1);
+  u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE); u8g2_for_adafruit_gfx.setCursor(54, 19);
   u8g2_for_adafruit_gfx.print("КУБИК D6 (1-6)");
 
   int val = diceD6Val;
@@ -2062,7 +2083,7 @@ void drawDiceD6Page() {
   if (val >= 4) { display.fillCircle(cx + 24, cy - 24, r, dotCol); display.fillCircle(cx - 24, cy + 24, r, dotCol); }
   if (val == 6) { display.fillCircle(cx - 24, cy, r, dotCol); display.fillCircle(cx + 24, cy, r, dotCol); }
 
-  u8g2_for_adafruit_gfx.setForegroundColor(C_GRAY); u8g2_for_adafruit_gfx.setCursor(64, 212);
+  u8g2_for_adafruit_gfx.setForegroundColor(C_GRAY); u8g2_for_adafruit_gfx.setCursor(44, 214);
   u8g2_for_adafruit_gfx.print("1 тап: бросить D6");
 }
 
@@ -2072,8 +2093,8 @@ void flipCoin() { currentPage = 9; coinSpin = true; coinStart = millis(); coinVa
 void drawCoinPage() {
   unsigned long now = millis();
   display.fillRect(0, 0, 240, 28, C_YELLOW);
-  u8g2_for_adafruit_gfx.setFont(u8g2_font_6x12_t_cyrillic); u8g2_for_adafruit_gfx.setFontMode(1);
-  u8g2_for_adafruit_gfx.setForegroundColor(C_BG); u8g2_for_adafruit_gfx.setCursor(44, 18);
+  u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic); u8g2_for_adafruit_gfx.setFontMode(1);
+  u8g2_for_adafruit_gfx.setForegroundColor(C_BG); u8g2_for_adafruit_gfx.setCursor(32, 19);
   u8g2_for_adafruit_gfx.print("МОНЕТКА (ОРЁЛ/РЕШКА)");
 
   int val = coinVal;
@@ -2081,14 +2102,18 @@ void drawCoinPage() {
     if (now - coinStart < 850) { val = ((now - coinStart) / 85) % 2; playNote(700 + val * 250, 18); }
     else { coinSpin = false; playHappySound(); }
   }
-  int rx = coinSpin ? (8 + abs((int)(sin(now / 60.0) * 42))) : 50;
-  display.drawCircle(120, 114, 52, C_ORANGE);
-  display.fillRoundRect(120 - rx, 64, rx * 2, 100, rx, C_YELLOW);
+  int rx = coinSpin ? (8 + abs((int)(sin(now / 60.0) * 42))) : 52;
+  display.drawCircle(120, 114, 54, C_ORANGE);
+  display.fillRoundRect(120 - rx, 62, rx * 2, 104, rx, C_YELLOW);
+  u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
   u8g2_for_adafruit_gfx.setForegroundColor(C_BG);
-  u8g2_for_adafruit_gfx.setCursor(102, 118);
-  u8g2_for_adafruit_gfx.print(val == 0 ? "ОРЁЛ" : "РЕШКА");
+  const char* cTxt = (val == 0) ? "ОРЁЛ" : "РЕШКА";
+  int cw = u8g2_for_adafruit_gfx.getUTF8Width(cTxt);
+  u8g2_for_adafruit_gfx.setCursor(120 - cw / 2, 121);
+  u8g2_for_adafruit_gfx.print(cTxt);
 
-  u8g2_for_adafruit_gfx.setForegroundColor(C_GRAY); u8g2_for_adafruit_gfx.setCursor(62, 212);
+  u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
+  u8g2_for_adafruit_gfx.setForegroundColor(C_GRAY); u8g2_for_adafruit_gfx.setCursor(42, 214);
   u8g2_for_adafruit_gfx.print("1 тап: подбросить");
 }
 
@@ -2105,8 +2130,8 @@ void drawDicePolyPage() {
   unsigned long now = millis();
   uint16_t polyCol = isDiceD20 ? C_PINK : C_EYE_CYAN;
   display.fillRect(0, 0, 240, 28, polyCol);
-  u8g2_for_adafruit_gfx.setFont(u8g2_font_6x12_t_cyrillic); u8g2_for_adafruit_gfx.setFontMode(1);
-  u8g2_for_adafruit_gfx.setForegroundColor(C_BG); u8g2_for_adafruit_gfx.setCursor(58, 18);
+  u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic); u8g2_for_adafruit_gfx.setFontMode(1);
+  u8g2_for_adafruit_gfx.setForegroundColor(C_BG); u8g2_for_adafruit_gfx.setCursor(44, 19);
   u8g2_for_adafruit_gfx.print(isDiceD20 ? "КУБИК D20 (1-20)" : "КУБИК D12 (1-12)");
 
   int val = dicePolyVal;
@@ -2122,9 +2147,11 @@ void drawDicePolyPage() {
   display.getTextBounds(s.c_str(), 0, 0, &x1, &y1, &w, &h);
   display.setCursor(120 - w / 2, 126); display.print(s);
 
-  u8g2_for_adafruit_gfx.setForegroundColor(C_GRAY); u8g2_for_adafruit_gfx.setCursor(54, 212);
+  u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
+  u8g2_for_adafruit_gfx.setForegroundColor(C_GRAY); u8g2_for_adafruit_gfx.setCursor(32, 214);
   u8g2_for_adafruit_gfx.print("1:Бросок  2:D12/D20");
 }
+
 // =========================================================================
 // ПРОШИВКА KOT-BATON V4.0 COLOR — КУСОК 12
 // =========================================================================
@@ -2132,8 +2159,8 @@ void drawCurrencyPage() {
   unsigned long now = millis();
   if (!isOfflineMode && WiFi.status() == WL_CONNECTED && (rateUsdRub <= 0.0 || now - lastRatesUpdate > 1800000UL)) {
     display.fillRect(0, 0, 240, 28, C_GREEN);
-    u8g2_for_adafruit_gfx.setFont(u8g2_font_6x12_t_cyrillic); u8g2_for_adafruit_gfx.setFontMode(1);
-    u8g2_for_adafruit_gfx.setForegroundColor(C_BG); u8g2_for_adafruit_gfx.setCursor(58, 18);
+    u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic); u8g2_for_adafruit_gfx.setFontMode(1);
+    u8g2_for_adafruit_gfx.setForegroundColor(C_BG); u8g2_for_adafruit_gfx.setCursor(36, 19);
     u8g2_for_adafruit_gfx.print("ОБНОВЛЯЮ КУРСЫ...");
     pushFrame();
     fetchCurrencyRates();
@@ -2144,37 +2171,39 @@ void drawCurrencyPage() {
   }
 
   display.fillRect(0, 0, 240, 28, C_GREEN);
-  u8g2_for_adafruit_gfx.setFont(u8g2_font_6x12_t_cyrillic); u8g2_for_adafruit_gfx.setFontMode(1);
-  u8g2_for_adafruit_gfx.setForegroundColor(C_BG); u8g2_for_adafruit_gfx.setCursor(74, 18);
+  u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic); u8g2_for_adafruit_gfx.setFontMode(1);
+  u8g2_for_adafruit_gfx.setForegroundColor(C_BG); u8g2_for_adafruit_gfx.setCursor(62, 19);
   u8g2_for_adafruit_gfx.print("КУРСЫ ЦБ РФ");
 
   if (isOfflineMode || WiFi.status() != WL_CONNECTED) {
     u8g2_for_adafruit_gfx.setForegroundColor(C_ORANGE);
-    u8g2_for_adafruit_gfx.setCursor(56, 125); u8g2_for_adafruit_gfx.print("Нет сети (Офлайн)");
+    u8g2_for_adafruit_gfx.setCursor(40, 125); u8g2_for_adafruit_gfx.print("Нет сети (Офлайн)");
   } else {
-    display.fillRoundRect(12, 42, 216, 44, 8, C_DARK_CARD);
+    u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
+
+    display.fillRoundRect(10, 40, 220, 46, 8, C_DARK_CARD);
     u8g2_for_adafruit_gfx.setForegroundColor(C_GREEN);
-    u8g2_for_adafruit_gfx.setCursor(22, 68); u8g2_for_adafruit_gfx.print("$ USD:");
+    u8g2_for_adafruit_gfx.setCursor(18, 70); u8g2_for_adafruit_gfx.print("$ USD:");
     u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
-    u8g2_for_adafruit_gfx.setCursor(110, 68);
-    u8g2_for_adafruit_gfx.print(rateUsdRub > 0 ? String(rateUsdRub, 2) + " ₽" : "Нет данных");
+    u8g2_for_adafruit_gfx.setCursor(102, 70);
+    u8g2_for_adafruit_gfx.print(rateUsdRub > 0 ? String(rateUsdRub, 2) + " ₽" : "---");
 
-    display.fillRoundRect(12, 96, 216, 44, 8, C_DARK_CARD);
+    display.fillRoundRect(10, 94, 220, 46, 8, C_DARK_CARD);
     u8g2_for_adafruit_gfx.setForegroundColor(C_EYE_CYAN);
-    u8g2_for_adafruit_gfx.setCursor(22, 122); u8g2_for_adafruit_gfx.print("€ EUR:");
+    u8g2_for_adafruit_gfx.setCursor(18, 124); u8g2_for_adafruit_gfx.print("€ EUR:");
     u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
-    u8g2_for_adafruit_gfx.setCursor(110, 122);
-    u8g2_for_adafruit_gfx.print(rateEurRub > 0 ? String(rateEurRub, 2) + " ₽" : "Нет данных");
+    u8g2_for_adafruit_gfx.setCursor(102, 124);
+    u8g2_for_adafruit_gfx.print(rateEurRub > 0 ? String(rateEurRub, 2) + " ₽" : "---");
 
-    display.fillRoundRect(12, 150, 216, 44, 8, C_DARK_CARD);
+    display.fillRoundRect(10, 148, 220, 46, 8, C_DARK_CARD);
     u8g2_for_adafruit_gfx.setForegroundColor(C_RED);
-    u8g2_for_adafruit_gfx.setCursor(22, 176); u8g2_for_adafruit_gfx.print("¥ CNY:");
+    u8g2_for_adafruit_gfx.setCursor(18, 178); u8g2_for_adafruit_gfx.print("¥ CNY:");
     u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
-    u8g2_for_adafruit_gfx.setCursor(110, 176);
-    u8g2_for_adafruit_gfx.print(rateCnyRub > 0 ? String(rateCnyRub, 2) + " ₽" : "Нет данных");
+    u8g2_for_adafruit_gfx.setCursor(102, 178);
+    u8g2_for_adafruit_gfx.print(rateCnyRub > 0 ? String(rateCnyRub, 2) + " ₽" : "---");
   }
   display.setFont(&FreeSans9pt7b); display.setTextColor(C_GRAY);
-  display.setCursor(58, 224); display.print("[Tap: Refresh]");
+  display.setCursor(58, 226); display.print("[Tap: Refresh]");
 }
 
 void drawMoonPhasePage() {
@@ -2205,13 +2234,13 @@ void drawMoonPhasePage() {
   else { line1 = "Старая"; line2 = "Луна"; }
 
   display.fillRect(0, 0, 240, 28, C_DARK_CARD);
-  u8g2_for_adafruit_gfx.setFont(u8g2_font_6x12_t_cyrillic);
+  u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
   u8g2_for_adafruit_gfx.setFontMode(1);
   u8g2_for_adafruit_gfx.setForegroundColor(C_YELLOW);
-  u8g2_for_adafruit_gfx.setCursor(82, 18);
+  u8g2_for_adafruit_gfx.setCursor(74, 19);
   u8g2_for_adafruit_gfx.print("ФАЗЫ ЛУНЫ");
 
-  int cx = 56, cy = 122, R = 42;
+  int cx = 52, cy = 122, R = 38;
   display.fillCircle(cx, cy, R, C_DARK_CARD);
   display.drawCircle(cx, cy, R, C_GRAY);
   double k = cos(phase * 2.0 * PI);
@@ -2225,27 +2254,29 @@ void drawMoonPhasePage() {
     }
   }
 
-  display.fillRoundRect(110, 62, 122, 126, 10, C_DARK_CARD);
+  display.fillRoundRect(102, 54, 130, 142, 10, C_DARK_CARD);
+  u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
   u8g2_for_adafruit_gfx.setForegroundColor(C_YELLOW);
-  u8g2_for_adafruit_gfx.setCursor(118, 86);
+  u8g2_for_adafruit_gfx.setCursor(110, 80);
   u8g2_for_adafruit_gfx.print(line1);
   if (line2[0] != '\0') {
-    u8g2_for_adafruit_gfx.setCursor(118, 104);
+    u8g2_for_adafruit_gfx.setCursor(110, 100);
     u8g2_for_adafruit_gfx.print(line2);
   }
 
   u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
-  u8g2_for_adafruit_gfx.setCursor(118, 138);
+  u8g2_for_adafruit_gfx.setCursor(110, 140);
   u8g2_for_adafruit_gfx.print("Свет: ");
   u8g2_for_adafruit_gfx.print(illum);
   u8g2_for_adafruit_gfx.print("%");
 
   u8g2_for_adafruit_gfx.setForegroundColor(C_EYE_CYAN);
-  u8g2_for_adafruit_gfx.setCursor(118, 168);
+  u8g2_for_adafruit_gfx.setCursor(110, 174);
   u8g2_for_adafruit_gfx.print("День: ");
   u8g2_for_adafruit_gfx.print(moonAge);
-  u8g2_for_adafruit_gfx.print(" из 29");
+  u8g2_for_adafruit_gfx.print("/29");
 }
+
 // =========================================================================
 // ПРОШИВКА KOT-BATON V4.0 COLOR — КУСОК 13А (ПОСЛЕ КУСКА 12)
 // =========================================================================
@@ -2400,22 +2431,24 @@ void drawTodayInfoPage() {
   uint16_t headCol = (evType == "ПРАЗДНИК") ? C_YELLOW : (evType == "ПАМЯТЬ" ? C_RED : C_EYE_CYAN);
 
   display.fillRect(0, 0, 240, 28, headCol);
-  u8g2_for_adafruit_gfx.setFont(u8g2_font_6x12_t_cyrillic);
+  u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
   u8g2_for_adafruit_gfx.setFontMode(1);
   u8g2_for_adafruit_gfx.setForegroundColor(C_BG);
   int tw = u8g2_for_adafruit_gfx.getUTF8Width(evType.c_str());
-  u8g2_for_adafruit_gfx.setCursor((240 - tw) / 2, 18);
+  u8g2_for_adafruit_gfx.setCursor((240 - tw) / 2, 19);
   u8g2_for_adafruit_gfx.print(evType);
 
+  u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
   u8g2_for_adafruit_gfx.setForegroundColor(C_EYE_CYAN);
   String dateLine = String(d) + " " + String(monGen[m - 1]) + " (" + String(fullDays[wday]) + ")";
   int dw = u8g2_for_adafruit_gfx.getUTF8Width(dateLine.c_str());
   u8g2_for_adafruit_gfx.setCursor((240 - dw) / 2, 54);
   u8g2_for_adafruit_gfx.print(dateLine);
 
-  display.fillRoundRect(10, 74, 220, 134, 12, C_DARK_CARD);
-  display.drawRoundRect(10, 74, 220, 134, 12, headCol);
+  display.fillRoundRect(8, 70, 224, 152, 12, C_DARK_CARD);
+  display.drawRoundRect(8, 70, 224, 152, 12, headCol);
 
+  u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
   String words[10];
   int wCount = 0;
   int start = 0;
@@ -2426,13 +2459,13 @@ void drawTodayInfoPage() {
     }
   }
 
-  String lines[3] = {"", "", ""};
+  String lines[4] = {"", "", "", ""};
   int curLine = 0;
   for (int i = 0; i < wCount; i++) {
     String test = lines[curLine].isEmpty() ? words[i] : (lines[curLine] + " " + words[i]);
-    if (u8g2_for_adafruit_gfx.getUTF8Width(test.c_str()) <= 204) {
+    if (u8g2_for_adafruit_gfx.getUTF8Width(test.c_str()) <= 206) {
       lines[curLine] = test;
-    } else if (curLine < 2) {
+    } else if (curLine < 3) {
       curLine++;
       lines[curLine] = words[i];
     } else {
@@ -2441,18 +2474,20 @@ void drawTodayInfoPage() {
   }
 
   int lineCount = curLine + 1;
-  int startY = (lineCount == 1) ? 144 : ((lineCount == 2) ? 132 : 120);
-  int stepY  = 24;
+  int stepY  = 26;
+  int startY = 148 - ((lineCount - 1) * stepY) / 2;
 
   u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
   for (int i = 0; i < lineCount; i++) {
     int lw = u8g2_for_adafruit_gfx.getUTF8Width(lines[i].c_str());
-    u8g2_for_adafruit_gfx.setCursor(max(14, (240 - lw) / 2), startY + i * stepY);
+    u8g2_for_adafruit_gfx.setCursor(max(12, (240 - lw) / 2), startY + i * stepY);
     u8g2_for_adafruit_gfx.print(lines[i]);
   }
 }
+
+
 // =========================================================================
-// ПРОШИВКА KOT-BATON V4.0 COLOR — КУСОК 15А (ПОСЛЕ КУСКА 14)
+// ПРОШИВКА KOT-BATON V4.0 COLOR — КУСОК 15А-1 (ПОСЛЕ КУСКА 14)
 // =========================================================================
 int getHolidayScreenCode() {
   struct tm t;
@@ -2502,7 +2537,7 @@ void drawScreensaverMode() {
   if (screensaverType >= totalSavers || screensaverType < 0) {
     screensaverType = getNextUniqueSaver(totalSavers);
   }
-  if (now - lastScreensaverSwitch > 20000UL) {
+  if (now - lastScreensaverSwitch > 60000UL) {
     lastScreensaverSwitch = now;
     screensaverType = getNextUniqueSaver(totalSavers);
   }
@@ -2540,7 +2575,11 @@ void drawScreensaverMode() {
         }
       }
     }
-  } else if (screensaverType == 2) {
+  }
+// =========================================================================
+// ПРОШИВКА KOT-BATON V4.0 COLOR — КУСОК 15А-2
+// =========================================================================
+  else if (screensaverType == 2) {
     static float bx = 40, by = 50, vx = 2.6, vy = 2.1;
     static uint16_t dvdCol = C_EYE_CYAN;
     uint16_t cols[] = { C_EYE_CYAN, C_PINK, C_YELLOW, C_GREEN, C_ORANGE };
@@ -2647,159 +2686,140 @@ void drawScreensaverMode() {
   }
 }
 // =========================================================================
-// ПРОШИВКА KOT-BATON V4.0 COLOR — КУСОК 15Б-1 (ПОТОКОВАЯ ОТПРАВКА)
+// ПРОШИВКА KOT-BATON V4.0 COLOR — КУСОК 15Б-1
 // =========================================================================
-void handleAppPage() {
-  server.setContentLength(CONTENT_LENGTH_UNKNOWN);
-  server.send(200, "text/html; charset=utf-8", "");
+const char WEB_HEAD[] PROGMEM = R"rawliteral(<!DOCTYPE html><html lang='ru'><head>
+<meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no'>
+<title>Kot-Baton App</title><style>
+body{font-family:sans-serif;background:#0f172a;color:#f8fafc;margin:0;padding:12px;max-width:480px;margin:auto}
+h2{text-align:center;color:#38bdf8;margin:4px 0 12px}
+.card{background:#1e293b;border-radius:12px;padding:12px;margin-bottom:10px}
+.title{font-size:11px;text-transform:uppercase;color:#94a3b8;margin-bottom:8px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+button{background:#334155;color:#fff;border:none;padding:11px 6px;border-radius:9px;font-size:13px;font-weight:bold;cursor:pointer}
+button:active{background:#0284c7}
+.accent{background:#0284c7}.tama{background:#059669}.mute{background:#b45309}.danger{background:#be123c}
+.row{display:flex;gap:8px;margin-bottom:8px}
+input,select,textarea{flex:1;padding:10px;border-radius:9px;border:1px solid #475569;background:#0f172a;color:#fff;font-size:14px;width:100%;box-sizing:border-box}
+textarea{min-height:64px;resize:vertical}
+.send-btn{width:100%;padding:12px;font-size:15px;margin-top:6px}
+#reply{margin-top:8px;padding:10px;border-radius:9px;background:#0f172a;border:1px solid #334155;font-size:14px;color:#e0f2fe;min-height:46px;white-space:pre-wrap;word-wrap:break-word}
+.err-box{margin-top:8px;padding:9px;border-radius:9px;background:#450a0a;border:1px solid #ef4444;color:#fecaca;font-size:13px;display:none}
+.st-txt{margin-top:6px;font-size:13px;color:#38bdf8}
+</style></head><body><h2>Kot-Baton App</h2>
+<div class='card'><div class='title'>Чат с Котом-Батоном</div>
+<textarea id='msg' placeholder='Напишите вопрос...'></textarea>
+<button class='accent send-btn' onclick='sendChat()'>Отправить сообщение</button>
+<div id='reply'>)rawliteral";
 
-  server.sendContent(F("<!DOCTYPE html><html lang='ru'><head>"
-    "<meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no'>"
-    "<title>Kot-Baton App</title><style>"
-    "body{font-family:sans-serif;background:#0f172a;color:#f8fafc;margin:0;padding:12px;max-width:480px;margin:auto}"
-    "h2{text-align:center;color:#38bdf8;margin:4px 0 12px}"
-    ".card{background:#1e293b;border-radius:12px;padding:12px;margin-bottom:10px}"
-    ".title{font-size:11px;text-transform:uppercase;color:#94a3b8;margin-bottom:8px}"
-    ".grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}"
-    ".grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}"
-    "button{background:#334155;color:#fff;border:none;padding:11px 6px;border-radius:9px;font-size:13px;font-weight:bold;cursor:pointer}"
-    "button:active{background:#0284c7}"
-    ".accent{background:#0284c7}.tama{background:#059669}.mute{background:#b45309}.danger{background:#be123c}"
-    ".row{display:flex;gap:8px;margin-bottom:8px}"
-    "input,select,textarea{flex:1;padding:10px;border-radius:9px;border:1px solid #475569;background:#0f172a;color:#fff;font-size:14px;width:100%;box-sizing:border-box}"
-    "textarea{min-height:64px;resize:vertical}"
-    ".send-btn{width:100%;padding:12px;font-size:15px;margin-top:6px}"
-    "#reply{margin-top:8px;padding:10px;border-radius:9px;background:#0f172a;border:1px solid #334155;font-size:14px;color:#e0f2fe;min-height:46px;white-space:pre-wrap;word-wrap:break-word}"
-    ".err-box{margin-top:8px;padding:9px;border-radius:9px;background:#450a0a;border:1px solid #ef4444;color:#fecaca;font-size:13px;display:none}"
-    ".st-txt{margin-top:6px;font-size:13px;color:#38bdf8}"
-    "</style></head><body><h2>Kot-Baton App</h2>"));
-
-  String chunk;
-  chunk.reserve(1600);
-  chunk += F("<div class='card'><div class='title'>Чат с Котом-Батоном</div>"
-    "<textarea id='msg' placeholder='Напишите вопрос для Кота-Батона...' onkeydown=\"if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendChat();}\"></textarea>"
-    "<button class='accent send-btn' onclick='sendChat()'>Отправить сообщение</button>"
-    "<div id='reply'>");
-  chunk += htmlEscape(aiThought);
-  chunk += F("</div><div id='aiErrBox' class='err-box'></div></div>"
-    "<div class='card'><div class='title'>API-ключ нейросети (ИИ)</div><div class='row'><select id='prov' onchange='loadProvKey()'>");
-  chunk += (aiProvider == 0) ? F("<option value='0' selected>Z.ai GLM-4.5-Flash (Бесплатно)</option>") : F("<option value='0'>Z.ai GLM-4.5-Flash (Бесплатно)</option>");
-  chunk += (aiProvider == 3) ? F("<option value='3' selected>GigaChat (Сбер)</option>") : F("<option value='3'>GigaChat (Сбер)</option>");
-  chunk += (aiProvider == 1) ? F("<option value='1' selected>DeepSeek</option>") : F("<option value='1'>DeepSeek</option>");
-  chunk += (aiProvider == 2) ? F("<option value='2' selected>Alibaba Qwen</option>") : F("<option value='2'>Alibaba Qwen</option>");
-  chunk += F("</select></div><div class='row'><input id='apikey' type='text' placeholder='Вставьте API-ключ сюда...' value='");
-  chunk += htmlEscape(aiApiKey);
-  chunk += F("'><button class='tama' style='width:auto;padding:0 14px' onclick='saveKey()'>Сохранить</button></div><div id='keyStatus' class='st-txt'>");
-  chunk += aiApiKey.isEmpty() ? F("Ключ не задан (офлайн-режим)") : F("Ключ сохранён в памяти");
-  chunk += F("</div></div>");
-  server.sendContent(chunk);
+const char WEB_MID[] PROGMEM = R"rawliteral(</div><div id='aiErrBox' class='err-box'></div></div>
+<div class='card'><div class='title'>API-ключ нейросети (ИИ)</div><div class='row'><select id='prov' onchange='loadProvKey()'>
+<option value='0'>Z.ai GLM-4.5-Flash (Бесплатно)</option>
+<option value='3'>GigaChat (Сбер)</option>
+<option value='1'>DeepSeek</option>
+<option value='2'>Alibaba Qwen</option>
+</select></div><div class='row'><input id='apikey' type='text' placeholder='Вставьте API-ключ...'>
+<button class='tama' style='width:auto;padding:0 14px' onclick='saveKey()'>Сохранить</button></div><div id='keyStatus' class='st-txt'></div></div>
+<div class='card'><div class='title'>Тамагочи Кот-Батон</div><div class='grid3'>
+<button class='tama' onclick="cmd('feed=1')">Покормить</button>
+<button class='tama' onclick="cmd('play=1')">Погладить</button>
+<button class='tama' onclick="cmd('sleep=1')">Спать/Будить</button>
+</div></div>
+<div class='card'><div class='title'>Глаза, звук и сенсор</div><div class='grid'>
+<button class='accent' onclick="cmd('mood=1')">Сменить глаза</button>
+<button class='accent' onclick="cmd('sound=1')">Мелодия</button>
+<button class='accent' onclick="cmd('bright=1')">Яркость</button>
+<button id='muteBtn' class='tama' onclick='toggleMute()'>Звук: ВКЛ/ВЫКЛ</button>
+<button id='touchBtn' class='tama' style='grid-column:span 2' onclick='toggleTouch()'>Тач: ВКЛ/ВЫКЛ</button>
+</div></div>
+<div class='card'><div class='title'>Все 14 экранов и скринсейвер</div><div class='grid3'>
+<button onclick="cmd('page=0')">0. Глаза</button>
+<button onclick="cmd('page=1')">1. Часы</button>
+<button onclick="cmd('page=2')">2. Погода</button>
+<button class='accent' onclick="cmd('joke=1')">3. Шутка ИИ</button>
+<button class='accent' onclick="cmd('cat=1')">4. Пиксель-арт</button>
+<button class='accent' onclick="cmd('rps=1')">5. Игра К-Н-Б</button>
+<button class='tama' onclick="cmd('page=6')">6. Тамагочи</button>
+<button onclick="cmd('page=7')">7. Календарь</button>
+<button onclick="cmd('d6=1')">8. Кубик D6</button>
+<button onclick="cmd('coin=1')">9. Монетка</button>
+<button onclick="cmd('dpoly=1')">10. D12 / D20</button>
+<button class='accent' onclick="cmd('page=11')">11. Валюты</button>
+<button class='accent' onclick="cmd('page=12')">12. Фазы Луны</button>
+<button class='accent' onclick="cmd('page=13')">13. Какой день</button>
+</div><div class='grid' style='margin-top:8px'>
+<button onclick="cmd('dpoly_sw=1')">Сменить D12/D20</button>
+<button class='accent' onclick="cmd('saver=1')">Скринсейвер</button>
+</div></div>)rawliteral";
 // =========================================================================
 // ПРОШИВКА KOT-BATON V4.0 COLOR — КУСОК 15Б-2
 // =========================================================================
-  chunk = F("<div class='card'><div class='title'>Тамагочи Кот-Батон</div><div class='grid3'>"
-    "<button class='tama' onclick=\"cmd('feed=1')\">Покормить</button>"
-    "<button class='tama' onclick=\"cmd('play=1')\">Погладить</button>"
-    "<button class='tama' onclick=\"cmd('sleep=1')\">Спать/Будить</button>"
-    "</div></div>"
-    "<div class='card'><div class='title'>Глаза и звук</div><div class='grid'>"
-    "<button class='accent' onclick=\"cmd('mood=1')\">Сменить глаза</button>"
-    "<button onclick=\"cmd('sound=1')\">Мелодия</button>"
-    "<button onclick=\"cmd('bright=1')\">Яркость</button>"
-    "<button id='muteBtn' class='");
-  chunk += soundMuted ? F("mute") : F("tama");
-  chunk += F("' onclick='toggleMute()'>");
-  chunk += soundMuted ? F("Звук: ВЫКЛ") : F("Звук: ВКЛ");
-  chunk += F("</button></div></div>");
-  server.sendContent(chunk);
+const char WEB_TAIL[] PROGMEM = R"rawliteral(<div class='card'><div class='title'>Свой рисунок для ИИ</div>
+<div class='row'><input id='artPromptIn' placeholder='Что нарисовать? (сова, меч, череп)'></div>
+<button class='accent' style='width:100%' onclick='genCustomArt()'>Нарисовать на экране</button></div>
+<div class='card'><div class='title'>Характер Кота-Батона (7 режимов)</div><div class='grid3'>
+<button class='tama' onclick="cmd('char=0')">Дружелюбный</button>
+<button class='tama' onclick="cmd('char=1')">Весельчак</button>
+<button class='tama' onclick="cmd('char=2')">Ворчун</button>
+<button class='tama' onclick="cmd('char=3')">Соня</button>
+<button class='tama' onclick="cmd('char=4')">Киборг</button>
+<button class='tama' onclick="cmd('char=5')">Романтик</button>
+</div><div style='margin-top:8px'>
+<button class='tama' style='width:100%' onclick="cmd('char=6')">Кот (10 мордочек)</button>
+</div></div>
+<div class='card'><div class='title'>Город и погода</div>
+<div class='row'><select id='cityPreset' onchange='pickPreset()'>
+<option value=''>-- Быстрый выбор города --</option>
+<option value='Magnitogorsk|YEKT-5'>Магнитогорск (UTC+5)</option>
+<option value='Chelyabinsk|YEKT-5'>Челябинск (UTC+5)</option>
+<option value='Yekaterinburg|YEKT-5'>Екатеринбург (UTC+5)</option>
+<option value='Ufa|YEKT-5'>Уфа (UTC+5)</option>
+<option value='Moscow|MSK-3'>Москва (UTC+3)</option>
+<option value='Saint Petersburg|MSK-3'>Санкт-Петербург (UTC+3)</option>
+</select></div>
+<div class='row'><input id='cityIn' placeholder='Город'><input id='tzIn' style='max-width:100px' placeholder='TZ'></div>
+<button class='tama' style='width:100%' onclick='saveCity()'>Применить город</button>
+<div id='cityStatus' class='st-txt'></div></div>
+<div class='card'><div class='title'>Настройка Wi-Fi</div>
+<div class='row'><input id='wifiSsidIn' placeholder='Имя сети Wi-Fi'></div>
+<div class='row'><input id='wifiPassIn' type='text' placeholder='Пароль от Wi-Fi'></div>
+<button class='accent' style='width:100%' onclick='saveWifi()'>Сохранить Wi-Fi и перезагрузить</button>
+<div id='wifiStatus' class='st-txt'></div>
+<button class='danger' style='width:100%;margin-top:8px' onclick='resetWifi()'>Сбросить Wi-Fi</button></div>
+<script>
+let isWaitingChat=false;
+function cmd(q){if(q==='joke=1')document.getElementById('reply').innerText='Генерирую шутку...';fetch('/cmd?'+q+'&t='+Date.now(),{cache:'no-store'}).catch(()=>{});}
+async function genCustomArt(){let p=document.getElementById('artPromptIn').value.trim();if(!p)return;document.getElementById('artPromptIn').value='';await fetch('/customart?prompt='+encodeURIComponent(p),{cache:'no-store'});}
+function pickPreset(){let v=document.getElementById('cityPreset').value;if(!v)return;let p=v.split('|');document.getElementById('cityIn').value=p[0];document.getElementById('tzIn').value=p[1];}
+async function saveCity(){let c=document.getElementById('cityIn').value.trim();let z=document.getElementById('tzIn').value.trim();if(!c)return;document.getElementById('cityStatus').innerText='Обновляю...';let r=await fetch('/savecity?city='+encodeURIComponent(c)+'&tz='+encodeURIComponent(z),{cache:'no-store'});document.getElementById('cityStatus').innerText=await r.text();}
+async function toggleMute(){let r=await(await fetch('/cmd?mute=1&t='+Date.now(),{cache:'no-store'})).text();let b=document.getElementById('muteBtn');b.innerText=(r==='MUTED')?'Звук: ВЫКЛ':'Звук: ВКЛ';b.className=(r==='MUTED')?'mute':'tama';}
+async function toggleTouch(){let r=await(await fetch('/cmd?touch=1&t='+Date.now(),{cache:'no-store'})).text();let b=document.getElementById('touchBtn');b.innerText=(r==='LOCKED')?'Тач: ВЫКЛ (Блок)':'Тач: ВКЛ';b.className=(r==='LOCKED')?'mute':'tama';}
+function updateAiUi(d){let rep=document.getElementById('reply');let eb=document.getElementById('aiErrBox');if(d.text&&rep.innerText!==d.text)rep.innerText=d.text;if(d.error&&d.error.length>0){eb.style.display='block';eb.innerText='Ошибка ИИ: '+d.error;}else{eb.style.display='none';eb.innerText='';}}
+async function sendChat(){let m=document.getElementById('msg').value.trim();if(!m)return;let rep=document.getElementById('reply');let eb=document.getElementById('aiErrBox');isWaitingChat=true;rep.innerText='Кот-Батон думает...';eb.style.display='none';document.getElementById('msg').value='';await fetch('/chat?text='+encodeURIComponent(m),{cache:'no-store'});for(let i=0;i<15;i++){await new Promise(r=>setTimeout(r,1000));let d=await(await fetch('/status?t='+Date.now(),{cache:'no-store'})).json();if(!d.busy){updateAiUi(d);break;}}isWaitingChat=false;}
+async function loadProvKey(){let p=document.getElementById('prov').value;document.getElementById('keyStatus').innerText='Загружаю...';let k=await(await fetch('/getkey?prov='+p,{cache:'no-store'})).text();document.getElementById('apikey').value=k;document.getElementById('keyStatus').innerText=k?'Ключ загружен':'Ключ не задан';}
+async function saveKey(){let k=document.getElementById('apikey').value.trim();let p=document.getElementById('prov').value;document.getElementById('keyStatus').innerText='Сохраняю...';let r=await fetch('/savekey?prov='+p+'&key='+encodeURIComponent(k),{cache:'no-store'});document.getElementById('keyStatus').innerText=await r.text();}
+async function saveWifi(){let s=document.getElementById('wifiSsidIn').value.trim();let p=document.getElementById('wifiPassIn').value;if(!s)return;document.getElementById('wifiStatus').innerText='Сохранено! Перезагрузка...';try{await fetch('/savewifi?ssid='+encodeURIComponent(s)+'&pass='+encodeURIComponent(p),{cache:'no-store'});}catch(e){}}
+function resetWifi(){if(confirm('Сбросить Wi-Fi?'))fetch('/cmd?resetwifi=1',{cache:'no-store'});}
+window.onload=async()=>{document.getElementById('prov').value=')rawliteral";
 
-  server.sendContent(F("<div class='card'><div class='title'>Все 14 экранов и скринсейвер</div><div class='grid3'>"
-    "<button onclick=\"cmd('page=0')\">0. Глаза</button>"
-    "<button onclick=\"cmd('page=1')\">1. Часы</button>"
-    "<button onclick=\"cmd('page=2')\">2. Погода</button>"
-    "<button class='accent' onclick=\"cmd('joke=1')\">3. Шутка ИИ</button>"
-    "<button class='accent' onclick=\"cmd('cat=1')\">4. Пиксель-арт</button>"
-    "<button class='accent' onclick=\"cmd('rps=1')\">5. Игра К-Н-Б</button>"
-    "<button class='tama' onclick=\"cmd('page=6')\">6. Тамагочи</button>"
-    "<button onclick=\"cmd('page=7')\">7. Календарь</button>"
-    "<button onclick=\"cmd('d6=1')\">8. Кубик D6</button>"
-    "<button onclick=\"cmd('coin=1')\">9. Монетка</button>"
-    "<button onclick=\"cmd('dpoly=1')\">10. D12 / D20</button>"
-    "<button class='accent' onclick=\"cmd('page=11')\">11. Валюты</button>"
-    "<button class='accent' onclick=\"cmd('page=12')\">12. Фазы Луны</button>"
-    "<button class='accent' onclick=\"cmd('page=13')\">13. Какой день</button>"
-    "</div><div class='grid' style='margin-top:8px'>"
-    "<button onclick=\"cmd('dpoly_sw=1')\">Сменить D12/D20</button>"
-    "<button class='accent' onclick=\"cmd('saver=1')\">Скринсейвер</button>"
-    "</div></div>"
-    "<div class='card'><div class='title'>Свой рисунок для ИИ (Пиксель-арт)</div>"
-    "<div class='row'><input id='artPromptIn' placeholder='Что нарисовать? (напр. сова, меч, череп)'></div>"
-    "<button class='accent' style='width:100%' onclick='genCustomArt()'>Нарисовать на экране</button></div>"
-    "<div class='card'><div class='title'>Характер Кота-Батона (7 режимов)</div><div class='grid3'>"
-    "<button class='tama' onclick=\"cmd('char=0')\">Дружелюбный</button>"
-    "<button class='tama' onclick=\"cmd('char=1')\">Весельчак</button>"
-    "<button class='tama' onclick=\"cmd('char=2')\">Ворчун</button>"
-    "<button class='tama' onclick=\"cmd('char=3')\">Соня</button>"
-    "<button class='tama' onclick=\"cmd('char=4')\">Киборг</button>"
-    "<button class='tama' onclick=\"cmd('char=5')\">Романтик</button>"
-    "</div><div style='margin-top:8px'>"
-    "<button class='tama' style='width:100%' onclick=\"cmd('char=6')\">Кот (10 мордочек)</button>"
-    "</div></div>"));
-// =========================================================================
-// ПРОШИВКА KOT-BATON V4.0 COLOR — КУСОК 15Б-3
-// =========================================================================
-  chunk = F("<div class='card'><div class='title'>Город и погода</div>"
-    "<div class='row'><select id='cityPreset' onchange='pickPreset()'>"
-    "<option value=''>-- Быстрый выбор города --</option>"
-    "<option value='Magnitogorsk|YEKT-5'>Магнитогорск (UTC+5)</option>"
-    "<option value='Chelyabinsk|YEKT-5'>Челябинск (UTC+5)</option>"
-    "<option value='Yekaterinburg|YEKT-5'>Екатеринбург (UTC+5)</option>"
-    "<option value='Ufa|YEKT-5'>Уфа (UTC+5)</option>"
-    "<option value='Moscow|MSK-3'>Москва (UTC+3)</option>"
-    "<option value='Saint Petersburg|MSK-3'>Санкт-Петербург (UTC+3)</option>"
-    "<option value='Kazan|MSK-3'>Казань (UTC+3)</option>"
-    "<option value='Samara|SAMT-4'>Самара (UTC+4)</option>"
-    "<option value='Novosibirsk|NOVT-7'>Новосибирск (UTC+7)</option>"
-    "</select></div>"
-    "<div class='row'><input id='cityIn' placeholder='Город' value='");
-  chunk += htmlEscape(city);
-  chunk += F("'><input id='tzIn' style='max-width:100px' placeholder='TZ' value='");
-  chunk += htmlEscape(tzString);
-  chunk += F("'></div><button class='tama' style='width:100%' onclick='saveCity()'>Применить город</button>"
-    "<div id='cityStatus' class='st-txt'></div></div>"
-    "<div class='card'><div class='title'>Настройка Wi-Fi и перезагрузка</div>"
-    "<div class='row'><input id='wifiSsidIn' placeholder='Имя сети Wi-Fi (SSID)' value='");
-  chunk += htmlEscape(wifiSsid);
-  chunk += F("'></div><div class='row'><input id='wifiPassIn' type='text' placeholder='Пароль от Wi-Fi...' value='");
-  chunk += htmlEscape(wifiPass);
-  chunk += F("'></div><button class='accent' style='width:100%' onclick='saveWifi()'>Сохранить Wi-Fi и перезагрузить</button>"
-    "<div id='wifiStatus' class='st-txt'></div>"
-    "<button class='danger' style='width:100%;margin-top:8px' onclick='resetWifi()'>Сбросить Wi-Fi (режим точки доступа)</button></div>");
-  server.sendContent(chunk);
-
-  server.sendContent(F("<script>"
-    "let isWaitingChat=false;"
-    "function cmd(q){if(q==='joke=1')document.getElementById('reply').innerText='Генерирую шутку...';fetch('/cmd?'+q+'&t='+Date.now());}"
-    "async function genCustomArt(){let p=document.getElementById('artPromptIn').value.trim();if(!p)return;document.getElementById('artPromptIn').value='';await fetch('/customart?prompt='+encodeURIComponent(p));}"
-    "function pickPreset(){let v=document.getElementById('cityPreset').value;if(!v)return;let p=v.split('|');document.getElementById('cityIn').value=p[0];document.getElementById('tzIn').value=p[1];}"
-    "async function saveCity(){let c=document.getElementById('cityIn').value.trim();let z=document.getElementById('tzIn').value.trim();if(!c)return;document.getElementById('cityStatus').innerText='Обновляю...';let r=await fetch('/savecity?city='+encodeURIComponent(c)+'&tz='+encodeURIComponent(z));document.getElementById('cityStatus').innerText=await r.text();}"
-    "async function toggleMute(){let r=await(await fetch('/cmd?mute=1&t='+Date.now())).text();let b=document.getElementById('muteBtn');b.innerText=(r==='MUTED')?'Звук: ВЫКЛ':'Звук: ВКЛ';b.className=(r==='MUTED')?'mute':'tama';}"
-    "function updateAiUi(d){let rep=document.getElementById('reply');let eb=document.getElementById('aiErrBox');if(d.text&&rep.innerText!==d.text)rep.innerText=d.text;if(d.error&&d.error.length>0){eb.style.display='block';eb.innerText='Ошибка ИИ: '+d.error;}else{eb.style.display='none';eb.innerText='';}}"
-    "async function sendChat(){let m=document.getElementById('msg').value.trim();if(!m)return;let rep=document.getElementById('reply');let eb=document.getElementById('aiErrBox');isWaitingChat=true;rep.innerText='Кот-Батон думает...';eb.style.display='none';document.getElementById('msg').value='';await fetch('/chat?text='+encodeURIComponent(m));for(let i=0;i<25;i++){await new Promise(r=>setTimeout(r,1000));let d=await(await fetch('/status?t='+Date.now())).json();if(!d.busy){updateAiUi(d);break;}}isWaitingChat=false;}"
-    "async function loadProvKey(){let p=document.getElementById('prov').value;document.getElementById('keyStatus').innerText='Загружаю ключ...';let k=await(await fetch('/getkey?prov='+p)).text();document.getElementById('apikey').value=k;document.getElementById('keyStatus').innerText=k?'Ключ загружен (нажмите Сохранить)':'Ключ для этого ИИ не задан';}"
-    "async function saveKey(){let k=document.getElementById('apikey').value.trim();let p=document.getElementById('prov').value;document.getElementById('keyStatus').innerText='Сохраняю...';let r=await fetch('/savekey?prov='+p+'&key='+encodeURIComponent(k));document.getElementById('keyStatus').innerText=await r.text();}"
-    "async function saveWifi(){let s=document.getElementById('wifiSsidIn').value.trim();let p=document.getElementById('wifiPassIn').value;if(!s){alert('Введите имя сети Wi-Fi!');return;}document.getElementById('wifiStatus').innerText='Сохранено! Робот перезагружается...';try{await fetch('/savewifi?ssid='+encodeURIComponent(s)+'&pass='+encodeURIComponent(p));}catch(e){}}"
-    "function resetWifi(){if(confirm('Сбросить Wi-Fi и открыть меню выбора сетей?'))fetch('/cmd?resetwifi=1');}"
-    "setInterval(async()=>{if(isWaitingChat)return;try{let d=await(await fetch('/status?t='+Date.now())).json();if(!d.busy)updateAiUi(d);}catch(e){}},2500);"
-    "</script></body></html>"));
-
-  server.sendContent("");
+void handleAppPage() {
+  String page;
+  page.reserve(9400);
+  page += FPSTR(WEB_HEAD);
+  page += htmlEscape(aiThought);
+  page += FPSTR(WEB_MID);
+  page += FPSTR(WEB_TAIL);
+  page += String(aiProvider);
+  page += F("';loadProvKey();};setInterval(async()=>{if(isWaitingChat)return;try{let d=await(await fetch('/status?t='+Date.now(),{cache:'no-store'})).json();if(!d.busy)updateAiUi(d);}catch(e){}},3000);</script></body></html>");
+  server.send(200, "text/html; charset=utf-8", page);
 }
-
 // =========================================================================
-// ПРОШИВКА KOT-BATON V4.0 COLOR — КУСОК 16А (ПОСЛЕ КУСКА 15Б-3)
+// ПРОШИВКА KOT-BATON V4.0 COLOR — КУСОК 16А
 // =========================================================================
 bool pendingJokeRequest = false;
 bool pendingCatArtRequest = false;
+bool touchLocked = false;
 
 void handleWebCmd() {
   lastUserInteraction = millis();
@@ -2837,42 +2857,23 @@ void handleWebCmd() {
     server.send(200, "text/plain", soundMuted ? "MUTED" : "UNMUTED");
     return;
   }
-  if (server.hasArg("feed")) {
-    currentPage = 6;
-    feedTamagotchi();
+  if (server.hasArg("touch")) {
+    touchLocked = !touchLocked;
+    tapCounter = 0;
+    playTapSound();
+    server.send(200, "text/plain", touchLocked ? "LOCKED" : "UNLOCKED");
+    return;
   }
-  if (server.hasArg("play")) {
-    currentPage = 6;
-    playWithTamagotchi();
-  }
-  if (server.hasArg("sleep")) {
-    currentPage = 6;
-    toggleSleepTamagotchi();
-  }
-  if (server.hasArg("joke")) {
-    currentPage = 3;
-    pendingJokeRequest = true;
-  }
-  if (server.hasArg("cat")) {
-    currentPage = 4;
-    pendingCustomArtPrompt = "";
-    pendingCatArtRequest = true;
-  }
-  if (server.hasArg("rps")) {
-    startRpsGame();
-  }
-  if (server.hasArg("d6")) {
-    rollDiceD6();
-  }
-  if (server.hasArg("coin")) {
-    flipCoin();
-  }
-  if (server.hasArg("dpoly")) {
-    rollDicePoly(false);
-  }
-  if (server.hasArg("dpoly_sw")) {
-    rollDicePoly(true);
-  }
+  if (server.hasArg("feed")) { currentPage = 6; feedTamagotchi(); }
+  if (server.hasArg("play")) { currentPage = 6; playWithTamagotchi(); }
+  if (server.hasArg("sleep")) { currentPage = 6; toggleSleepTamagotchi(); }
+  if (server.hasArg("joke")) { currentPage = 3; pendingJokeRequest = true; }
+  if (server.hasArg("cat")) { currentPage = 4; pendingCustomArtPrompt = ""; pendingCatArtRequest = true; }
+  if (server.hasArg("rps")) startRpsGame();
+  if (server.hasArg("d6")) rollDiceD6();
+  if (server.hasArg("coin")) flipCoin();
+  if (server.hasArg("dpoly")) rollDicePoly(false);
+  if (server.hasArg("dpoly_sw")) rollDicePoly(true);
   if (server.hasArg("saver")) {
     autoScreensaverActive = true;
     lastScreensaverSwitch = millis();
@@ -2891,7 +2892,6 @@ void handleWebCmd() {
   }
   server.send(200, "text/plain", "OK");
 }
-
 void handleWebChat() {
   lastUserInteraction = millis();
   autoScreensaverActive = false;
@@ -2961,9 +2961,8 @@ void handleSaveCity() {
     if (newTz.length() > 0) tzString = newTz;
     cachedCoordsCity = "";
     saveConfig(wifiSsid, wifiPass, city, tzString);
-    getWeatherAndForecast();
-    lastWeatherUpdate = millis();
-    server.send(200, "text/plain; charset=utf-8", "Город обновлён: " + city);
+    lastWeatherUpdate = 0;
+    server.send(200, "text/plain; charset=utf-8", "Город сохранён: " + city);
   } else {
     server.send(400, "text/plain; charset=utf-8", "Пустой город");
   }
@@ -2996,7 +2995,7 @@ void setupWebServerRoutes() {
   server.begin();
 }
 // =========================================================================
-// ПРОШИВКА KOT-BATON V4.0 COLOR — КУСОК 16Б
+// ПРОШИВКА KOT-BATON V4.0 COLOR — КУСОК 16Б (ЖЕСТЫ + ЗАСТАВКИ)
 // =========================================================================
 void handleSingleTapAction() {
   if (currentPage == 0) {
@@ -3004,48 +3003,24 @@ void handleSingleTapAction() {
     affectionLevel = min(100, affectionLevel + 1);
     saveAffection();
     playTapSound();
-  } else if (currentPage == 1) {
-    clockSubPage = (clockSubPage + 1) % 2;
-    playTapSound();
-  } else if (currentPage == 2) {
-    weatherSubPage = (weatherSubPage + 1) % 2;
-    playTapSound();
-  } else if (currentPage == 3) {
-    pendingJokeRequest = true;
-    playTapSound();
-  } else if (currentPage == 4) {
-    pendingCustomArtPrompt = "";
-    pendingCatArtRequest = true;
-    playTapSound();
-  } else if (currentPage == 5) {
-    startRpsGame();
-  } else if (currentPage == 6) {
-    if (tamaSleeping) toggleSleepTamagotchi();
-    else feedTamagotchi();
-  } else if (currentPage == 7) {
-    calMonthOffset++;
-    playTapSound();
-  } else if (currentPage == 8) {
-    rollDiceD6();
-  } else if (currentPage == 9) {
-    flipCoin();
-  } else if (currentPage == 10) {
-    rollDicePoly(false);
-  } else if (currentPage == 11) {
-    rateUsdRub = 0.0;
-    lastRatesUpdate = 0;
-    playTapSound();
-  } else {
-    playTapSound();
-  }
+  } else if (currentPage == 1) { clockSubPage = (clockSubPage + 1) % 2; playTapSound(); }
+  else if (currentPage == 2) { weatherSubPage = (weatherSubPage + 1) % 2; playTapSound(); }
+  else if (currentPage == 3) { pendingJokeRequest = true; playTapSound(); }
+  else if (currentPage == 4) { pendingCustomArtPrompt = ""; pendingCatArtRequest = true; playTapSound(); }
+  else if (currentPage == 5) startRpsGame();
+  else if (currentPage == 6) { if (tamaSleeping) toggleSleepTamagotchi(); else feedTamagotchi(); }
+  else if (currentPage == 7) { calMonthOffset++; playTapSound(); }
+  else if (currentPage == 8) rollDiceD6();
+  else if (currentPage == 9) flipCoin();
+  else if (currentPage == 10) rollDicePoly(false);
+  else if (currentPage == 11) { rateUsdRub = 0.0; lastRatesUpdate = 0; playTapSound(); }
+  else playTapSound();
 }
 
 void handleDoubleTapAction() {
-  if (currentPage == 6) {
-    playWithTamagotchi();
-  } else if (currentPage == 10) {
-    rollDicePoly(true);
-  } else {
+  if (currentPage == 6) playWithTamagotchi();
+  else if (currentPage == 10) rollDicePoly(true);
+  else {
     highBrightness = !highBrightness;
     ledcWrite(0, highBrightness ? 255 : 65);
     playTapSound();
@@ -3053,9 +3028,8 @@ void handleDoubleTapAction() {
 }
 
 void handleTripleTapAction() {
-  if (currentPage == 6) {
-    toggleSleepTamagotchi();
-  } else {
+  if (currentPage == 6) toggleSleepTamagotchi();
+  else {
     currentPage = 0;
     setRobotCharacter(robotCharacter + 1);
     charBannerUntil = millis() + 2500UL;
@@ -3064,25 +3038,43 @@ void handleTripleTapAction() {
 }
 
 void processTouchSensor() {
-  unsigned long now = millis();
-  bool pinState = (digitalRead(TOUCH_PIN) == HIGH);
+  if (touchLocked) { tapCounter = 0; return; }
 
-  if (pinState && !lastPinState) {
+  unsigned long now = millis();
+  static bool idleLevelKnown = false;
+  static int idleLevel = LOW;
+  static unsigned long lastDebounceTime = 0;
+  static bool prevStableState = false;
+
+  int rawRead = digitalRead(TOUCH_PIN);
+  if (!idleLevelKnown) { idleLevel = rawRead; idleLevelKnown = true; }
+
+  bool rawPressed = (rawRead != idleLevel);
+  if (rawPressed != lastPinState) {
+    lastDebounceTime = now;
+    lastPinState = rawPressed;
+  }
+  if ((now - lastDebounceTime) < 45) return;
+
+  bool pinState = rawPressed;
+  if (pinState && !prevStableState) {
     pressStartTime = now;
     isLongPressHandled = false;
-    if (autoScreensaverActive) {
-      autoScreensaverActive = false;
-      currentPage = 0;
-      ignoreReleaseAfterWake = true;
-      lastUserInteraction = now;
-      playTapSound();
-    }
   }
 
-  if (pinState && !isLongPressHandled && !ignoreReleaseAfterWake && (now - pressStartTime >= LONG_PRESS_TIME)) {
+  if (pinState && !isLongPressHandled && (now - pressStartTime >= LONG_PRESS_TIME)) {
     isLongPressHandled = true;
     tapCounter = 0;
     lastUserInteraction = now;
+
+    if (autoScreensaverActive) {
+      autoScreensaverActive = false;
+      currentPage = 0;
+      playHappySound();
+      prevStableState = pinState;
+      return;
+    }
+
     currentPage = (currentPage + 1) % TOTAL_PAGES;
     if (currentPage == 1) clockSubPage = 0;
     else if (currentPage == 2) weatherSubPage = 0;
@@ -3093,10 +3085,11 @@ void processTouchSensor() {
     else playTapSound();
   }
 
-  if (!pinState && lastPinState) {
-    if (ignoreReleaseAfterWake) {
-      ignoreReleaseAfterWake = false;
-    } else if (!isLongPressHandled && (now - pressStartTime >= 25)) {
+  if (!pinState && prevStableState) {
+    bool wasTap = !isLongPressHandled && (now - pressStartTime >= 45);
+    if (autoScreensaverActive) {
+      if (wasTap) { autoScreensaverActive = false; lastUserInteraction = now; playTapSound(); }
+    } else if (wasTap) {
       tapCounter++;
       lastTapTime = now;
       lastUserInteraction = now;
@@ -3110,6 +3103,158 @@ void processTouchSensor() {
     else if (count == 2) handleDoubleTapAction();
     else handleTripleTapAction();
   }
+  prevStableState = pinState;
+}
+// =========================================================================
+// ПРОШИВКА KOT-BATON V4.0 COLOR — КУСОК 16В (ФИНАЛ)
+// =========================================================================
+void setup() {
+  Serial.begin(115200);
+  randomSeed(esp_random());
 
-  lastPinState = pinState;
+  pinMode(TOUCH_PIN, INPUT);
+  pinMode(BUZZER_PIN, OUTPUT);
+  delay(50);
+
+  ledcSetup(0, 5000, 8);
+  ledcAttachPin(TFT_BLK, 0);
+  ledcWrite(0, 255);
+
+  SPI.begin(TFT_SCLK, -1, TFT_MOSI, TFT_CS);
+  tft.init(SCREEN_WIDTH, SCREEN_HEIGHT, SPI_MODE3);
+  tft.setRotation(0);
+  tft.fillScreen(C_BG);
+
+  u8g2_for_adafruit_gfx.begin(display);
+
+  leftEye.init(32, 74, 72, 76);
+  rightEye.init(136, 74, 72, 76);
+
+  loadConfig();
+  loadTamagotchi();
+  setRobotCharacter(CHAR_CAT);
+
+  if (smartConnectWiFi(false)) {
+    configTime(0, 0, ntpServer1, ntpServer2, ntpServer3);
+    MDNS.begin("kotbaton");
+    setupWebServerRoutes();
+    showWebAppAddressScreen();
+    getWeatherAndForecast();
+    lastWeatherUpdate = millis();
+  } else if (isOfflineMode) {
+    offlineThoughtIdx = getNextUniqueThoughtIdx();
+    aiThought = getOfflineThoughtByIdx(offlineThoughtIdx);
+  }
+
+  lastUserInteraction = millis();
+  lastRandomMood = millis();
+}
+
+void loop() {
+  unsigned long now = millis();
+
+  static unsigned long lastWifiRetry = 0;
+  if (!inConfigMode && isOfflineMode && !wifiSsid.isEmpty() && (now - lastWifiRetry > 600000UL)) {
+    lastWifiRetry = now;
+    if (smartConnectWiFi(true)) {
+      isOfflineMode = false;
+      configTime(0, 0, ntpServer1, ntpServer2, ntpServer3);
+      MDNS.begin("kotbaton");
+      setupWebServerRoutes();
+      getWeatherAndForecast();
+      lastWeatherUpdate = millis();
+    }
+  }
+
+  if (inConfigMode || (!isOfflineMode && WiFi.status() == WL_CONNECTED)) {
+    server.handleClient();
+  }
+  if (inConfigMode) {
+    delay(5);
+    return;
+  }
+
+  processTouchSensor();
+  updateTamagotchiNeeds();
+
+  if (pendingChatRequest) {
+    String q = pendingChatText;
+    pendingChatText = "";
+    String prompt = "Ты милый и остроумный робот Кот-Батон. Ответь коротко (1-2 предложения, без смайлов и разметки) на сообщение: " + q;
+    String ans = askAiAssistant(prompt, 10000, true, 260);
+    if (ans.length() > 0) {
+      aiThought = ans;
+      playHappySound();
+    } else if (lastAiError.length() > 0) {
+      aiThought = "Ошибка ИИ: " + lastAiError;
+    }
+    pendingChatRequest = false;
+    lastUserInteraction = millis();
+  }
+
+  if (pendingJokeRequest) {
+    fetchAiThought();
+    pendingJokeRequest = false;
+    lastUserInteraction = millis();
+  }
+
+  if (pendingCatArtRequest) {
+    String subj = pendingCustomArtPrompt;
+    pendingCustomArtPrompt = "";
+    fetchAiCatArt(subj);
+    pendingCatArtRequest = false;
+    lastUserInteraction = millis();
+  }
+
+  if (!isOfflineMode && WiFi.status() == WL_CONNECTED && (now - lastWeatherUpdate > 1800000UL)) {
+    lastWeatherUpdate = now;
+    getWeatherAndForecast();
+  }
+
+  struct tm tNow;
+  if (getFastLocalTime(&tNow)) {
+    if (tNow.tm_min == 0 && tNow.tm_sec < 3 && tNow.tm_hour != lastChimeHour) {
+      lastChimeHour = tNow.tm_hour;
+      playHourlyMelody();
+    }
+  }
+
+  now = millis();
+  if (!autoScreensaverActive && (now >= lastUserInteraction) && (now - lastUserInteraction > SCREENSAVER_IDLE_MS)) {
+    autoScreensaverActive = true;
+    lastScreensaverSwitch = now;
+    screensaverType = getNextUniqueSaver(getHolidayScreenCode() > 0 ? 9 : 8);
+  }
+
+  if (!autoScreensaverActive && currentPage == 0 && (now - lastRandomMood > AUTO_EYE_SHUFFLE_MS)) {
+    lastRandomMood = now;
+    currentMood = getNextCharacterMood();
+  }
+
+  display.fillScreen(C_BG);
+
+  if (autoScreensaverActive) {
+    drawScreensaverMode();
+  } else {
+    switch (currentPage) {
+      case 0:  drawEmoPage(); break;
+      case 1:  if (clockSubPage == 0) drawClock(); else drawWorldClock(); break;
+      case 2:  if (weatherSubPage == 0) drawWeatherCard(); else drawForecastPage(); break;
+      case 3:  drawAiThoughtPage(); break;
+      case 4:  drawAiCatPage(); break;
+      case 5:  drawRpsPage(); break;
+      case 6:  drawTamagotchiPage(); break;
+      case 7:  drawCalendarPage(); break;
+      case 8:  drawDiceD6Page(); break;
+      case 9:  drawCoinPage(); break;
+      case 10: drawDicePolyPage(); break;
+      case 11: drawCurrencyPage(); break;
+      case 12: drawMoonPhasePage(); break;
+      case 13: drawTodayInfoPage(); break;
+      default: currentPage = 0; drawEmoPage(); break;
+    }
+  }
+
+  pushFrame();
+  delay(16);
 }
