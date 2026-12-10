@@ -2460,6 +2460,189 @@ void drawDicePolyPage() {
   u8g2_for_adafruit_gfx.print("1:Бросок  2:D12/D20");
 }
 // =========================================================================
+// ПРОШИВКА KOT-BATON V4.0 COLOR FINAL — ЧАСТЬ 12 ИЗ 16 (КУРСЫ ВАЛЮТ)
+// =========================================================================
+void drawCurrencyPage() {
+  unsigned long now = millis();
+  if (!isOfflineMode && WiFi.status() == WL_CONNECTED && (rateUsdRub == 0.0 || now - lastRatesUpdate > 3600000UL)) {
+    fetchCurrencyRates();
+  }
+
+  display.fillRect(0, 0, 240, 28, C_GREEN);
+  u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
+  u8g2_for_adafruit_gfx.setFontMode(1);
+  u8g2_for_adafruit_gfx.setForegroundColor(C_BG);
+  u8g2_for_adafruit_gfx.setCursor(46, 19);
+  u8g2_for_adafruit_gfx.print("КУРСЫ ВАЛЮТ ЦБ");
+
+  if (isOfflineMode || WiFi.status() != WL_CONNECTED) {
+    u8g2_for_adafruit_gfx.setForegroundColor(C_ORANGE);
+    u8g2_for_adafruit_gfx.setCursor(38, 125);
+    u8g2_for_adafruit_gfx.print("Нет связи с сетью");
+    return;
+  }
+
+  const char* labels[3] = { "USD ($)", "EUR (€)", "CNY (¥)" };
+  float vals[3] = { rateUsdRub, rateEurRub, rateCnyRub };
+  uint16_t cols[3] = { C_GREEN, C_EYE_CYAN, C_YELLOW };
+
+  for (int i = 0; i < 3; i++) {
+    int yTop = 38 + i * 52;
+    display.fillRoundRect(10, yTop, 220, 44, 8, C_DARK_CARD);
+    display.drawRoundRect(10, yTop, 220, 44, 8, cols[i]);
+
+    u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
+    u8g2_for_adafruit_gfx.setForegroundColor(cols[i]);
+    u8g2_for_adafruit_gfx.setCursor(22, yTop + 27);
+    u8g2_for_adafruit_gfx.print(labels[i]);
+
+    u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
+    u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
+    String valStr = (vals[i] > 0.01) ? (String(vals[i], 2) + " ₽") : "Загрузка...";
+    int vw = u8g2_for_adafruit_gfx.getUTF8Width(valStr.c_str());
+    u8g2_for_adafruit_gfx.setCursor(218 - vw, yTop + 29);
+    u8g2_for_adafruit_gfx.print(valStr);
+  }
+
+  u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
+  u8g2_for_adafruit_gfx.setForegroundColor(C_GRAY);
+  u8g2_for_adafruit_gfx.setCursor(52, 222);
+  u8g2_for_adafruit_gfx.print("Тап: обновить");
+}
+
+// =========================================================================
+// ПРОШИВКА KOT-BATON V4.0 COLOR FINAL — ЧАСТЬ 13 ИЗ 16 (ФАЗЫ ЛУНЫ)
+// =========================================================================
+void drawMoonPhasePage() {
+  display.fillRect(0, 0, 240, 28, C_EYE_GOLD);
+  u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
+  u8g2_for_adafruit_gfx.setFontMode(1);
+  u8g2_for_adafruit_gfx.setForegroundColor(C_BG);
+  u8g2_for_adafruit_gfx.setCursor(68, 19);
+  u8g2_for_adafruit_gfx.print("ФАЗА ЛУНЫ");
+
+  time_t now = time(nullptr);
+  if (now < 1600000000) now = 1796900000; // Резервная метка, если нет NTP
+
+  // Расчёт возраста Луны в днях (опорное новолуние: 6 января 2000 18:14 UTC)
+  const double synodicMonth = 29.530588853;
+  double daysSince = (double)(now - 947182440) / 86400.0;
+  double age = fmod(daysSince, synodicMonth);
+  if (age < 0) age += synodicMonth;
+
+  int illum = (int)round((1.0 - cos(2.0 * PI * age / synodicMonth)) * 50.0);
+  int phaseIdx = (int)floor((age / synodicMonth) * 8.0 + 0.5) % 8;
+
+  const char* phaseNames[8] = {
+    "Новолуние", "Молодая Луна", "Первая четверть", "Растущая Луна",
+    "Полнолуние", "Убывающая Луна", "Последняя четверть", "Старая Луна"
+  };
+
+  int cx = 120, cy = 96, r = 44;
+  // Рисуем диск Луны и тень в зависимости от фазы
+  display.fillCircle(cx, cy, r, C_DARK_CARD);
+  display.drawCircle(cx, cy, r, C_EYE_GOLD);
+
+  for (int y = -r; y <= r; y++) {
+    int halfW = (int)sqrt((double)(r * r - y * y));
+    double normPhase = age / synodicMonth; // 0.0 -> 0.5 (рост), 0.5 -> 1.0 (убывание)
+    int termX = (int)(halfW * cos(2.0 * PI * normPhase));
+    if (normPhase <= 0.5) {
+      // Растущая: освещена правая часть от termX до halfW
+      if (halfW > termX) display.drawFastHLine(cx + termX, cy + y, halfW - termX, C_EYE_GOLD);
+    } else {
+      // Убывающая: освещена левая часть от -halfW до -termX
+      if (-termX > -halfW) display.drawFastHLine(cx - halfW, cy + y, -termX + halfW, C_EYE_GOLD);
+    }
+  }
+
+  // Кратеры для красоты, если освещено
+  if (illum > 25) {
+    display.fillCircle(cx + 12, cy - 10, 5, C_ORANGE);
+    display.fillCircle(cx - 10, cy + 12, 4, C_ORANGE);
+  }
+
+  display.fillRoundRect(10, 154, 220, 68, 10, C_DARK_CARD);
+  u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
+  u8g2_for_adafruit_gfx.setForegroundColor(C_YELLOW);
+  int pw = u8g2_for_adafruit_gfx.getUTF8Width(phaseNames[phaseIdx]);
+  u8g2_for_adafruit_gfx.setCursor(max(14, (240 - pw) / 2), 180);
+  u8g2_for_adafruit_gfx.print(phaseNames[phaseIdx]);
+
+  u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
+  u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
+  String infoStr = "Освещённость: " + String(illum) + "% (" + String((int)round(age)) + " дн.)";
+  int iw = u8g2_for_adafruit_gfx.getUTF8Width(infoStr.c_str());
+  u8g2_for_adafruit_gfx.setCursor(max(14, (240 - iw) / 2), 208);
+  u8g2_for_adafruit_gfx.print(infoStr);
+}
+
+// =========================================================================
+// ПРОШИВКА KOT-BATON V4.0 COLOR FINAL — ЧАСТЬ 14 ИЗ 16 (КАКОЙ СЕГОДНЯ ДЕНЬ)
+// =========================================================================
+void drawTodayInfoPage() {
+  display.fillRect(0, 0, 240, 28, C_PINK);
+  u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
+  u8g2_for_adafruit_gfx.setFontMode(1);
+  u8g2_for_adafruit_gfx.setForegroundColor(C_BG);
+  u8g2_for_adafruit_gfx.setCursor(48, 19);
+  u8g2_for_adafruit_gfx.print("КАКОЙ СЕГОДНЯ ДЕНЬ");
+
+  struct tm t;
+  int d = 10, m = 12, y = 2026, wday = 4, yday = 343;
+  if (getFastLocalTime(&t)) {
+    d = t.tm_mday; m = t.tm_mon + 1; y = t.tm_year + 1900;
+    wday = t.tm_wday; yday = t.tm_yday;
+  }
+
+  const char* fullWdays[7] = {
+    "Воскресенье", "Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота"
+  };
+  const char* genMonths[12] = {
+    "января", "февраля", "марта", "апреля", "мая", "июня",
+    "июля", "августа", "сентября", "октября", "ноября", "декабря"
+  };
+
+  display.fillRoundRect(10, 38, 220, 74, 10, C_DARK_CARD);
+  display.drawRoundRect(10, 38, 220, 74, 10, C_PINK);
+
+  u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
+  u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
+  String dateTitle = String(d) + " " + String(genMonths[m - 1]) + " " + String(y);
+  int dw = u8g2_for_adafruit_gfx.getUTF8Width(dateTitle.c_str());
+  u8g2_for_adafruit_gfx.setCursor(max(14, (240 - dw) / 2), 68);
+  u8g2_for_adafruit_gfx.print(dateTitle);
+
+  u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
+  u8g2_for_adafruit_gfx.setForegroundColor(C_EYE_CYAN);
+  int ww = u8g2_for_adafruit_gfx.getUTF8Width(fullWdays[wday]);
+  u8g2_for_adafruit_gfx.setCursor((240 - ww) / 2, 96);
+  u8g2_for_adafruit_gfx.print(fullWdays[wday]);
+
+  int totalYearDays = ((y % 4 == 0 && y % 100 != 0) || (y % 400 == 0)) ? 366 : 365;
+  int dayNum = yday + 1;
+  int daysLeft = totalYearDays - dayNum;
+
+  display.fillRoundRect(10, 122, 220, 102, 10, C_DARK_CARD);
+  u8g2_for_adafruit_gfx.setForegroundColor(C_YELLOW);
+  u8g2_for_adafruit_gfx.setCursor(22, 146);
+  u8g2_for_adafruit_gfx.print("День года: " + String(dayNum) + " из " + String(totalYearDays));
+
+  u8g2_for_adafruit_gfx.setForegroundColor(C_GREEN);
+  u8g2_for_adafruit_gfx.setCursor(22, 172);
+  u8g2_for_adafruit_gfx.print("До Нового года: " + String(daysLeft) + " дн.");
+
+  String hol = getRuHolidayName(d, m);
+  u8g2_for_adafruit_gfx.setForegroundColor(hol.isEmpty() ? C_GRAY : C_PINK);
+  u8g2_for_adafruit_gfx.setCursor(22, 202);
+  String eventLine = hol.isEmpty() ? "Обычный отличный день!" : hol;
+  while (u8g2_for_adafruit_gfx.getUTF8Width(eventLine.c_str()) > 196 && eventLine.length() > 4) {
+    eventLine.remove(eventLine.length() - 1);
+  }
+  u8g2_for_adafruit_gfx.print(eventLine);
+}
+
+// =========================================================================
 // ПРОШИВКА KOT-BATON V4.0 COLOR FINAL — ЧАСТЬ 15-1 ИЗ 16
 // =========================================================================
 int getHolidayScreenCode() {
