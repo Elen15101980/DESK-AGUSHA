@@ -221,18 +221,17 @@ unsigned long lastScreensaverSwitch = 0;
 #define MOOD_HEART_EYES    15
 #define MOOD_DEAD          16
 #define MOOD_CYCLOPS       17
-#define MOOD_BLUSH_HAPPY   31
-#define MOOD_MUSIC         32
-#define MOOD_SMUG          37
-#define MOOD_TIRED         38
-#define MOOD_VAMPIRE       39
-
 #define MOOD_UWU           22
 #define MOOD_MONEY         23
 #define MOOD_HAPPY_ARC     24
 #define MOOD_ROBOT_SCAN    25
 #define MOOD_HYPNO         26
+#define MOOD_BLUSH_HAPPY   31
+#define MOOD_MUSIC         32
 #define MOOD_STAR_EYES     34
+#define MOOD_SMUG          37
+#define MOOD_TIRED         38
+#define MOOD_VAMPIRE       39
 #define MOOD_PRINCESS      40
 #define MOOD_CAT_EYES      41
 #define MOOD_FLOWER_EYES   42
@@ -244,25 +243,38 @@ unsigned long lastScreensaverSwitch = 0;
 #define MOOD_CAT_ANGRY     48
 #define MOOD_CAT_SLEEP     49
 
-#define MOOD_KAO_JOY       50
-#define MOOD_KAO_WINK      51
-#define MOOD_KAO_SHY       52
-#define MOOD_KAO_FUN       53
-#define MOOD_KAO_KISS      54
-#define MOOD_KAO_GRR       55
-#define MOOD_KAO_DOUBT     56
-#define MOOD_KAO_SNORE     57
-#define MOOD_KAO_TEARS     58
-#define MOOD_KAO_CALM      59
-#define MOOD_KAO_MATRIX    60
-#define MOOD_KAO_TARGET    61
-#define MOOD_KAO_SENSOR    62
-#define MOOD_KAO_BOSS      63
-#define MOOD_KAO_CAT       64
-#define MOOD_KAO_CUTE      65
-#define MOOD_KAO_CAT_PAW   66
-#define MOOD_KAO_CAT_SHOCK 67
-#define MOOD_KAO_CAT_LOVE  68
+// Уникальные графические выражения вместо каомодзи (50..80)
+#define MOOD_G_BIG_PUPIL    50
+#define MOOD_G_SIDE_SMILE   51
+#define MOOD_G_CURIOUS      52
+#define MOOD_G_SHY_BLUSH    53
+#define MOOD_G_CRAZY        54
+#define MOOD_G_PARTY        55
+#define MOOD_G_LAUGH_XD     56
+#define MOOD_G_DANCE_BARS   57
+#define MOOD_G_WINK_STAR    58
+#define MOOD_G_GLARE_NARROW 59
+#define MOOD_G_FIRE_EYES    60
+#define MOOD_G_SKULL_CROSS  61
+#define MOOD_G_ROLL_EYES    62
+#define MOOD_G_HALF_DROOP   63
+#define MOOD_G_MOON_DREAM   64
+#define MOOD_G_YAWN_TEAR    65
+#define MOOD_G_CLOUD_DREAM  66
+#define MOOD_G_MATRIX_RAIN  67
+#define MOOD_G_TARGET_LOCK  68
+#define MOOD_G_RADAR_CIRCLE 69
+#define MOOD_G_BATTERY_LOW  70
+#define MOOD_G_LASER_BEAM   71
+#define MOOD_G_DOUBLE_HEART 72
+#define MOOD_G_LOVE_STRUCK  73
+#define MOOD_G_KISS_WINK    74
+#define MOOD_G_CAT_YARN     75
+#define MOOD_G_CAT_NIGHT    76
+#define MOOD_G_CAT_SHOCK    77
+#define MOOD_G_CAT_LOVE     78
+#define MOOD_G_CAT_WINK     79
+#define MOOD_G_CAT_ROYAL    80
 
 #define CHAR_FRIENDLY 0
 #define CHAR_JOKER    1
@@ -278,14 +290,15 @@ int currentMood = MOOD_CAT_EYES;
 unsigned long lastUserInteraction = 0;
 unsigned long charBannerUntil = 0;
 
+// 70 уникальных графических глаз (по 10 неповторяющихся на каждый характер)
 const int CHAR_MOODS[TOTAL_CHARS][10] = {
-  { MOOD_NORMAL, MOOD_HAPPY, MOOD_SURPRISED, MOOD_WINK, MOOD_BLUSH_HAPPY, MOOD_HAPPY_ARC, MOOD_KAO_JOY, MOOD_KAO_WINK, MOOD_UWU, MOOD_KAO_SHY },
-  { MOOD_EXCITED, MOOD_MUSIC, MOOD_SMUG, MOOD_DEVIL, MOOD_STAR_EYES, MOOD_HAPPY_ARC, MOOD_BOW_KAWAII, MOOD_KAO_FUN, MOOD_KAO_KISS, MOOD_SPARKLE_GIRLY },
-  { MOOD_ANGRY, MOOD_SUSPICIOUS, MOOD_SMUG, MOOD_DEVIL, MOOD_VAMPIRE, MOOD_CONFUSED, MOOD_KAO_GRR, MOOD_KAO_DOUBT, MOOD_HYPNO, MOOD_DEAD },
-  { MOOD_SLEEPY, MOOD_TIRED, MOOD_SAD, MOOD_NORMAL, MOOD_CRY, MOOD_DIZZY, MOOD_KAO_SNORE, MOOD_KAO_TEARS, MOOD_KAO_CALM, MOOD_FLOWER_EYES },
-  { MOOD_CYCLOPS, MOOD_COOL, MOOD_ROBOT_SCAN, MOOD_MONEY, MOOD_HYPNO, MOOD_STAR_EYES, MOOD_KAO_MATRIX, MOOD_KAO_TARGET, MOOD_KAO_SENSOR, MOOD_KAO_BOSS },
-  { MOOD_LOVE, MOOD_HEART_EYES, MOOD_PRINCESS, MOOD_CAT_EYES, MOOD_FLOWER_EYES, MOOD_BUTTERFLY, MOOD_BOW_KAWAII, MOOD_SPARKLE_GIRLY, MOOD_KAO_CAT, MOOD_KAO_CUTE },
-  { MOOD_CAT_EYES, MOOD_CAT_PURR, MOOD_CAT_HUNGRY, MOOD_CAT_ANGRY, MOOD_CAT_SLEEP, MOOD_UWU, MOOD_KAO_CAT, MOOD_KAO_CAT_PAW, MOOD_KAO_CAT_SHOCK, MOOD_KAO_CAT_LOVE }
+  { MOOD_NORMAL, MOOD_HAPPY, MOOD_SURPRISED, MOOD_WINK, MOOD_BLUSH_HAPPY, MOOD_HAPPY_ARC, MOOD_G_BIG_PUPIL, MOOD_G_SIDE_SMILE, MOOD_G_CURIOUS, MOOD_G_SHY_BLUSH },
+  { MOOD_EXCITED, MOOD_MUSIC, MOOD_STAR_EYES, MOOD_BOW_KAWAII, MOOD_SPARKLE_GIRLY, MOOD_G_CRAZY, MOOD_G_PARTY, MOOD_G_LAUGH_XD, MOOD_G_DANCE_BARS, MOOD_G_WINK_STAR },
+  { MOOD_ANGRY, MOOD_SUSPICIOUS, MOOD_SMUG, MOOD_DEVIL, MOOD_VAMPIRE, MOOD_CONFUSED, MOOD_G_GLARE_NARROW, MOOD_G_FIRE_EYES, MOOD_G_SKULL_CROSS, MOOD_G_ROLL_EYES },
+  { MOOD_SLEEPY, MOOD_TIRED, MOOD_SAD, MOOD_CRY, MOOD_DIZZY, MOOD_DEAD, MOOD_G_HALF_DROOP, MOOD_G_MOON_DREAM, MOOD_G_YAWN_TEAR, MOOD_G_CLOUD_DREAM },
+  { MOOD_CYCLOPS, MOOD_COOL, MOOD_ROBOT_SCAN, MOOD_MONEY, MOOD_HYPNO, MOOD_G_MATRIX_RAIN, MOOD_G_TARGET_LOCK, MOOD_G_RADAR_CIRCLE, MOOD_G_BATTERY_LOW, MOOD_G_LASER_BEAM },
+  { MOOD_LOVE, MOOD_HEART_EYES, MOOD_PRINCESS, MOOD_FLOWER_EYES, MOOD_BUTTERFLY, MOOD_UWU, MOOD_G_DOUBLE_HEART, MOOD_G_LOVE_STRUCK, MOOD_G_KISS_WINK, MOOD_G_CAT_ROYAL },
+  { MOOD_CAT_EYES, MOOD_CAT_PURR, MOOD_CAT_HUNGRY, MOOD_CAT_ANGRY, MOOD_CAT_SLEEP, MOOD_G_CAT_YARN, MOOD_G_CAT_NIGHT, MOOD_G_CAT_SHOCK, MOOD_G_CAT_LOVE, MOOD_G_CAT_WINK }
 };
 
 int charMoodBag[10];
@@ -322,6 +335,7 @@ void setRobotCharacter(int newChar) {
   charMoodBagPos = 99;
   currentMood = getNextCharacterMood();
 }
+
 // =========================================================================
 // ПРОШИВКА KOT-BATON V4.0 COLOR — КУСОК 3 ИЗ 12
 // =========================================================================
@@ -1401,32 +1415,61 @@ void drawTamagotchiPage() {
   u8g2_for_adafruit_gfx.print(stText);
 }
 
+
+
 // =========================================================================
-// ПРОШИВКА KOT-BATON V4.0 COLOR — КУСОК 9А (ПОСЛЕ КУСКА 8)
+// ПРОШИВКА KOT-BATON V4.0 COLOR — КУСОК 9-1 (ЦВЕТА И БАЗОВЫЕ ГЛАЗА)
 // =========================================================================
 uint16_t getMoodEyeColor(int mood) {
-  if (mood == MOOD_ANGRY || mood == MOOD_DEVIL || mood == MOOD_VAMPIRE || mood == MOOD_DEAD || mood == MOOD_CAT_ANGRY) return C_RED;
-  if (mood == MOOD_LOVE || mood == MOOD_HEART_EYES || mood == MOOD_BLUSH_HAPPY || mood == MOOD_PRINCESS || mood == MOOD_BOW_KAWAII || mood == MOOD_SPARKLE_GIRLY || mood == MOOD_CAT_PURR || mood == MOOD_KAO_KISS || mood == MOOD_KAO_CAT_LOVE) return C_PINK;
-  if (mood == MOOD_CAT_EYES || mood == MOOD_CAT_HUNGRY || mood == MOOD_STAR_EYES || mood == MOOD_EXCITED || mood == MOOD_KAO_CAT || mood == MOOD_KAO_CAT_PAW) return C_EYE_GOLD;
-  if (mood == MOOD_MONEY || mood == MOOD_KAO_MATRIX || mood == MOOD_KAO_BOSS) return C_GREEN;
-  if (mood == MOOD_SLEEPY || mood == MOOD_TIRED || mood == MOOD_SAD || mood == MOOD_CRY || mood == MOOD_CAT_SLEEP || mood == MOOD_KAO_SNORE || mood == MOOD_KAO_TEARS) return C_BLUE;
-  if (mood == MOOD_HYPNO || mood == MOOD_BUTTERFLY || mood == MOOD_FLOWER_EYES) return C_YELLOW;
+  if (mood == MOOD_ANGRY || mood == MOOD_DEVIL || mood == MOOD_VAMPIRE || mood == MOOD_DEAD ||
+      mood == MOOD_CAT_ANGRY || mood == MOOD_G_FIRE_EYES || mood == MOOD_G_SKULL_CROSS || mood == MOOD_G_LASER_BEAM) return C_RED;
+  if (mood == MOOD_LOVE || mood == MOOD_HEART_EYES || mood == MOOD_BLUSH_HAPPY || mood == MOOD_PRINCESS ||
+      mood == MOOD_BOW_KAWAII || mood == MOOD_SPARKLE_GIRLY || mood == MOOD_CAT_PURR || mood == MOOD_UWU ||
+      mood == MOOD_G_SHY_BLUSH || mood == MOOD_G_DOUBLE_HEART || mood == MOOD_G_LOVE_STRUCK || mood == MOOD_G_KISS_WINK || mood == MOOD_G_CAT_LOVE) return C_PINK;
+  if (mood == MOOD_CAT_EYES || mood == MOOD_CAT_HUNGRY || mood == MOOD_STAR_EYES || mood == MOOD_EXCITED ||
+      mood == MOOD_G_WINK_STAR || mood == MOOD_G_CAT_YARN || mood == MOOD_G_CAT_SHOCK || mood == MOOD_G_CAT_WINK || mood == MOOD_G_CAT_ROYAL) return C_EYE_GOLD;
+  if (mood == MOOD_MONEY || mood == MOOD_G_MATRIX_RAIN || mood == MOOD_G_RADAR_CIRCLE || mood == MOOD_G_BATTERY_LOW || mood == MOOD_G_CAT_NIGHT) return C_GREEN;
+  if (mood == MOOD_SLEEPY || mood == MOOD_TIRED || mood == MOOD_SAD || mood == MOOD_CRY || mood == MOOD_CAT_SLEEP ||
+      mood == MOOD_G_HALF_DROOP || mood == MOOD_G_MOON_DREAM || mood == MOOD_G_YAWN_TEAR || mood == MOOD_G_CLOUD_DREAM) return C_BLUE;
+  if (mood == MOOD_HYPNO || mood == MOOD_BUTTERFLY || mood == MOOD_FLOWER_EYES || mood == MOOD_G_PARTY || mood == MOOD_G_LAUGH_XD) return C_YELLOW;
+  if (mood == MOOD_G_GLARE_NARROW || mood == MOOD_G_ROLL_EYES) return C_ORANGE;
   return C_EYE_CYAN;
 }
 
 void drawEyelidMask(float x, float y, float w, float h, int mood, bool isLeft) {
   int ix = (int)x, iy = (int)y, iw = (int)w, ih = (int)h;
+
+  if (robotCharacter == CHAR_GRUMPY && mood != MOOD_SURPRISED) {
+    int slant = 18;
+    if (isLeft) for (int i = 0; i < slant; i++) display.drawLine(ix, iy + i, ix + iw, iy - 10 + i, C_BG);
+    else        for (int i = 0; i < slant; i++) display.drawLine(ix, iy - 10 + i, ix + iw, iy + i, C_BG);
+  } else if (robotCharacter == CHAR_SLEEPY) {
+    display.fillRect(ix, iy, iw, ih / 3 + 4, C_BG);
+    display.drawFastHLine(ix + 8, iy + ih + 5, iw - 16, C_DARK_CARD);
+    display.drawFastHLine(ix + 14, iy + ih + 8, iw - 28, C_DARK_CARD);
+  } else if (robotCharacter == CHAR_CYBORG) {
+    int cut = 12;
+    for (int i = 0; i < cut; i++) {
+      display.drawFastHLine(ix, iy + i, cut - i, C_BG);
+      display.drawFastHLine(ix + iw - (cut - i), iy + i, cut - i, C_BG);
+      display.drawFastHLine(ix, iy + ih - 1 - i, cut - i, C_BG);
+      display.drawFastHLine(ix + iw - (cut - i), iy + ih - 1 - i, cut - i, C_BG);
+    }
+  }
+
   if (mood == MOOD_ANGRY) {
     if (isLeft) for (int i = 0; i < 30; i++) display.drawLine(ix, iy + i, ix + iw, iy - 12 + i, C_BG);
     else        for (int i = 0; i < 30; i++) display.drawLine(ix, iy - 12 + i, ix + iw, iy + i, C_BG);
-  } else if (mood == MOOD_SAD || mood == MOOD_CRY) {
+  } else if (mood == MOOD_SAD || mood == MOOD_CRY || mood == MOOD_G_YAWN_TEAR) {
     if (isLeft) for (int i = 0; i < 30; i++) display.drawLine(ix, iy - 12 + i, ix + iw, iy + i, C_BG);
     else        for (int i = 0; i < 30; i++) display.drawLine(ix, iy + i, ix + iw, iy - 12 + i, C_BG);
-  } else if (mood == MOOD_HAPPY || mood == MOOD_LOVE || mood == MOOD_EXCITED || mood == MOOD_BLUSH_HAPPY || mood == MOOD_MUSIC || mood == MOOD_PRINCESS) {
+  } else if (mood == MOOD_HAPPY || mood == MOOD_LOVE || mood == MOOD_EXCITED || mood == MOOD_BLUSH_HAPPY || mood == MOOD_MUSIC || mood == MOOD_PRINCESS || mood == MOOD_G_SHY_BLUSH) {
     display.fillRect(ix, iy + ih - 24, iw, 28, C_BG);
     display.fillCircle(ix + iw / 2, iy + ih + 12, iw / 1.3, C_BG);
   } else if (mood == MOOD_SLEEPY || mood == MOOD_TIRED) {
     display.fillRect(ix, iy, iw, ih / 2 + 4, C_BG);
+  } else if (mood == MOOD_G_HALF_DROOP) {
+    display.fillRect(ix, iy, iw, (ih * 2) / 3, C_BG);
   } else if (mood == MOOD_SUSPICIOUS || mood == MOOD_SMUG) {
     if (isLeft) display.fillRect(ix, iy, iw, ih / 2 - 4, C_BG);
     else        display.fillRect(ix, iy + ih - 16, iw, 16, C_BG);
@@ -1446,95 +1489,167 @@ void drawUltraProEye(Eye& e, bool isLeft) {
     display.fillRoundRect(ix, iy + ih / 2 - 5, iw, 10, 4, eyeCol);
     return;
   }
-  int r = (iw < 36) ? 6 : 16;
-  display.fillRoundRect(ix, iy, iw, ih, r, eyeCol);
-  int pw = iw / 2.2, ph = ih / 2.2;
-  int px = constrain(ix + iw / 2 + (int)e.pupilX - pw / 2, ix, ix + iw - pw);
-  int py = constrain(iy + ih / 2 + (int)e.pupilY - ph / 2, iy, iy + ih - ph);
-  display.fillRoundRect(px, py, pw, ph, r / 2, C_BG);
 
-  if (iw > 30 && ih > 30) {
-    display.fillCircle(px + pw - 8, py + 8, 4, C_WHITE);
-    if (currentMood == MOOD_PRINCESS || currentMood == MOOD_BOW_KAWAII || currentMood == MOOD_BUTTERFLY) {
-      display.fillCircle(px + 8, py + ph - 8, 2, C_WHITE);
+  if (robotCharacter == CHAR_CYBORG) {
+    display.fillRect(ix, iy, iw, ih, eyeCol);
+    display.drawRect(ix - 3, iy - 3, iw + 6, ih + 6, eyeCol);
+  } else if (robotCharacter == CHAR_ROMANTIC) {
+    display.fillRoundRect(ix, iy, iw, ih, iw / 2, eyeCol);
+  } else if (robotCharacter == CHAR_GRUMPY) {
+    display.fillRoundRect(ix, iy, iw, ih, 6, eyeCol);
+  } else {
+    int r = (iw < 36) ? 6 : 18;
+    display.fillRoundRect(ix, iy, iw, ih, r, eyeCol);
+  }
+
+  float div = 2.2;
+  if (robotCharacter == CHAR_ROMANTIC || currentMood == MOOD_G_BIG_PUPIL) div = 1.55;
+  else if (robotCharacter == CHAR_GRUMPY) div = 3.1;
+  else if (robotCharacter == CHAR_JOKER) div = 1.85;
+
+  int pw = iw / div, ph = ih / div;
+  int px = constrain(ix + iw / 2 + (int)e.pupilX - pw / 2, ix + 2, ix + iw - pw - 2);
+  int py = constrain(iy + ih / 2 + (int)e.pupilY - ph / 2, iy + 2, iy + ih - ph - 2);
+
+  if (robotCharacter == CHAR_CYBORG) {
+    display.fillRect(px, py, pw, ph, C_BG);
+    display.drawFastHLine(ix + 4, py + ph / 2, iw - 8, C_BG);
+    display.drawFastVLine(px + pw / 2, iy + 4, ih - 8, C_BG);
+  } else if (robotCharacter == CHAR_ROMANTIC) {
+    display.fillRoundRect(px, py, pw, ph, pw / 2, C_BG);
+    if (iw > 30 && ih > 30) {
+      display.fillCircle(px + pw - 9, py + 10, 6, C_WHITE);
+      display.fillCircle(px + 9, py + ph - 10, 3, C_WHITE);
+    }
+  } else if (robotCharacter == CHAR_GRUMPY) {
+    display.fillCircle(px + pw / 2, py + ph / 2, max(5, pw / 2), C_BG);
+  } else {
+    display.fillRoundRect(px, py, pw, ph, (iw < 36) ? 3 : 10, C_BG);
+    if (iw > 30 && ih > 30) {
+      display.fillCircle(px + pw - 8, py + 8, 4, C_WHITE);
+      if (robotCharacter == CHAR_FRIENDLY || robotCharacter == CHAR_JOKER || currentMood == MOOD_G_BIG_PUPIL) {
+        display.fillCircle(px + 8, py + ph - 8, 2, C_WHITE);
+      }
     }
   }
-  if (ih > 24 && (currentMood == MOOD_PRINCESS || currentMood == MOOD_BOW_KAWAII || currentMood == MOOD_BUTTERFLY)) {
-    if (isLeft) { display.drawLine(ix - 8, iy + 6, ix + 2, iy + 12, eyeCol); display.drawLine(ix - 10, iy + 18, ix, iy + 22, eyeCol); }
-    else        { display.drawLine(ix + iw + 6, iy + 6, ix + iw - 4, iy + 12, eyeCol); display.drawLine(ix + iw + 8, iy + 18, ix + iw - 2, iy + 22, eyeCol); }
+
+  if (ih > 24 && (robotCharacter == CHAR_ROMANTIC || currentMood == MOOD_PRINCESS || currentMood == MOOD_BOW_KAWAII)) {
+    if (isLeft) {
+      display.drawLine(ix - 9, iy + 8, ix + 3, iy + 14, eyeCol);
+      display.drawLine(ix - 11, iy + 20, ix + 1, iy + 24, eyeCol);
+    } else {
+      display.drawLine(ix + iw + 7, iy + 8, ix + iw - 5, iy + 14, eyeCol);
+      display.drawLine(ix + iw + 9, iy + 20, ix + iw - 3, iy + 24, eyeCol);
+    }
   }
+
   drawEyelidMask(e.x, e.y, e.w, e.h, currentMood, isLeft);
 }
-
+// =========================================================================
+// ПРОШИВКА KOT-BATON V4.0 COLOR — КУСОК 9-2 (ФИЗИКА И ПОВЕДЕНИЕ ХАРАКТЕРОВ)
+// =========================================================================
 void updatePhysicsAndMood() {
   unsigned long now = millis();
-  breathVal = sin(now / 800.0) * 3.0;
-  bool isSpecial = (currentMood >= 50 || currentMood == MOOD_DEAD || currentMood == MOOD_HEART_EYES ||
+
+  if (robotCharacter == CHAR_JOKER) {
+    leftEye.k = rightEye.k = 0.22; leftEye.d = rightEye.d = 0.72;
+    leftEye.pk = rightEye.pk = 0.18; leftEye.pd = rightEye.pd = 0.65;
+    breathVal = abs(sin(now / 260.0)) * 7.0;
+  } else if (robotCharacter == CHAR_SLEEPY) {
+    leftEye.k = rightEye.k = 0.05; leftEye.d = rightEye.d = 0.45;
+    leftEye.pk = rightEye.pk = 0.04; leftEye.pd = rightEye.pd = 0.40;
+    breathVal = sin(now / 1400.0) * 2.0;
+  } else if (robotCharacter == CHAR_CYBORG) {
+    leftEye.k = rightEye.k = 0.35; leftEye.d = rightEye.d = 0.35;
+    leftEye.pk = rightEye.pk = 0.35; leftEye.pd = rightEye.pd = 0.35;
+    breathVal = 0;
+  } else if (robotCharacter == CHAR_GRUMPY) {
+    leftEye.k = rightEye.k = 0.25; leftEye.d = rightEye.d = 0.48;
+    leftEye.pk = rightEye.pk = 0.22; leftEye.pd = rightEye.pd = 0.45;
+    breathVal = sin(now / 900.0) * 1.5;
+  } else {
+    leftEye.k = rightEye.k = 0.12; leftEye.d = rightEye.d = 0.60;
+    leftEye.pk = rightEye.pk = 0.08; leftEye.pd = rightEye.pd = 0.50;
+    breathVal = sin(now / 750.0) * 3.5;
+  }
+
+  bool isCustomArtEye = (currentMood >= 54 || currentMood == MOOD_DEAD || currentMood == MOOD_HEART_EYES ||
     currentMood == MOOD_UWU || currentMood == MOOD_STAR_EYES || currentMood == MOOD_HAPPY_ARC ||
     currentMood == MOOD_MONEY || currentMood == MOOD_ROBOT_SCAN || currentMood == MOOD_HYPNO ||
     currentMood == MOOD_CAT_EYES || currentMood == MOOD_FLOWER_EYES || currentMood == MOOD_SPARKLE_GIRLY ||
     (currentMood >= MOOD_CAT_PURR && currentMood <= MOOD_CAT_SLEEP));
 
-  if (now > leftEye.nextBlinkTime && !isSpecial) {
+  if (now > leftEye.nextBlinkTime && !isCustomArtEye) {
     leftEye.blinking = rightEye.blinking = true;
     leftEye.lastBlink = now;
-    leftEye.nextBlinkTime = now + (robotCharacter == CHAR_SLEEPY ? random(1000, 3000) : random(2000, 6000));
+    if (robotCharacter == CHAR_SLEEPY) leftEye.nextBlinkTime = now + random(900, 2200);
+    else if (robotCharacter == CHAR_GRUMPY) leftEye.nextBlinkTime = now + random(4500, 8000);
+    else if (robotCharacter == CHAR_CYBORG) leftEye.nextBlinkTime = now + random(3000, 5000);
+    else leftEye.nextBlinkTime = now + random(1800, 4800);
   }
   if (leftEye.blinking) {
     leftEye.targetH = rightEye.targetH = 4;
-    if (now - leftEye.lastBlink > 120) leftEye.blinking = rightEye.blinking = false;
+    int blinkDur = (robotCharacter == CHAR_SLEEPY) ? 320 : (robotCharacter == CHAR_CYBORG ? 65 : 120);
+    if (now - leftEye.lastBlink > (unsigned long)blinkDur) leftEye.blinking = rightEye.blinking = false;
   }
+
   if (!leftEye.blinking && now - lastSaccade > saccadeInterval) {
     lastSaccade = now;
-    saccadeInterval = (robotCharacter == CHAR_JOKER) ? random(400, 1600) : random(700, 3200);
-    float lx = random(-12, 13), ly = random(-8, 9);
+    float lx = 0, ly = 0;
+
+    if (robotCharacter == CHAR_CYBORG) {
+      saccadeInterval = random(600, 1800);
+      if (random(0, 2) == 0) { lx = random(-16, 17); ly = 0; }
+      else { lx = 0; ly = random(-12, 13); }
+    } else if (robotCharacter == CHAR_SLEEPY) {
+      saccadeInterval = random(2000, 4500);
+      lx = random(-8, 9); ly = random(4, 14);
+    } else if (robotCharacter == CHAR_JOKER) {
+      saccadeInterval = random(350, 1200);
+      lx = random(-15, 16); ly = random(-11, 12);
+    } else if (robotCharacter == CHAR_ROMANTIC) {
+      saccadeInterval = random(1200, 2800);
+      lx = random(-12, 13); ly = random(-12, 3);
+    } else {
+      saccadeInterval = random(700, 2800);
+      lx = random(-12, 13); ly = random(-8, 9);
+    }
+
+    if (currentMood == MOOD_G_SIDE_SMILE) { lx = 16; ly = -4; }
     leftEye.targetPupilX = rightEye.targetPupilX = lx;
     leftEye.targetPupilY = rightEye.targetPupilY = ly;
-    if (currentMood == MOOD_CYCLOPS) { leftEye.targetX = 72 + lx * 0.4; leftEye.targetY = 66 + ly * 0.4; }
-    else { leftEye.targetX = 32 + lx * 0.4; leftEye.targetY = 74 + ly * 0.4; rightEye.targetX = 136 + lx * 0.4; rightEye.targetY = 74 + ly * 0.4; }
+
+    if (currentMood == MOOD_CYCLOPS) {
+      leftEye.targetX = 72 + lx * 0.4; leftEye.targetY = 66 + ly * 0.4;
+    } else {
+      leftEye.targetX = 32 + lx * 0.4; leftEye.targetY = 74 + ly * 0.4;
+      rightEye.targetX = 136 + lx * 0.4; rightEye.targetY = 74 + ly * 0.4;
+    }
   }
+
   if (!leftEye.blinking) {
     float baseW = 72, baseH = 76 + breathVal;
+    if (robotCharacter == CHAR_ROMANTIC) { baseW = 68; baseH = 92 + breathVal; }
+    else if (robotCharacter == CHAR_SLEEPY) { baseW = 78; baseH = 46 + breathVal; }
+    else if (robotCharacter == CHAR_GRUMPY) { baseW = 76; baseH = 58 + breathVal; }
+    else if (robotCharacter == CHAR_CYBORG) { baseW = 78; baseH = 62; }
+    else if (robotCharacter == CHAR_JOKER)  { baseW = 74; baseH = 74 + breathVal; }
+
     if (currentMood == MOOD_CYCLOPS) { leftEye.targetW = 96; leftEye.targetH = 96; rightEye.targetW = 0; rightEye.targetH = 0; }
-    else if (currentMood == MOOD_SURPRISED) { leftEye.targetW = rightEye.targetW = 62; leftEye.targetH = rightEye.targetH = 92; }
-    else if (currentMood == MOOD_SLEEPY || currentMood == MOOD_TIRED) { leftEye.targetW = rightEye.targetW = 76; leftEye.targetH = rightEye.targetH = 48; }
-    else { leftEye.targetW = rightEye.targetW = baseW; leftEye.targetH = rightEye.targetH = baseH; }
+    else if (currentMood == MOOD_SURPRISED) { leftEye.targetW = rightEye.targetW = 62; leftEye.targetH = rightEye.targetH = 94; }
+    else if (currentMood == MOOD_SLEEPY || currentMood == MOOD_TIRED) { leftEye.targetW = rightEye.targetW = 78; leftEye.targetH = rightEye.targetH = 44; }
+    else if (currentMood == MOOD_G_CURIOUS) { leftEye.targetW = 84; leftEye.targetH = 88; rightEye.targetW = 54; rightEye.targetH = 56; }
+    else if (robotCharacter == CHAR_JOKER && currentMood == MOOD_EXCITED) {
+      leftEye.targetW = 78; leftEye.targetH = 82 + breathVal;
+      rightEye.targetW = 66; rightEye.targetH = 68 - breathVal;
+    } else {
+      leftEye.targetW = rightEye.targetW = baseW;
+      leftEye.targetH = rightEye.targetH = baseH;
+    }
   }
-  leftEye.update(); rightEye.update();
-}
 
-void drawKaomojiFace(int mood) {
-  const char* txt = "(^v^)v";
-  if (mood == MOOD_KAO_WINK) txt = "(^_~)";
-  else if (mood == MOOD_KAO_SHY) txt = "(*/w\\*)";
-  else if (mood == MOOD_KAO_FUN) txt = "(>w<)";
-  else if (mood == MOOD_KAO_KISS) txt = "(*^-^*)";
-  else if (mood == MOOD_KAO_GRR) txt = "(>_<)";
-  else if (mood == MOOD_KAO_DOUBT) txt = "(-_-)";
-  else if (mood == MOOD_KAO_SNORE) txt = "(-_-)zZ";
-  else if (mood == MOOD_KAO_TEARS) txt = "(T_T)";
-  else if (mood == MOOD_KAO_CALM) txt = "(.-.)";
-  else if (mood == MOOD_KAO_MATRIX) txt = "[01_10]";
-  else if (mood == MOOD_KAO_TARGET) txt = "(@_@)";
-  else if (mood == MOOD_KAO_SENSOR) txt = "[o_O]";
-  else if (mood == MOOD_KAO_BOSS) txt = "[$_@]";
-  else if (mood == MOOD_KAO_CAT) txt = "(=^.^=)";
-  else if (mood == MOOD_KAO_CUTE) txt = "*(^w^)*";
-  else if (mood == MOOD_KAO_CAT_PAW) txt = "^._.^";
-  else if (mood == MOOD_KAO_CAT_SHOCK) txt = "(=O_O=)";
-  else if (mood == MOOD_KAO_CAT_LOVE) txt = "(*^.^*)";
-
-  display.setTextColor(getMoodEyeColor(mood));
-  display.setFont(&FreeSansBold18pt7b);
-  int16_t x1, y1; uint16_t w, h;
-  display.getTextBounds(txt, 0, 0, &x1, &y1, &w, &h);
-  if (w > 232) {
-    display.setFont(&FreeSansBold12pt7b);
-    display.getTextBounds(txt, 0, 0, &x1, &y1, &w, &h);
-  }
-  int bob = (int)(sin(millis() / 350.0) * 4.0);
-  display.setCursor((240 - (int)w) / 2 - x1, (240 - (int)h) / 2 - y1 + bob);
-  display.print(txt);
+  leftEye.update();
+  rightEye.update();
 }
 
 void drawCatEarsAndWhiskers(uint16_t earColor) {
@@ -1546,30 +1661,39 @@ void drawCatEarsAndWhiskers(uint16_t earColor) {
   display.drawLine(120, 154, 112, 162, C_WHITE); display.drawLine(112, 162, 106, 158, C_WHITE);
   display.drawLine(120, 154, 128, 162, C_WHITE); display.drawLine(128, 162, 134, 158, C_WHITE);
 }
+
+void drawMiniHeartAt(int cx, int cy, int r, uint16_t col) {
+  display.fillCircle(cx - r / 2, cy, r / 2 + 1, col);
+  display.fillCircle(cx + r / 2, cy, r / 2 + 1, col);
+  display.fillTriangle(cx - r - 1, cy + 2, cx + r + 1, cy + 2, cx, cy + r + 4, col);
+}
 // =========================================================================
-// ПРОШИВКА KOT-BATON V4.0 COLOR — КУСОК 9Б
+// ПРОШИВКА KOT-BATON V4.0 COLOR — КУСОК 9-3 (ОТРИСОВКА ЭМОЦИЙ, ЧАСТЬ 1)
 // =========================================================================
 void drawEmoPage() {
   updatePhysicsAndMood();
   unsigned long now = millis();
+  uint16_t col = getMoodEyeColor(currentMood);
 
-  if (currentMood == MOOD_LOVE || currentMood == MOOD_BLUSH_HAPPY || currentMood == MOOD_CAT_PURR) display.drawBitmap(112, 10, bmp_heart, 16, 16, C_PINK);
-  else if (currentMood == MOOD_SLEEPY || currentMood == MOOD_TIRED || currentMood == MOOD_CAT_SLEEP) display.drawBitmap(210, 10, bmp_zzz, 16, 16, C_BLUE);
-  else if (currentMood == MOOD_ANGRY || currentMood == MOOD_CAT_ANGRY) display.drawBitmap(112, 10, bmp_anger, 16, 16, C_RED);
-  else if (currentMood == MOOD_CONFUSED || currentMood == MOOD_DIZZY) display.drawBitmap(112, 10, bmp_question, 16, 16, C_YELLOW);
-  else if (currentMood == MOOD_EXCITED || currentMood == MOOD_COOL) display.drawBitmap(112, 10, bmp_star, 16, 16, C_YELLOW);
-  else if (currentMood == MOOD_HAPPY || currentMood == MOOD_MUSIC) display.drawBitmap(210, 10, bmp_note, 16, 16, C_EYE_CYAN);
+  if (currentMood == MOOD_LOVE || currentMood == MOOD_BLUSH_HAPPY || currentMood == MOOD_CAT_PURR || currentMood == MOOD_G_KISS_WINK) display.drawBitmap(112, 10, bmp_heart, 16, 16, C_PINK);
+  else if (currentMood == MOOD_SLEEPY || currentMood == MOOD_TIRED || currentMood == MOOD_CAT_SLEEP || currentMood == MOOD_G_HALF_DROOP) display.drawBitmap(210, 10, bmp_zzz, 16, 16, C_BLUE);
+  else if (currentMood == MOOD_ANGRY || currentMood == MOOD_CAT_ANGRY || currentMood == MOOD_G_GLARE_NARROW) display.drawBitmap(112, 10, bmp_anger, 16, 16, C_RED);
+  else if (currentMood == MOOD_CONFUSED || currentMood == MOOD_DIZZY || currentMood == MOOD_G_CURIOUS) display.drawBitmap(112, 10, bmp_question, 16, 16, C_YELLOW);
+  else if (currentMood == MOOD_EXCITED || currentMood == MOOD_COOL || currentMood == MOOD_G_PARTY) display.drawBitmap(112, 10, bmp_star, 16, 16, C_YELLOW);
+  else if (currentMood == MOOD_HAPPY || currentMood == MOOD_MUSIC || currentMood == MOOD_G_DANCE_BARS) display.drawBitmap(210, 10, bmp_note, 16, 16, C_EYE_CYAN);
   else if (currentMood == MOOD_DEVIL || currentMood == MOOD_VAMPIRE) display.drawBitmap(112, 10, bmp_horns, 16, 16, C_RED);
-  else if (currentMood == MOOD_PRINCESS) display.drawBitmap(112, 10, bmp_crown, 16, 16, C_YELLOW);
+  else if (currentMood == MOOD_PRINCESS || currentMood == MOOD_G_CAT_ROYAL) display.drawBitmap(112, 10, bmp_crown, 16, 16, C_YELLOW);
   else if (currentMood == MOOD_BOW_KAWAII) display.drawBitmap(112, 10, bmp_bow, 16, 16, C_PINK);
   else if (currentMood == MOOD_BUTTERFLY) display.drawBitmap(112, (sin(now / 160.0) > 0) ? 8 : 14, bmp_butterfly, 16, 16, C_YELLOW);
 
-  if (currentMood >= 50) {
-    drawKaomojiFace(currentMood);
-  } else if (currentMood == MOOD_HEART_EYES) {
+  if (robotCharacter == CHAR_CAT && currentMood < 41) {
+    drawCatEarsAndWhiskers(col);
+  }
+
+  if (currentMood == MOOD_HEART_EYES) {
     int p = (sin(now / 150.0) > 0) ? 4 : 0;
-    display.fillCircle(52, 96, 20 + p, C_PINK); display.fillCircle(84, 96, 20 + p, C_PINK); display.fillTriangle(32, 102, 104, 102, 68, 142 + p, C_PINK);
-    display.fillCircle(156, 96, 20 + p, C_PINK); display.fillCircle(188, 96, 20 + p, C_PINK); display.fillTriangle(136, 102, 208, 102, 172, 142 + p, C_PINK);
+    drawMiniHeartAt(68, 96, 30 + p, C_PINK);
+    drawMiniHeartAt(172, 96, 30 + p, C_PINK);
   } else if (currentMood == MOOD_DEAD) {
     for (int k = -4; k <= 4; k++) {
       display.drawLine(36 + k, 80, 96 + k, 140, C_RED); display.drawLine(96 + k, 80, 36 + k, 140, C_RED);
@@ -1606,10 +1730,11 @@ void drawEmoPage() {
     }
   } else if (currentMood == MOOD_CAT_EYES) {
     drawCatEarsAndWhiskers(C_EYE_GOLD);
+    int slitW = 10 + (int)(sin(now / 400.0) * 4.0);
     for (int i = 0; i < 2; i++) {
       int cx = (i == 0) ? 68 : 172;
       display.fillCircle(cx, 110, 28, C_EYE_GOLD);
-      display.fillRoundRect(cx - 6 + (int)(leftEye.pupilX * 0.8), 88, 12, 44, 6, C_BG);
+      display.fillRoundRect(cx - slitW / 2 + (int)(leftEye.pupilX * 0.8), 88, slitW, 44, slitW / 2, C_BG);
     }
   } else if (currentMood == MOOD_CAT_PURR) {
     drawCatEarsAndWhiskers(C_PINK);
@@ -1658,11 +1783,172 @@ void drawEmoPage() {
       display.fillTriangle(cx, 114 - rB, cx - 10, 114, cx + 10, 114, C_PINK); display.fillTriangle(cx, 114 + rB, cx - 10, 114, cx + 10, 114, C_PINK);
       display.fillTriangle(cx - rB, 114, cx, 104, cx, 124, C_PINK); display.fillTriangle(cx + rB, 114, cx, 104, cx, 124, C_PINK);
     }
+  } else if (currentMood == MOOD_G_CRAZY) {
+    int off = (int)(sin(now / 130.0) * 8.0);
+    display.fillCircle(68, 110 + off, 35, C_EYE_CYAN); display.fillCircle(68 - off, 110, 14, C_BG);
+    display.fillCircle(172, 110 - off, 20, C_PINK); display.fillCircle(172 + off, 110, 8, C_BG);
+  } else if (currentMood == MOOD_G_PARTY) {
+    for (int i = 0; i < 2; i++) {
+      int cx = (i == 0) ? 68 : 172;
+      display.fillCircle(cx, 112, 26, C_YELLOW); display.fillCircle(cx, 112, 12, C_BG);
+    }
+    uint16_t pCols[4] = { C_PINK, C_EYE_CYAN, C_GREEN, C_ORANGE };
+    for (int k = 0; k < 10; k++) {
+      int px = 20 + ((k * 37 + now / 12) % 200);
+      int py = 30 + ((k * 53 + now / 9) % 160);
+      display.fillRect(px, py, 5, 5, pCols[k % 4]);
+    }
+  } else if (currentMood == MOOD_G_LAUGH_XD) {
+    for (int k = -2; k <= 2; k++) {
+      display.drawLine(42, 86 + k, 88, 112 + k, C_YELLOW); display.drawLine(88, 112 + k, 42, 138 + k, C_YELLOW);
+      display.drawLine(198, 86 + k, 152, 112 + k, C_YELLOW); display.drawLine(152, 112 + k, 198, 138 + k, C_YELLOW);
+    }
+  } else if (currentMood == MOOD_G_DANCE_BARS) {
+    for (int b = 0; b < 8; b++) {
+      int h = 16 + abs((int)(sin(now / 140.0 + b * 0.9) * 58));
+      display.fillRoundRect(22 + b * 25, 150 - h, 18, h, 4, (b % 2 == 0) ? C_EYE_CYAN : C_PINK);
+    }
+  } else if (currentMood == MOOD_G_WINK_STAR) {
+    display.fillRoundRect(34, 108, 66, 10, 4, C_EYE_GOLD);
+    display.fillTriangle(172, 76, 146, 122, 198, 122, C_EYE_GOLD);
+    display.fillTriangle(172, 138, 146, 92, 198, 92, C_EYE_GOLD);
+  } else if (currentMood == MOOD_G_GLARE_NARROW) {
+    display.fillRoundRect(28, 104, 78, 16, 4, C_ORANGE);
+    display.fillRoundRect(134, 104, 78, 16, 4, C_ORANGE);
+    display.fillRect(58, 106, 18, 12, C_BG);
+    display.fillRect(164, 106, 18, 12, C_BG);
+  }
+// =========================================================================
+// ПРОШИВКА KOT-BATON V4.0 COLOR — КУСОК 9-4 (ОТРИСОВКА ЭМОЦИЙ, ЧАСТЬ 2)
+// =========================================================================
+  else if (currentMood == MOOD_G_FIRE_EYES) {
+    int fl = (int)(sin(now / 90.0) * 6.0);
+    for (int i = 0; i < 2; i++) {
+      int cx = (i == 0) ? 68 : 172;
+      display.fillCircle(cx, 122, 26, C_RED);
+      display.fillTriangle(cx - 26, 122, cx + 26, 122, cx + fl, 72, C_RED);
+      display.fillTriangle(cx - 14, 122, cx + 14, 122, cx - fl, 88, C_YELLOW);
+    }
+  } else if (currentMood == MOOD_G_SKULL_CROSS) {
+    for (int i = 0; i < 2; i++) {
+      int cx = (i == 0) ? 68 : 172;
+      display.drawCircle(cx, 112, 30, C_RED);
+      for (int k = -2; k <= 2; k++) {
+        display.drawLine(cx - 18 + k, 94, cx + 18 + k, 130, C_RED);
+        display.drawLine(cx + 18 + k, 94, cx - 18 + k, 130, C_RED);
+      }
+    }
+  } else if (currentMood == MOOD_G_ROLL_EYES) {
+    for (int i = 0; i < 2; i++) {
+      int cx = (i == 0) ? 68 : 172;
+      display.fillCircle(cx, 112, 32, C_ORANGE);
+      display.fillCircle(cx, 88, 13, C_BG);
+    }
+  } else if (currentMood == MOOD_G_MOON_DREAM) {
+    for (int i = 0; i < 2; i++) {
+      int cx = (i == 0) ? 68 : 172;
+      display.fillCircle(cx, 112, 28, C_BLUE);
+      display.fillCircle(cx + 12, 104, 24, C_BG);
+    }
+  } else if (currentMood == MOOD_G_CLOUD_DREAM) {
+    display.drawBitmap(52, 96, bmp_clouds, 32, 32, C_BLUE);
+    display.drawBitmap(156, 96, bmp_clouds, 32, 32, C_BLUE);
+  } else if (currentMood == MOOD_G_MATRIX_RAIN) {
+    for (int colX = 24; colX <= 216; colX += 16) {
+      int yTop = 50 + ((colX * 7 + now / 10) % 110);
+      display.fillRect(colX, yTop, 6, 28, C_GREEN);
+      display.fillRect(colX, yTop + 22, 6, 6, C_WHITE);
+    }
+  } else if (currentMood == MOOD_G_TARGET_LOCK) {
+    for (int i = 0; i < 2; i++) {
+      int cx = (i == 0) ? 68 : 172;
+      display.drawCircle(cx, 112, 32, C_RED); display.drawCircle(cx, 112, 16, C_RED);
+      display.drawLine(cx - 38, 112, cx + 38, 112, C_RED);
+      display.drawLine(cx, 74, cx, 150, C_RED);
+    }
+  } else if (currentMood == MOOD_G_RADAR_CIRCLE) {
+    float ang = now / 300.0;
+    for (int i = 0; i < 2; i++) {
+      int cx = (i == 0) ? 68 : 172;
+      display.drawCircle(cx, 112, 32, C_GREEN); display.drawCircle(cx, 112, 18, C_GREEN);
+      display.drawLine(cx, 112, cx + (int)(cos(ang) * 32), 112 + (int)(sin(ang) * 32), C_GREEN);
+    }
+  } else if (currentMood == MOOD_G_BATTERY_LOW) {
+    for (int i = 0; i < 2; i++) {
+      int bx = (i == 0) ? 36 : 140;
+      display.drawRect(bx, 90, 62, 44, C_GREEN); display.fillRect(bx + 62, 102, 6, 20, C_GREEN);
+      int bars = 1 + ((now / 400) % 3);
+      for (int b = 0; b < bars; b++) display.fillRect(bx + 6 + b * 18, 96, 14, 32, C_GREEN);
+    }
+  } else if (currentMood == MOOD_G_LASER_BEAM) {
+    display.fillRoundRect(20, 102, 200, 20, 8, C_RED);
+    int lx = 26 + (int)((sin(now / 180.0) + 1.0) * 84.0);
+    display.fillRect(lx, 105, 24, 14, C_WHITE);
+  } else if (currentMood == MOOD_G_DOUBLE_HEART) {
+    for (int i = 0; i < 2; i++) {
+      int cx = (i == 0) ? 68 : 172;
+      drawMiniHeartAt(cx, 96, 30, C_PINK);
+      drawMiniHeartAt(cx, 102, 16, C_BG);
+    }
+  } else if (currentMood == MOOD_G_LOVE_STRUCK) {
+    drawMiniHeartAt(120, 96, 42, C_PINK);
+    display.drawLine(44, 152, 196, 68, C_YELLOW);
+    display.drawLine(45, 153, 197, 69, C_YELLOW);
+    display.fillTriangle(196, 68, 182, 70, 192, 82, C_YELLOW);
+  } else if (currentMood == MOOD_G_KISS_WINK) {
+    display.fillRoundRect(34, 108, 64, 10, 4, C_PINK);
+    display.fillCircle(172, 110, 28, C_PINK); display.fillCircle(172, 110, 12, C_BG);
+    drawMiniHeartAt(120, 158, 12, C_RED);
+  } else if (currentMood == MOOD_G_CAT_YARN) {
+    drawCatEarsAndWhiskers(C_EYE_GOLD);
+    int bx = 120 + (int)(sin(now / 350.0) * 65.0);
+    for (int i = 0; i < 2; i++) {
+      int cx = (i == 0) ? 68 : 172;
+      display.fillCircle(cx, 108, 26, C_EYE_GOLD);
+      display.fillCircle(cx + (bx - 120) / 8, 114, 11, C_BG);
+    }
+    display.fillCircle(bx, 186, 14, C_PINK);
+    display.drawCircle(bx, 186, 14, C_WHITE);
+  } else if (currentMood == MOOD_G_CAT_NIGHT) {
+    drawCatEarsAndWhiskers(C_GREEN);
+    for (int i = 0; i < 2; i++) {
+      int cx = (i == 0) ? 68 : 172;
+      display.fillCircle(cx, 110, 28, C_GREEN);
+      display.fillRoundRect(cx - 3, 86, 6, 48, 3, C_BG);
+    }
+  } else if (currentMood == MOOD_G_CAT_SHOCK) {
+    drawCatEarsAndWhiskers(C_EYE_GOLD);
+    for (int i = 0; i < 2; i++) {
+      int cx = (i == 0) ? 68 : 172;
+      display.fillCircle(cx, 110, 30, C_EYE_GOLD);
+      display.fillCircle(cx, 110, 7, C_BG);
+    }
+  } else if (currentMood == MOOD_G_CAT_LOVE) {
+    drawCatEarsAndWhiskers(C_PINK);
+    drawMiniHeartAt(68, 98, 24, C_PINK);
+    drawMiniHeartAt(172, 98, 24, C_PINK);
+  } else if (currentMood == MOOD_G_CAT_WINK) {
+    drawCatEarsAndWhiskers(C_EYE_GOLD);
+    display.fillCircle(68, 110, 28, C_EYE_GOLD);
+    display.fillRoundRect(62, 88, 12, 44, 6, C_BG);
+    display.fillRoundRect(144, 106, 56, 8, 4, C_EYE_GOLD);
+  } else if (currentMood == MOOD_G_CAT_ROYAL) {
+    drawCatEarsAndWhiskers(C_EYE_GOLD);
+    for (int i = 0; i < 2; i++) {
+      int cx = (i == 0) ? 68 : 172;
+      display.fillCircle(cx, 110, 26, C_EYE_GOLD);
+      display.fillCircle(cx, 110, 12, C_BG);
+      display.fillCircle(cx + 5, 105, 4, C_WHITE);
+    }
   } else if (currentMood == MOOD_CYCLOPS) {
     rightEye.w = rightEye.targetW = 0; drawUltraProEye(leftEye, true);
   } else {
     drawUltraProEye(leftEye, true); drawUltraProEye(rightEye, false);
-    if (currentMood == MOOD_CRY) display.drawBitmap(50, 162 + (now / 120) % 16, bmp_tiny_drop, 8, 8, C_BLUE);
+    if (currentMood == MOOD_CRY || currentMood == MOOD_G_YAWN_TEAR) display.drawBitmap(50, 162 + (now / 120) % 16, bmp_tiny_drop, 8, 8, C_BLUE);
+    if (currentMood == MOOD_G_SHY_BLUSH) {
+      display.fillRoundRect(26, 152, 26, 10, 4, C_PINK);
+      display.fillRoundRect(188, 152, 26, 10, 4, C_PINK);
+    }
   }
 
   if ((tamaHunger < 20 || tamaHappy < 20) && ((now / 600) % 2 == 0)) {
@@ -1671,7 +1957,7 @@ void drawEmoPage() {
 
   if (now < charBannerUntil) {
     display.fillRoundRect(10, 198, 220, 30, 8, C_DARK_CARD);
-    display.drawRoundRect(10, 198, 220, 30, 8, getMoodEyeColor(currentMood));
+    display.drawRoundRect(10, 198, 220, 30, 8, col);
     u8g2_for_adafruit_gfx.setFont(u8g2_font_6x12_t_cyrillic);
     u8g2_for_adafruit_gfx.setFontMode(1);
     u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
@@ -1685,6 +1971,8 @@ void drawEmoPage() {
     if (robotCharacter == CHAR_CAT)      u8g2_for_adafruit_gfx.print("ХАРАКТЕР: КОТ");
   }
 }
+
+
 // =========================================================================
 // ПРОШИВКА KOT-BATON V4.0 COLOR — КУСОК 10
 // =========================================================================
@@ -2577,12 +2865,12 @@ void drawScreensaverMode() {
     }
   }
 // =========================================================================
-// ПРОШИВКА KOT-BATON V4.0 COLOR — КУСОК 15А-2
+// ПРОШИВКА KOT-BATON V4.0 COLOR — КУСОК 15А-2-1 (ЗАСТАВКИ И ПРАЗДНИКИ 1)
 // =========================================================================
   else if (screensaverType == 2) {
     static float bx = 40, by = 50, vx = 2.6, vy = 2.1;
     static uint16_t dvdCol = C_EYE_CYAN;
-    uint16_t cols[] = { C_EYE_CYAN, C_PINK, C_YELLOW, C_GREEN, C_ORANGE };
+    uint16_t cols[5] = { C_EYE_CYAN, C_PINK, C_YELLOW, C_GREEN, C_ORANGE };
     const int boxW = 128, boxH = 28;
     bx += vx; by += vy;
     if (bx <= 4 || bx >= (240 - boxW - 4)) { vx = -vx; dvdCol = cols[random(0, 5)]; }
@@ -2648,24 +2936,125 @@ void drawScreensaverMode() {
     display.drawLine((int)oldX, (int)oldY, (int)px, (int)py, C_ORANGE);
     display.fillCircle((int)px, (int)py, 8, C_YELLOW);
   } else {
-    u8g2_for_adafruit_gfx.setFont(u8g2_font_6x12_t_cyrillic);
+    u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
     u8g2_for_adafruit_gfx.setFontMode(1);
-    u8g2_for_adafruit_gfx.setForegroundColor(C_YELLOW);
-    if (holidayCode == 1) { u8g2_for_adafruit_gfx.setCursor(76, 125); u8g2_for_adafruit_gfx.print("С НОВЫМ ГОДОМ!"); }
-    else if (holidayCode == 5) { u8g2_for_adafruit_gfx.setCursor(74, 125); u8g2_for_adafruit_gfx.print("С РОЖДЕСТВОМ!"); }
-    else if (holidayCode == 2) { u8g2_for_adafruit_gfx.setCursor(76, 125); u8g2_for_adafruit_gfx.print("С 23 ФЕВРАЛЯ!"); }
-    else if (holidayCode == 3) {
-      display.drawBitmap(44, 112, bmp_heart, 16, 16, C_PINK);
-      display.drawBitmap(180, 112, bmp_heart, 16, 16, C_PINK);
+
+    if (holidayCode == 1) {
+      for (int s = 0; s < 18; s++) {
+        int sx = (s * 43 + now / 35) % 236 + 2;
+        int sy = (s * 29 + now / 18) % 210 + 24;
+        display.fillCircle(sx, sy, (s % 3 == 0) ? 2 : 1, C_WHITE);
+      }
+      int fwPhase = (now / 40) % 32;
+      uint16_t fwCols[3] = { C_YELLOW, C_PINK, C_EYE_CYAN };
+      for (int b = 0; b < 3; b++) {
+        int fx = 46 + b * 74, fy = 54 + (b % 2) * 18;
+        uint16_t fc = fwCols[(b + (now / 1280)) % 3];
+        for (int a = 0; a < 8; a++) {
+          float ang = a * 0.785;
+          display.drawLine(fx, fy, fx + (int)(cos(ang) * fwPhase), fy + (int)(sin(ang) * fwPhase), fc);
+        }
+      }
+      display.fillRoundRect(14, 114, 212, 52, 12, C_DARK_CARD);
+      display.drawRoundRect(14, 114, 212, 52, 12, C_YELLOW);
+      u8g2_for_adafruit_gfx.setForegroundColor(C_YELLOW);
+      u8g2_for_adafruit_gfx.setCursor(46, 146);
+      u8g2_for_adafruit_gfx.print("С НОВЫМ ГОДОМ!");
+
+    } else if (holidayCode == 5) {
+      int pulse = 18 + (int)(sin(now / 180.0) * 5.0);
+      display.drawLine(120 - pulse, 58, 120 + pulse, 58, C_YELLOW);
+      display.drawLine(120, 58 - pulse - 6, 120, 58 + pulse + 6, C_YELLOW);
+      display.drawLine(120 - pulse / 2, 58 - pulse / 2, 120 + pulse / 2, 58 + pulse / 2, C_EYE_GOLD);
+      display.drawLine(120 + pulse / 2, 58 - pulse / 2, 120 - pulse / 2, 58 + pulse / 2, C_EYE_GOLD);
+      display.fillCircle(120, 58, 5, C_WHITE);
+      for (int s = 0; s < 16; s++) {
+        int sx = (s * 51) % 232 + 4;
+        int sy = (s * 37 + now / 22) % 200 + 28;
+        display.drawPixel(sx, sy, C_EYE_CYAN);
+      }
+      display.fillRoundRect(14, 114, 212, 52, 12, C_DARK_CARD);
+      display.drawRoundRect(14, 114, 212, 52, 12, C_EYE_CYAN);
+      u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
+      u8g2_for_adafruit_gfx.setCursor(52, 146);
+      u8g2_for_adafruit_gfx.print("С РОЖДЕСТВОМ!");
+
+    } else if (holidayCode == 2) {
+      int r = 24 + (int)(sin(now / 200.0) * 3.0);
+      display.fillTriangle(120, 42 - r / 3, 120 - r, 78, 120 + r, 78, C_RED);
+      display.fillTriangle(120, 90 + r / 3, 120 - r, 54, 120 + r, 54, C_RED);
+      display.fillRoundRect(14, 114, 212, 52, 12, C_DARK_CARD);
+      display.drawRoundRect(14, 114, 212, 52, 12, C_RED);
+      u8g2_for_adafruit_gfx.setForegroundColor(C_YELLOW);
+      u8g2_for_adafruit_gfx.setCursor(52, 146);
+      u8g2_for_adafruit_gfx.print("С 23 ФЕВРАЛЯ!");
+
+    } else if (holidayCode == 3) {
+      for (int h = 0; h < 7; h++) {
+        int hx = 24 + h * 32;
+        int hy = 220 - ((h * 39 + now / 16) % 190);
+        uint16_t hc = (h % 2 == 0) ? C_PINK : C_RED;
+        display.fillCircle(hx - 4, hy, 4, hc);
+        display.fillCircle(hx + 4, hy, 4, hc);
+        display.fillTriangle(hx - 8, hy + 1, hx + 8, hy + 1, hx, hy + 10, hc);
+      }
+      display.fillRoundRect(20, 110, 200, 54, 12, C_DARK_CARD);
+      display.drawRoundRect(20, 110, 200, 54, 12, C_PINK);
       u8g2_for_adafruit_gfx.setForegroundColor(C_PINK);
-      u8g2_for_adafruit_gfx.setCursor(88, 125); u8g2_for_adafruit_gfx.print("С 8 МАРТА!");
+      u8g2_for_adafruit_gfx.setCursor(70, 143);
+      u8g2_for_adafruit_gfx.print("С 8 МАРТА!");
     }
-    else if (holidayCode == 4) { u8g2_for_adafruit_gfx.setForegroundColor(C_RED); u8g2_for_adafruit_gfx.setCursor(70, 125); u8g2_for_adafruit_gfx.print("С ДНЁМ ПОБЕДЫ!"); }
-    else if (holidayCode == 6) { u8g2_for_adafruit_gfx.setForegroundColor(C_EYE_CYAN); u8g2_for_adafruit_gfx.setCursor(70, 125); u8g2_for_adafruit_gfx.print("С ДНЁМ РОССИИ!"); }
-    else if (holidayCode == 7) {
-      display.drawBitmap(112, 86, bmp_crown, 16, 16, C_YELLOW);
+// =========================================================================
+// ПРОШИВКА KOT-BATON V4.0 COLOR — КУСОК 15А-2-2 (ПРАЗДНИКИ 2 И ЧАСЫ)
+// =========================================================================
+    else if (holidayCode == 4) {
+      int rS = (now / 35) % 34;
+      uint16_t sCol[3] = { C_RED, C_YELLOW, C_ORANGE };
+      for (int k = 0; k < 12; k++) {
+        float a = k * 0.523;
+        display.fillCircle(120 + (int)(cos(a) * rS), 64 + (int)(sin(a) * rS), 2, sCol[k % 3]);
+      }
+      display.fillRoundRect(14, 110, 212, 52, 12, C_DARK_CARD);
+      display.drawRoundRect(14, 110, 212, 52, 12, C_ORANGE);
+      u8g2_for_adafruit_gfx.setForegroundColor(C_RED);
+      u8g2_for_adafruit_gfx.setCursor(46, 142);
+      u8g2_for_adafruit_gfx.print("С ДНЁМ ПОБЕДЫ!");
+      display.fillRect(20, 184, 200, 22, C_ORANGE);
+      display.fillRect(20, 188, 200, 3, C_BG);
+      display.fillRect(20, 194, 200, 3, C_BG);
+      display.fillRect(20, 200, 200, 3, C_BG);
+
+    } else if (holidayCode == 6) {
+      for (int x = 30; x < 210; x++) {
+        int wave = (int)(sin(x * 0.06 + now / 180.0) * 5.0);
+        display.drawFastVLine(x, 42 + wave, 14, C_WHITE);
+        display.drawFastVLine(x, 56 + wave, 14, C_BLUE);
+        display.drawFastVLine(x, 70 + wave, 14, C_RED);
+      }
+      display.fillRoundRect(14, 114, 212, 52, 12, C_DARK_CARD);
+      display.drawRoundRect(14, 114, 212, 52, 12, C_EYE_CYAN);
+      u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
+      u8g2_for_adafruit_gfx.setCursor(46, 146);
+      u8g2_for_adafruit_gfx.print("С ДНЁМ РОССИИ!");
+
+    } else if (holidayCode == 7) {
+      uint16_t cCols[4] = { C_YELLOW, C_PINK, C_EYE_CYAN, C_GREEN };
+      for (int c = 0; c < 14; c++) {
+        int cx = (c * 47 + now / 20) % 230 + 5;
+        int cy = (c * 31 + now / 14) % 200 + 25;
+        display.fillRect(cx, cy, 5, 5, cCols[c % 4]);
+      }
+      display.fillTriangle(86, 68, 96, 44, 108, 68, C_EYE_GOLD);
+      display.fillTriangle(154, 68, 144, 44, 132, 68, C_EYE_GOLD);
+      display.drawBitmap(112, 42, bmp_crown, 16, 16, C_YELLOW);
+      display.fillRoundRect(10, 104, 220, 68, 12, C_DARK_CARD);
+      display.drawRoundRect(10, 104, 220, 68, 12, C_EYE_GOLD);
       u8g2_for_adafruit_gfx.setForegroundColor(C_EYE_GOLD);
-      u8g2_for_adafruit_gfx.setCursor(44, 125); u8g2_for_adafruit_gfx.print("С ДНЁМ РОЖДЕНИЯ, БАТОН!");
+      u8g2_for_adafruit_gfx.setCursor(42, 132);
+      u8g2_for_adafruit_gfx.print("С ДНЁМ РОЖДЕНИЯ,");
+      u8g2_for_adafruit_gfx.setForegroundColor(C_YELLOW);
+      u8g2_for_adafruit_gfx.setCursor(62, 158);
+      u8g2_for_adafruit_gfx.print("КОТ-БАТОН!");
     }
   }
 
@@ -2685,6 +3074,7 @@ void drawScreensaverMode() {
     display.setCursor(160, 15); display.print(saverDateStr);
   }
 }
+
 // =========================================================================
 // ПРОШИВКА KOT-BATON V4.0 COLOR — КУСОК 15Б-1
 // =========================================================================
@@ -3105,7 +3495,7 @@ void processTouchSensor() {
   prevStableState = pinState;
 }
 // =========================================================================
-// ПРОШИВКА KOT-BATON V4.0 COLOR — КУСОК 16В (ФИНАЛ)
+// ПРОШИВКА KOT-BATON V4.0 COLOR — КУСОК 16В-1 (SETUP И ПЕРЕВОРОТ ЭКРАНА)
 // =========================================================================
 void setup() {
   Serial.begin(115200);
@@ -3121,7 +3511,7 @@ void setup() {
 
   SPI.begin(TFT_SCLK, -1, TFT_MOSI, TFT_CS);
   tft.init(SCREEN_WIDTH, SCREEN_HEIGHT, SPI_MODE3);
-  tft.setRotation(0);
+  tft.setRotation(2);
   tft.fillScreen(C_BG);
 
   u8g2_for_adafruit_gfx.begin(display);
@@ -3148,7 +3538,9 @@ void setup() {
   lastUserInteraction = millis();
   lastRandomMood = millis();
 }
-
+// =========================================================================
+// ПРОШИВКА KOT-BATON V4.0 COLOR — КУСОК 16В-2 (LOOP — ФИНАЛ)
+// =========================================================================
 void loop() {
   unsigned long now = millis();
 
