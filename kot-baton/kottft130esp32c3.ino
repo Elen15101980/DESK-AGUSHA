@@ -3495,7 +3495,7 @@ void processTouchSensor() {
   prevStableState = pinState;
 }
 // =========================================================================
-// ПРОШИВКА KOT-BATON V4.0 COLOR — КУСОК 16В-1 (SETUP И ПЕРЕВОРОТ ЭКРАНА)
+// ПРОШИВКА KOT-BATON V4.0 COLOR — КУСОК 16В (ИСПРАВЛЕННЫЕ SETUP И LOOP)
 // =========================================================================
 void setup() {
   Serial.begin(115200);
@@ -3505,13 +3505,14 @@ void setup() {
   pinMode(BUZZER_PIN, OUTPUT);
   delay(50);
 
+  // ШИМ-канал 0 для подсветки TFT_BLK
   ledcSetup(0, 5000, 8);
   ledcAttachPin(TFT_BLK, 0);
   ledcWrite(0, 255);
 
   SPI.begin(TFT_SCLK, -1, TFT_MOSI, TFT_CS);
   tft.init(SCREEN_WIDTH, SCREEN_HEIGHT, SPI_MODE3);
-  tft.setRotation(2);
+  tft.setRotation(0); // ИСПРАВЛЕНО: 0 для дисплея со штырями СВЕРХУ (если перевёрнуто — верните 2)
   tft.fillScreen(C_BG);
 
   u8g2_for_adafruit_gfx.begin(display);
@@ -3538,9 +3539,7 @@ void setup() {
   lastUserInteraction = millis();
   lastRandomMood = millis();
 }
-// =========================================================================
-// ПРОШИВКА KOT-BATON V4.0 COLOR — КУСОК 16В-2 (LOOP — ФИНАЛ)
-// =========================================================================
+
 void loop() {
   unsigned long now = millis();
 
@@ -3567,6 +3566,15 @@ void loop() {
 
   processTouchSensor();
   updateTamagotchiNeeds();
+
+  // 1. ИСПРАВЛЕНО: Автоматическое ночное приглушение подсветки экрана (21:30 - 06:30)
+  static int lastNightState = -1;
+  int currentNightState = isSilentNightTime() ? 1 : 0;
+  if (currentNightState != lastNightState) {
+    lastNightState = currentNightState;
+    highBrightness = (currentNightState == 0);
+    ledcWrite(0, highBrightness ? 255 : 25);
+  }
 
   if (pendingChatRequest) {
     String q = pendingChatText;
@@ -3611,7 +3619,20 @@ void loop() {
   }
 
   now = millis();
-  if (!autoScreensaverActive && (now >= lastUserInteraction) && (now - lastUserInteraction > SCREENSAVER_IDLE_MS)) {
+  unsigned long idleElapsed = (now >= lastUserInteraction) ? (now - lastUserInteraction) : 0;
+
+  // 2. ИСПРАВЛЕНО: Автовозврат с любых экранов и подэкранов на мордочку кота через 35 сек
+  if (!autoScreensaverActive && idleElapsed > 35000UL) {
+    if (currentPage != 0 || clockSubPage != 0 || weatherSubPage != 0 || calMonthOffset != 0) {
+      currentPage = 0;
+      clockSubPage = 0;
+      weatherSubPage = 0;
+      calMonthOffset = 0;
+    }
+  }
+
+  // 3. Переход в скринсейвер через 90 сек бездействия
+  if (!autoScreensaverActive && idleElapsed > SCREENSAVER_IDLE_MS) {
     autoScreensaverActive = true;
     lastScreensaverSwitch = now;
     screensaverType = getNextUniqueSaver(getHolidayScreenCode() > 0 ? 9 : 8);
