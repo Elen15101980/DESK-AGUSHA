@@ -1649,7 +1649,7 @@ void updatePhysicsAndMood() {
   }
   leftEye.update(); rightEye.update();
 }
-// =========================================================================
+/// =========================================================================
 // ПРОШИВКА KOT-BATON V4.0 COLOR — БЛОК 12Б-1 ИЗ 16: КАОЭМОДЗИ И ГЛАЗА (1/2)
 // =========================================================================
 void drawKaomojiFace(int mood) {
@@ -1704,7 +1704,6 @@ void drawEmoPage() {
   updatePhysicsAndMood();
   unsigned long now = millis();
 
-  // Верхние декоративные значки эмоций
   if (currentMood == MOOD_LOVE || currentMood == MOOD_BLUSH_HAPPY || currentMood == MOOD_CAT_PURR)
     display.drawBitmap(104, 12, bmp_heart, 16, 16, C_RED);
   else if (currentMood == MOOD_SLEEPY || currentMood == MOOD_TIRED || currentMood == MOOD_CAT_SLEEP)
@@ -1837,12 +1836,10 @@ void drawEmoPage() {
     if (currentMood == MOOD_CRY) display.fillCircle(48, 168 + (now / 120) % 16, 5, C_BLUE);
   }
 
-  // Индикатор голода/скуки Тамагочи в углу
   if ((tamaHunger < 20 || tamaHappy < 20) && ((now / 600) % 2 == 0)) {
     display.drawBitmap(10, 12, bmp_heart, 16, 16, C_RED);
   }
 
-  // Баннер смены характера внизу экрана (крупный шрифт 9x15)
   if (now < charBannerUntil) {
     display.fillRect(6, 202, 228, 28, C_BG);
     display.drawRoundRect(6, 202, 228, 28, 6, C_CYAN);
