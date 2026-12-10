@@ -2995,116 +2995,187 @@ void setupWebServerRoutes() {
   server.begin();
 }
 // =========================================================================
-// ПРОШИВКА KOT-BATON V4.0 COLOR — КУСОК 16Б (ЖЕСТЫ + ЗАСТАВКИ)
+// ПРОШИВКА KOT-BATON V4.0 COLOR — КУСОК 16А
 // =========================================================================
-void handleSingleTapAction() {
-  if (currentPage == 0) {
-    currentMood = getNextCharacterMood();
-    affectionLevel = min(100, affectionLevel + 1);
-    saveAffection();
-    playTapSound();
-  } else if (currentPage == 1) { clockSubPage = (clockSubPage + 1) % 2; playTapSound(); }
-  else if (currentPage == 2) { weatherSubPage = (weatherSubPage + 1) % 2; playTapSound(); }
-  else if (currentPage == 3) { pendingJokeRequest = true; playTapSound(); }
-  else if (currentPage == 4) { pendingCustomArtPrompt = ""; pendingCatArtRequest = true; playTapSound(); }
-  else if (currentPage == 5) startRpsGame();
-  else if (currentPage == 6) { if (tamaSleeping) toggleSleepTamagotchi(); else feedTamagotchi(); }
-  else if (currentPage == 7) { calMonthOffset++; playTapSound(); }
-  else if (currentPage == 8) rollDiceD6();
-  else if (currentPage == 9) flipCoin();
-  else if (currentPage == 10) rollDicePoly(false);
-  else if (currentPage == 11) { rateUsdRub = 0.0; lastRatesUpdate = 0; playTapSound(); }
-  else playTapSound();
-}
+bool pendingJokeRequest = false;
+bool pendingCatArtRequest = false;
+bool touchLocked = false;
 
-void handleDoubleTapAction() {
-  if (currentPage == 6) playWithTamagotchi();
-  else if (currentPage == 10) rollDicePoly(true);
-  else {
+void handleWebCmd() {
+  lastUserInteraction = millis();
+  autoScreensaverActive = false;
+
+  if (server.hasArg("page")) {
+    currentPage = constrain(server.arg("page").toInt(), 0, TOTAL_PAGES - 1);
+    playTapSound();
+  }
+  if (server.hasArg("mood")) {
+    currentPage = 0;
+    currentMood = getNextCharacterMood();
+    playTapSound();
+  }
+  if (server.hasArg("char")) {
+    currentPage = 0;
+    setRobotCharacter(server.arg("char").toInt());
+    charBannerUntil = millis() + 2500UL;
+    playHappySound();
+  }
+  if (server.hasArg("sound")) {
+    playRandomMelody();
+  }
+  if (server.hasArg("bright")) {
     highBrightness = !highBrightness;
     ledcWrite(0, highBrightness ? 255 : 65);
     playTapSound();
   }
-}
-
-void handleTripleTapAction() {
-  if (currentPage == 6) toggleSleepTamagotchi();
-  else {
-    currentPage = 0;
-    setRobotCharacter(robotCharacter + 1);
-    charBannerUntil = millis() + 2500UL;
-    playHappySound();
+  if (server.hasArg("mute")) {
+    soundMuted = !soundMuted;
+    prefs.begin("kotbaton", false);
+    prefs.putBool("muted", soundMuted);
+    prefs.end();
+    if (!soundMuted) playTapSound();
+    server.send(200, "text/plain", soundMuted ? "MUTED" : "UNMUTED");
+    return;
   }
-}
-
-void processTouchSensor() {
-  if (touchLocked) { tapCounter = 0; return; }
-
-  unsigned long now = millis();
-  static bool idleLevelKnown = false;
-  static int idleLevel = LOW;
-  static unsigned long lastDebounceTime = 0;
-  static bool prevStableState = false;
-
-  int rawRead = digitalRead(TOUCH_PIN);
-  if (!idleLevelKnown) { idleLevel = rawRead; idleLevelKnown = true; }
-
-  bool rawPressed = (rawRead != idleLevel);
-  if (rawPressed != lastPinState) {
-    lastDebounceTime = now;
-    lastPinState = rawPressed;
-  }
-  if ((now - lastDebounceTime) < 45) return;
-
-  bool pinState = rawPressed;
-  if (pinState && !prevStableState) {
-    pressStartTime = now;
-    isLongPressHandled = false;
-  }
-
-  if (pinState && !isLongPressHandled && (now - pressStartTime >= LONG_PRESS_TIME)) {
-    isLongPressHandled = true;
+  if (server.hasArg("touch")) {
+    touchLocked = !touchLocked;
     tapCounter = 0;
-    lastUserInteraction = now;
-
-    if (autoScreensaverActive) {
-      autoScreensaverActive = false;
-      currentPage = 0;
-      playHappySound();
-      prevStableState = pinState;
-      return;
-    }
-
-    currentPage = (currentPage + 1) % TOTAL_PAGES;
-    if (currentPage == 1) clockSubPage = 0;
-    else if (currentPage == 2) weatherSubPage = 0;
-    else if (currentPage == 5 && !rpsSpinning) startRpsGame();
-    else if (currentPage == 8 && !diceD6Spin) rollDiceD6();
-    else if (currentPage == 9 && !coinSpin) flipCoin();
-    else if (currentPage == 10 && !dicePolySpin) rollDicePoly(false);
-    else playTapSound();
+    playTapSound();
+    server.send(200, "text/plain", touchLocked ? "LOCKED" : "UNLOCKED");
+    return;
   }
+  if (server.hasArg("feed")) { currentPage = 6; feedTamagotchi(); }
+  if (server.hasArg("play")) { currentPage = 6; playWithTamagotchi(); }
+  if (server.hasArg("sleep")) { currentPage = 6; toggleSleepTamagotchi(); }
+  if (server.hasArg("joke")) { currentPage = 3; pendingJokeRequest = true; }
+  if (server.hasArg("cat")) { currentPage = 4; pendingCustomArtPrompt = ""; pendingCatArtRequest = true; }
+  if (server.hasArg("rps")) { currentPage = 5; playTapSound(); }
+  if (server.hasArg("d6")) { currentPage = 8; playTapSound(); }
+  if (server.hasArg("coin")) { currentPage = 9; playTapSound(); }
+  if (server.hasArg("dpoly")) { currentPage = 10; playTapSound(); }
+  if (server.hasArg("dpoly_sw")) rollDicePoly(true);
+  if (server.hasArg("saver")) {
+    autoScreensaverActive = true;
+    lastScreensaverSwitch = millis();
+    screensaverType = getNextUniqueSaver(getHolidayScreenCode() > 0 ? 9 : 8);
+    playTapSound();
+  }
+  if (server.hasArg("resetwifi")) {
+    prefs.begin("kotbaton", false);
+    prefs.remove("ssid");
+    prefs.remove("pass");
+    prefs.end();
+    server.send(200, "text/plain", "OK");
+    delay(500);
+    ESP.restart();
+    return;
+  }
+  server.send(200, "text/plain", "OK");
+}
 
-  if (!pinState && prevStableState) {
-    bool wasTap = !isLongPressHandled && (now - pressStartTime >= 45);
-    if (autoScreensaverActive) {
-      if (wasTap) { autoScreensaverActive = false; lastUserInteraction = now; playTapSound(); }
-    } else if (wasTap) {
-      tapCounter++;
-      lastTapTime = now;
-      lastUserInteraction = now;
+void handleWebChat() {
+  lastUserInteraction = millis();
+  autoScreensaverActive = false;
+  if (server.hasArg("text")) {
+    pendingChatText = server.arg("text");
+    pendingChatText.trim();
+    if (pendingChatText.length() > 0) {
+      pendingChatRequest = true;
+      currentPage = 3;
+      aiThought = "Думаю над ответом...";
     }
   }
-
-  if (tapCounter > 0 && !pinState && (now - lastTapTime > DOUBLE_TAP_DELAY)) {
-    int count = tapCounter;
-    tapCounter = 0;
-    if (count == 1) handleSingleTapAction();
-    else if (count == 2) handleDoubleTapAction();
-    else handleTripleTapAction();
-  }
-  prevStableState = pinState;
+  server.send(200, "text/plain", "OK");
 }
+
+void handleWebStatus() {
+  bool busy = pendingChatRequest || pendingJokeRequest || pendingCatArtRequest;
+  JSONVar obj;
+  obj["busy"] = busy;
+  obj["text"] = aiThought;
+  obj["error"] = lastAiError;
+  server.send(200, "application/json", JSON.stringify(obj));
+}
+
+void handleCustomArt() {
+  lastUserInteraction = millis();
+  autoScreensaverActive = false;
+  if (server.hasArg("prompt")) {
+    pendingCustomArtPrompt = server.arg("prompt");
+    pendingCustomArtPrompt.trim();
+    currentPage = 4;
+    pendingCatArtRequest = true;
+  }
+  server.send(200, "text/plain", "OK");
+}
+
+void handleGetKey() {
+  int prov = server.hasArg("prov") ? server.arg("prov").toInt() : 0;
+  prefs.begin("kotbaton", true);
+  String k = prefs.getString(("key_" + String(prov)).c_str(), "");
+  prefs.end();
+  server.send(200, "text/plain", k);
+}
+
+void handleSaveKey() {
+  int prov = server.hasArg("prov") ? server.arg("prov").toInt() : 0;
+  String k = server.hasArg("key") ? server.arg("key") : "";
+  k.trim();
+  aiProvider = prov;
+  aiApiKey = k;
+  gigaAccessToken = "";
+  prefs.begin("kotbaton", false);
+  prefs.putInt("ai_prov", aiProvider);
+  prefs.putString(("key_" + String(aiProvider)).c_str(), aiApiKey);
+  prefs.putString("ai_key", aiApiKey);
+  prefs.end();
+  server.send(200, "text/plain; charset=utf-8", aiApiKey.isEmpty() ? "Ключ очищен" : "Ключ сохранён!");
+}
+
+void handleSaveCity() {
+  String newCity = server.hasArg("city") ? server.arg("city") : "";
+  String newTz = server.hasArg("tz") ? server.arg("tz") : "";
+  newCity.trim();
+  newTz.trim();
+  if (newCity.length() > 0) {
+    city = newCity;
+    if (newTz.length() > 0) tzString = newTz;
+    cachedCoordsCity = "";
+    saveConfig(wifiSsid, wifiPass, city, tzString);
+    lastWeatherUpdate = 0;
+    server.send(200, "text/plain; charset=utf-8", "Город сохранён: " + city);
+  } else {
+    server.send(400, "text/plain; charset=utf-8", "Пустой город");
+  }
+}
+
+void handleSaveWifi() {
+  String s = server.hasArg("ssid") ? server.arg("ssid") : "";
+  String p = server.hasArg("pass") ? server.arg("pass") : "";
+  s.trim();
+  if (s.length() > 0) {
+    saveConfig(s, p, city, tzString);
+    server.send(200, "text/plain; charset=utf-8", "OK");
+    delay(800);
+    ESP.restart();
+  } else {
+    server.send(400, "text/plain; charset=utf-8", "Empty SSID");
+  }
+}
+
+void setupWebServerRoutes() {
+  server.on("/", HTTP_GET, handleAppPage);
+  server.on("/cmd", HTTP_GET, handleWebCmd);
+  server.on("/chat", HTTP_GET, handleWebChat);
+  server.on("/status", HTTP_GET, handleWebStatus);
+  server.on("/customart", HTTP_GET, handleCustomArt);
+  server.on("/getkey", HTTP_GET, handleGetKey);
+  server.on("/savekey", HTTP_GET, handleSaveKey);
+  server.on("/savecity", HTTP_GET, handleSaveCity);
+  server.on("/savewifi", HTTP_GET, handleSaveWifi);
+  server.begin();
+}
+
 // =========================================================================
 // ПРОШИВКА KOT-BATON V4.0 COLOR — КУСОК 16В (ФИНАЛ)
 // =========================================================================
