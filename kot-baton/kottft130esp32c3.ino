@@ -2647,13 +2647,13 @@ void drawScreensaverMode() {
   }
 }
 // =========================================================================
-// ПРОШИВКА KOT-BATON V4.0 COLOR — КУСОК 15Б-1 (ПОСЛЕ КУСКА 15А)
+// ПРОШИВКА KOT-BATON V4.0 COLOR — КУСОК 15Б-1 (ПОТОКОВАЯ ОТПРАВКА)
 // =========================================================================
 void handleAppPage() {
-  String html;
-  html.reserve(7200);
+  server.setContentLength(CONTENT_LENGTH_UNKNOWN);
+  server.send(200, "text/html; charset=utf-8", "");
 
-  html += F("<!DOCTYPE html><html lang='ru'><head>"
+  server.sendContent(F("<!DOCTYPE html><html lang='ru'><head>"
     "<meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no'>"
     "<title>Kot-Baton App</title><style>"
     "body{font-family:sans-serif;background:#0f172a;color:#f8fafc;margin:0;padding:12px;max-width:480px;margin:auto}"
@@ -2672,45 +2672,47 @@ void handleAppPage() {
     "#reply{margin-top:8px;padding:10px;border-radius:9px;background:#0f172a;border:1px solid #334155;font-size:14px;color:#e0f2fe;min-height:46px;white-space:pre-wrap;word-wrap:break-word}"
     ".err-box{margin-top:8px;padding:9px;border-radius:9px;background:#450a0a;border:1px solid #ef4444;color:#fecaca;font-size:13px;display:none}"
     ".st-txt{margin-top:6px;font-size:13px;color:#38bdf8}"
-    "</style></head><body><h2>Kot-Baton App</h2>"
+    "</style></head><body><h2>Kot-Baton App</h2>"));
 
-    "<div class='card'><div class='title'>Чат с Котом-Батоном</div>"
+  String chunk;
+  chunk.reserve(1600);
+  chunk += F("<div class='card'><div class='title'>Чат с Котом-Батоном</div>"
     "<textarea id='msg' placeholder='Напишите вопрос для Кота-Батона...' onkeydown=\"if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendChat();}\"></textarea>"
     "<button class='accent send-btn' onclick='sendChat()'>Отправить сообщение</button>"
     "<div id='reply'>");
-  html += htmlEscape(aiThought);
-  html += F("</div><div id='aiErrBox' class='err-box'></div></div>"
-
+  chunk += htmlEscape(aiThought);
+  chunk += F("</div><div id='aiErrBox' class='err-box'></div></div>"
     "<div class='card'><div class='title'>API-ключ нейросети (ИИ)</div><div class='row'><select id='prov' onchange='loadProvKey()'>");
-  html += (aiProvider == 0) ? F("<option value='0' selected>Z.ai GLM-4.5-Flash (Бесплатно)</option>") : F("<option value='0'>Z.ai GLM-4.5-Flash (Бесплатно)</option>");
-  html += (aiProvider == 3) ? F("<option value='3' selected>GigaChat (Сбер)</option>") : F("<option value='3'>GigaChat (Сбер)</option>");
-  html += (aiProvider == 1) ? F("<option value='1' selected>DeepSeek</option>") : F("<option value='1'>DeepSeek</option>");
-  html += (aiProvider == 2) ? F("<option value='2' selected>Alibaba Qwen</option>") : F("<option value='2'>Alibaba Qwen</option>");
-  html += F("</select></div><div class='row'><input id='apikey' type='text' placeholder='Вставьте API-ключ сюда...' value='");
-  html += htmlEscape(aiApiKey);
-  html += F("'><button class='tama' style='width:auto;padding:0 14px' onclick='saveKey()'>Сохранить</button></div><div id='keyStatus' class='st-txt'>");
-  html += aiApiKey.isEmpty() ? F("Ключ не задан (офлайн-режим)") : F("Ключ сохранён в памяти");
-  html += F("</div></div>"
-
-    "<div class='card'><div class='title'>Тамагочи Кот-Батон</div><div class='grid3'>"
-    "<button class='tama' onclick=\"cmd('feed=1')\">Покормить</button>"
-    "<button class='tama' onclick=\"cmd('play=1')\">Погладить</button>"
-    "<button class='tama' onclick=\"cmd('sleep=1')\">Спать/Будить</button>"
-    "</div></div>");
+  chunk += (aiProvider == 0) ? F("<option value='0' selected>Z.ai GLM-4.5-Flash (Бесплатно)</option>") : F("<option value='0'>Z.ai GLM-4.5-Flash (Бесплатно)</option>");
+  chunk += (aiProvider == 3) ? F("<option value='3' selected>GigaChat (Сбер)</option>") : F("<option value='3'>GigaChat (Сбер)</option>");
+  chunk += (aiProvider == 1) ? F("<option value='1' selected>DeepSeek</option>") : F("<option value='1'>DeepSeek</option>");
+  chunk += (aiProvider == 2) ? F("<option value='2' selected>Alibaba Qwen</option>") : F("<option value='2'>Alibaba Qwen</option>");
+  chunk += F("</select></div><div class='row'><input id='apikey' type='text' placeholder='Вставьте API-ключ сюда...' value='");
+  chunk += htmlEscape(aiApiKey);
+  chunk += F("'><button class='tama' style='width:auto;padding:0 14px' onclick='saveKey()'>Сохранить</button></div><div id='keyStatus' class='st-txt'>");
+  chunk += aiApiKey.isEmpty() ? F("Ключ не задан (офлайн-режим)") : F("Ключ сохранён в памяти");
+  chunk += F("</div></div>");
+  server.sendContent(chunk);
 // =========================================================================
 // ПРОШИВКА KOT-BATON V4.0 COLOR — КУСОК 15Б-2
 // =========================================================================
-  html += F("<div class='card'><div class='title'>Глаза и звук</div><div class='grid'>"
+  chunk = F("<div class='card'><div class='title'>Тамагочи Кот-Батон</div><div class='grid3'>"
+    "<button class='tama' onclick=\"cmd('feed=1')\">Покормить</button>"
+    "<button class='tama' onclick=\"cmd('play=1')\">Погладить</button>"
+    "<button class='tama' onclick=\"cmd('sleep=1')\">Спать/Будить</button>"
+    "</div></div>"
+    "<div class='card'><div class='title'>Глаза и звук</div><div class='grid'>"
     "<button class='accent' onclick=\"cmd('mood=1')\">Сменить глаза</button>"
     "<button onclick=\"cmd('sound=1')\">Мелодия</button>"
     "<button onclick=\"cmd('bright=1')\">Яркость</button>"
     "<button id='muteBtn' class='");
-  html += soundMuted ? F("mute") : F("tama");
-  html += F("' onclick='toggleMute()'>");
-  html += soundMuted ? F("Звук: ВЫКЛ") : F("Звук: ВКЛ");
-  html += F("</button></div></div>"
+  chunk += soundMuted ? F("mute") : F("tama");
+  chunk += F("' onclick='toggleMute()'>");
+  chunk += soundMuted ? F("Звук: ВЫКЛ") : F("Звук: ВКЛ");
+  chunk += F("</button></div></div>");
+  server.sendContent(chunk);
 
-    "<div class='card'><div class='title'>Все 14 экранов и скринсейвер</div><div class='grid3'>"
+  server.sendContent(F("<div class='card'><div class='title'>Все 14 экранов и скринсейвер</div><div class='grid3'>"
     "<button onclick=\"cmd('page=0')\">0. Глаза</button>"
     "<button onclick=\"cmd('page=1')\">1. Часы</button>"
     "<button onclick=\"cmd('page=2')\">2. Погода</button>"
@@ -2729,11 +2731,9 @@ void handleAppPage() {
     "<button onclick=\"cmd('dpoly_sw=1')\">Сменить D12/D20</button>"
     "<button class='accent' onclick=\"cmd('saver=1')\">Скринсейвер</button>"
     "</div></div>"
-
     "<div class='card'><div class='title'>Свой рисунок для ИИ (Пиксель-арт)</div>"
     "<div class='row'><input id='artPromptIn' placeholder='Что нарисовать? (напр. сова, меч, череп)'></div>"
     "<button class='accent' style='width:100%' onclick='genCustomArt()'>Нарисовать на экране</button></div>"
-
     "<div class='card'><div class='title'>Характер Кота-Батона (7 режимов)</div><div class='grid3'>"
     "<button class='tama' onclick=\"cmd('char=0')\">Дружелюбный</button>"
     "<button class='tama' onclick=\"cmd('char=1')\">Весельчак</button>"
@@ -2743,11 +2743,11 @@ void handleAppPage() {
     "<button class='tama' onclick=\"cmd('char=5')\">Романтик</button>"
     "</div><div style='margin-top:8px'>"
     "<button class='tama' style='width:100%' onclick=\"cmd('char=6')\">Кот (10 мордочек)</button>"
-    "</div></div>");
+    "</div></div>"));
 // =========================================================================
 // ПРОШИВКА KOT-BATON V4.0 COLOR — КУСОК 15Б-3
 // =========================================================================
-  html += F("<div class='card'><div class='title'>Город и погода</div>"
+  chunk = F("<div class='card'><div class='title'>Город и погода</div>"
     "<div class='row'><select id='cityPreset' onchange='pickPreset()'>"
     "<option value=''>-- Быстрый выбор города --</option>"
     "<option value='Magnitogorsk|YEKT-5'>Магнитогорск (UTC+5)</option>"
@@ -2761,22 +2761,22 @@ void handleAppPage() {
     "<option value='Novosibirsk|NOVT-7'>Новосибирск (UTC+7)</option>"
     "</select></div>"
     "<div class='row'><input id='cityIn' placeholder='Город' value='");
-  html += htmlEscape(city);
-  html += F("'><input id='tzIn' style='max-width:100px' placeholder='TZ' value='");
-  html += htmlEscape(tzString);
-  html += F("'></div><button class='tama' style='width:100%' onclick='saveCity()'>Применить город</button>"
+  chunk += htmlEscape(city);
+  chunk += F("'><input id='tzIn' style='max-width:100px' placeholder='TZ' value='");
+  chunk += htmlEscape(tzString);
+  chunk += F("'></div><button class='tama' style='width:100%' onclick='saveCity()'>Применить город</button>"
     "<div id='cityStatus' class='st-txt'></div></div>"
-
     "<div class='card'><div class='title'>Настройка Wi-Fi и перезагрузка</div>"
     "<div class='row'><input id='wifiSsidIn' placeholder='Имя сети Wi-Fi (SSID)' value='");
-  html += htmlEscape(wifiSsid);
-  html += F("'></div><div class='row'><input id='wifiPassIn' type='text' placeholder='Пароль от Wi-Fi...' value='");
-  html += htmlEscape(wifiPass);
-  html += F("'></div><button class='accent' style='width:100%' onclick='saveWifi()'>Сохранить Wi-Fi и перезагрузить</button>"
+  chunk += htmlEscape(wifiSsid);
+  chunk += F("'></div><div class='row'><input id='wifiPassIn' type='text' placeholder='Пароль от Wi-Fi...' value='");
+  chunk += htmlEscape(wifiPass);
+  chunk += F("'></div><button class='accent' style='width:100%' onclick='saveWifi()'>Сохранить Wi-Fi и перезагрузить</button>"
     "<div id='wifiStatus' class='st-txt'></div>"
-    "<button class='danger' style='width:100%;margin-top:8px' onclick='resetWifi()'>Сбросить Wi-Fi (режим точки доступа)</button></div>"
+    "<button class='danger' style='width:100%;margin-top:8px' onclick='resetWifi()'>Сбросить Wi-Fi (режим точки доступа)</button></div>");
+  server.sendContent(chunk);
 
-    "<script>"
+  server.sendContent(F("<script>"
     "let isWaitingChat=false;"
     "function cmd(q){if(q==='joke=1')document.getElementById('reply').innerText='Генерирую шутку...';fetch('/cmd?'+q+'&t='+Date.now());}"
     "async function genCustomArt(){let p=document.getElementById('artPromptIn').value.trim();if(!p)return;document.getElementById('artPromptIn').value='';await fetch('/customart?prompt='+encodeURIComponent(p));}"
@@ -2790,10 +2790,11 @@ void handleAppPage() {
     "async function saveWifi(){let s=document.getElementById('wifiSsidIn').value.trim();let p=document.getElementById('wifiPassIn').value;if(!s){alert('Введите имя сети Wi-Fi!');return;}document.getElementById('wifiStatus').innerText='Сохранено! Робот перезагружается...';try{await fetch('/savewifi?ssid='+encodeURIComponent(s)+'&pass='+encodeURIComponent(p));}catch(e){}}"
     "function resetWifi(){if(confirm('Сбросить Wi-Fi и открыть меню выбора сетей?'))fetch('/cmd?resetwifi=1');}"
     "setInterval(async()=>{if(isWaitingChat)return;try{let d=await(await fetch('/status?t='+Date.now())).json();if(!d.busy)updateAiUi(d);}catch(e){}},2500);"
-    "</script></body></html>");
+    "</script></body></html>"));
 
-  server.send(200, "text/html; charset=utf-8", html);
+  server.sendContent("");
 }
+
 // =========================================================================
 // ПРОШИВКА KOT-BATON V4.0 COLOR — КУСОК 16А (ПОСЛЕ КУСКА 15Б-3)
 // =========================================================================
@@ -3035,7 +3036,6 @@ void handleSingleTapAction() {
     lastRatesUpdate = 0;
     playTapSound();
   } else {
-    currentPage = (currentPage + 1) % TOTAL_PAGES;
     playTapSound();
   }
 }
@@ -3045,16 +3045,10 @@ void handleDoubleTapAction() {
     playWithTamagotchi();
   } else if (currentPage == 10) {
     rollDicePoly(true);
-  } else if (currentPage == 7 && calMonthOffset != 0) {
-    calMonthOffset = 0;
-    playTapSound();
   } else {
-    currentPage = (currentPage + 1) % TOTAL_PAGES;
-    if (currentPage == 5 && !rpsSpinning) startRpsGame();
-    else if (currentPage == 8 && !diceD6Spin) rollDiceD6();
-    else if (currentPage == 9 && !coinSpin) flipCoin();
-    else if (currentPage == 10 && !dicePolySpin) rollDicePoly(false);
-    else playTapSound();
+    highBrightness = !highBrightness;
+    ledcWrite(0, highBrightness ? 255 : 65);
+    playTapSound();
   }
 }
 
@@ -3078,6 +3072,7 @@ void processTouchSensor() {
     isLongPressHandled = false;
     if (autoScreensaverActive) {
       autoScreensaverActive = false;
+      currentPage = 0;
       ignoreReleaseAfterWake = true;
       lastUserInteraction = now;
       playTapSound();
@@ -3088,12 +3083,14 @@ void processTouchSensor() {
     isLongPressHandled = true;
     tapCounter = 0;
     lastUserInteraction = now;
-    if (currentPage == 0) {
-      playRandomMelody();
-    } else {
-      currentPage = 0;
-      playHappySound();
-    }
+    currentPage = (currentPage + 1) % TOTAL_PAGES;
+    if (currentPage == 1) clockSubPage = 0;
+    else if (currentPage == 2) weatherSubPage = 0;
+    else if (currentPage == 5 && !rpsSpinning) startRpsGame();
+    else if (currentPage == 8 && !diceD6Spin) rollDiceD6();
+    else if (currentPage == 9 && !coinSpin) flipCoin();
+    else if (currentPage == 10 && !dicePolySpin) rollDicePoly(false);
+    else playTapSound();
   }
 
   if (!pinState && lastPinState) {
@@ -3115,142 +3112,4 @@ void processTouchSensor() {
   }
 
   lastPinState = pinState;
-}
-// =========================================================================
-// ПРОШИВКА KOT-BATON V4.0 COLOR — КУСОК 16В (ФИНАЛ)
-// =========================================================================
-void setup() {
-  Serial.begin(115200);
-  randomSeed(esp_random());
-
-  pinMode(TOUCH_PIN, INPUT);
-  pinMode(BUZZER_PIN, OUTPUT);
-
-  ledcSetup(0, 5000, 8);
-  ledcAttachPin(TFT_BLK, 0);
-  ledcWrite(0, 255);
-
-  SPI.begin(TFT_SCLK, -1, TFT_MOSI, TFT_CS);
-  tft.init(SCREEN_WIDTH, SCREEN_HEIGHT, SPI_MODE3);
-  tft.setRotation(0);
-  tft.fillScreen(C_BG);
-
-  u8g2_for_adafruit_gfx.begin(display);
-
-  leftEye.init(32, 74, 72, 76);
-  rightEye.init(136, 74, 72, 76);
-
-  loadConfig();
-  loadTamagotchi();
-  setRobotCharacter(CHAR_CAT);
-
-  if (smartConnectWiFi(false)) {
-    configTime(0, 0, ntpServer1, ntpServer2, ntpServer3);
-    MDNS.begin("kotbaton");
-    setupWebServerRoutes();
-    showWebAppAddressScreen();
-    getWeatherAndForecast();
-    lastWeatherUpdate = millis();
-  } else if (isOfflineMode) {
-    offlineThoughtIdx = getNextUniqueThoughtIdx();
-    aiThought = getOfflineThoughtByIdx(offlineThoughtIdx);
-  }
-
-  lastUserInteraction = millis();
-  lastRandomMood = millis();
-}
-
-void loop() {
-  unsigned long now = millis();
-
-  if (inConfigMode || (!isOfflineMode && WiFi.status() == WL_CONNECTED)) {
-    server.handleClient();
-  }
-  if (inConfigMode) {
-    delay(5);
-    return;
-  }
-
-  processTouchSensor();
-  updateTamagotchiNeeds();
-
-  if (pendingChatRequest) {
-    pendingChatRequest = false;
-    String q = pendingChatText;
-    pendingChatText = "";
-    String prompt = "Ты милый и остроумный робот Кот-Батон. Ответь коротко (1-2 предложения, без смайлов и разметки) на сообщение: " + q;
-    String ans = askAiAssistant(prompt, 18000, true, 260);
-    if (ans.length() > 0) {
-      aiThought = ans;
-      playHappySound();
-    } else if (lastAiError.length() > 0) {
-      aiThought = "Ошибка ИИ: " + lastAiError;
-    }
-    lastUserInteraction = millis();
-  }
-
-  if (pendingJokeRequest) {
-    pendingJokeRequest = false;
-    fetchAiThought();
-    lastUserInteraction = millis();
-  }
-
-  if (pendingCatArtRequest) {
-    pendingCatArtRequest = false;
-    String subj = pendingCustomArtPrompt;
-    pendingCustomArtPrompt = "";
-    fetchAiCatArt(subj);
-    lastUserInteraction = millis();
-  }
-
-  if (!isOfflineMode && WiFi.status() == WL_CONNECTED && (now - lastWeatherUpdate > 1800000UL)) {
-    lastWeatherUpdate = now;
-    getWeatherAndForecast();
-  }
-
-  struct tm tNow;
-  if (getFastLocalTime(&tNow)) {
-    if (tNow.tm_min == 0 && tNow.tm_sec < 3 && tNow.tm_hour != lastChimeHour) {
-      lastChimeHour = tNow.tm_hour;
-      playHourlyMelody();
-    }
-  }
-
-  if (!autoScreensaverActive && (now - lastUserInteraction > SCREENSAVER_IDLE_MS)) {
-    autoScreensaverActive = true;
-    lastScreensaverSwitch = now;
-    screensaverType = getNextUniqueSaver(getHolidayScreenCode() > 0 ? 9 : 8);
-  }
-
-  if (!autoScreensaverActive && currentPage == 0 && (now - lastRandomMood > AUTO_EYE_SHUFFLE_MS)) {
-    lastRandomMood = now;
-    currentMood = getNextCharacterMood();
-  }
-
-  display.fillScreen(C_BG);
-
-  if (autoScreensaverActive) {
-    drawScreensaverMode();
-  } else {
-    switch (currentPage) {
-      case 0:  drawEmoPage(); break;
-      case 1:  if (clockSubPage == 0) drawClock(); else drawWorldClock(); break;
-      case 2:  if (weatherSubPage == 0) drawWeatherCard(); else drawForecastPage(); break;
-      case 3:  drawAiThoughtPage(); break;
-      case 4:  drawAiCatPage(); break;
-      case 5:  drawRpsPage(); break;
-      case 6:  drawTamagotchiPage(); break;
-      case 7:  drawCalendarPage(); break;
-      case 8:  drawDiceD6Page(); break;
-      case 9:  drawCoinPage(); break;
-      case 10: drawDicePolyPage(); break;
-      case 11: drawCurrencyPage(); break;
-      case 12: drawMoonPhasePage(); break;
-      case 13: drawTodayInfoPage(); break;
-      default: currentPage = 0; drawEmoPage(); break;
-    }
-  }
-
-  pushFrame();
-  delay(16);
 }
