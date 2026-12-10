@@ -3388,7 +3388,7 @@ void setupWebServerRoutes() {
 }
 
 // =========================================================================
-// ПРОШИВКА KOT-BATON V4.0 COLOR — КУСОК 16Б (ЖЕСТЫ + ЗАСТАВКИ)
+// ПРОШИВКА KOT-BATON V4.0 COLOR — КУСОК 16Б (ЖЕСТЫ И СЕНСОР TTP223)
 // =========================================================================
 void handleSingleTapAction() {
   if (currentPage == 0) {
@@ -3402,7 +3402,7 @@ void handleSingleTapAction() {
   else if (currentPage == 4) { pendingCustomArtPrompt = ""; pendingCatArtRequest = true; playTapSound(); }
   else if (currentPage == 5) startRpsGame();
   else if (currentPage == 6) { if (tamaSleeping) toggleSleepTamagotchi(); else feedTamagotchi(); }
-  else if (currentPage == 7) { calMonthOffset++; playTapSound(); }
+  else if (currentPage == 7) { calMonthOffset = (calMonthOffset + 1) % 12; playTapSound(); }
   else if (currentPage == 8) rollDiceD6();
   else if (currentPage == 9) flipCoin();
   else if (currentPage == 10) rollDicePoly(false);
@@ -3471,6 +3471,7 @@ void processTouchSensor() {
     currentPage = (currentPage + 1) % TOTAL_PAGES;
     if (currentPage == 1) clockSubPage = 0;
     else if (currentPage == 2) weatherSubPage = 0;
+    else if (currentPage == 7) calMonthOffset = 0;
     playTapSound();
   }
 
@@ -3494,6 +3495,7 @@ void processTouchSensor() {
   }
   prevStableState = pinState;
 }
+
 // =========================================================================
 // ПРОШИВКА KOT-BATON V4.0 COLOR — КУСОК 16В (ИСПРАВЛЕННЫЕ SETUP И LOOP)
 // =========================================================================
