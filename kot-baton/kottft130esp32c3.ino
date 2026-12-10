@@ -2814,186 +2814,7 @@ void handleAppPage() {
   page += F("';loadProvKey();};setInterval(async()=>{if(isWaitingChat)return;try{let d=await(await fetch('/status?t='+Date.now(),{cache:'no-store'})).json();if(!d.busy)updateAiUi(d);}catch(e){}},3000);</script></body></html>");
   server.send(200, "text/html; charset=utf-8", page);
 }
-// =========================================================================
-// ПРОШИВКА KOT-BATON V4.0 COLOR — КУСОК 16А
-// =========================================================================
-bool pendingJokeRequest = false;
-bool pendingCatArtRequest = false;
-bool touchLocked = false;
 
-void handleWebCmd() {
-  lastUserInteraction = millis();
-  autoScreensaverActive = false;
-
-  if (server.hasArg("page")) {
-    currentPage = constrain(server.arg("page").toInt(), 0, TOTAL_PAGES - 1);
-    playTapSound();
-  }
-  if (server.hasArg("mood")) {
-    currentPage = 0;
-    currentMood = getNextCharacterMood();
-    playTapSound();
-  }
-  if (server.hasArg("char")) {
-    currentPage = 0;
-    setRobotCharacter(server.arg("char").toInt());
-    charBannerUntil = millis() + 2500UL;
-    playHappySound();
-  }
-  if (server.hasArg("sound")) {
-    playRandomMelody();
-  }
-  if (server.hasArg("bright")) {
-    highBrightness = !highBrightness;
-    ledcWrite(0, highBrightness ? 255 : 65);
-    playTapSound();
-  }
-  if (server.hasArg("mute")) {
-    soundMuted = !soundMuted;
-    prefs.begin("kotbaton", false);
-    prefs.putBool("muted", soundMuted);
-    prefs.end();
-    if (!soundMuted) playTapSound();
-    server.send(200, "text/plain", soundMuted ? "MUTED" : "UNMUTED");
-    return;
-  }
-  if (server.hasArg("touch")) {
-    touchLocked = !touchLocked;
-    tapCounter = 0;
-    playTapSound();
-    server.send(200, "text/plain", touchLocked ? "LOCKED" : "UNLOCKED");
-    return;
-  }
-  if (server.hasArg("feed")) { currentPage = 6; feedTamagotchi(); }
-  if (server.hasArg("play")) { currentPage = 6; playWithTamagotchi(); }
-  if (server.hasArg("sleep")) { currentPage = 6; toggleSleepTamagotchi(); }
-  if (server.hasArg("joke")) { currentPage = 3; pendingJokeRequest = true; }
-  if (server.hasArg("cat")) { currentPage = 4; pendingCustomArtPrompt = ""; pendingCatArtRequest = true; }
-  if (server.hasArg("rps")) startRpsGame();
-  if (server.hasArg("d6")) rollDiceD6();
-  if (server.hasArg("coin")) flipCoin();
-  if (server.hasArg("dpoly")) rollDicePoly(false);
-  if (server.hasArg("dpoly_sw")) rollDicePoly(true);
-  if (server.hasArg("saver")) {
-    autoScreensaverActive = true;
-    lastScreensaverSwitch = millis();
-    screensaverType = getNextUniqueSaver(getHolidayScreenCode() > 0 ? 9 : 8);
-    playTapSound();
-  }
-  if (server.hasArg("resetwifi")) {
-    prefs.begin("kotbaton", false);
-    prefs.remove("ssid");
-    prefs.remove("pass");
-    prefs.end();
-    server.send(200, "text/plain", "OK");
-    delay(500);
-    ESP.restart();
-    return;
-  }
-  server.send(200, "text/plain", "OK");
-}
-void handleWebChat() {
-  lastUserInteraction = millis();
-  autoScreensaverActive = false;
-  if (server.hasArg("text")) {
-    pendingChatText = server.arg("text");
-    pendingChatText.trim();
-    if (pendingChatText.length() > 0) {
-      pendingChatRequest = true;
-      currentPage = 3;
-      aiThought = "Думаю над ответом...";
-    }
-  }
-  server.send(200, "text/plain", "OK");
-}
-
-void handleWebStatus() {
-  bool busy = pendingChatRequest || pendingJokeRequest || pendingCatArtRequest;
-  JSONVar obj;
-  obj["busy"] = busy;
-  obj["text"] = aiThought;
-  obj["error"] = lastAiError;
-  server.send(200, "application/json", JSON.stringify(obj));
-}
-
-void handleCustomArt() {
-  lastUserInteraction = millis();
-  autoScreensaverActive = false;
-  if (server.hasArg("prompt")) {
-    pendingCustomArtPrompt = server.arg("prompt");
-    pendingCustomArtPrompt.trim();
-    currentPage = 4;
-    pendingCatArtRequest = true;
-  }
-  server.send(200, "text/plain", "OK");
-}
-
-void handleGetKey() {
-  int prov = server.hasArg("prov") ? server.arg("prov").toInt() : 0;
-  prefs.begin("kotbaton", true);
-  String k = prefs.getString(("key_" + String(prov)).c_str(), "");
-  prefs.end();
-  server.send(200, "text/plain", k);
-}
-
-void handleSaveKey() {
-  int prov = server.hasArg("prov") ? server.arg("prov").toInt() : 0;
-  String k = server.hasArg("key") ? server.arg("key") : "";
-  k.trim();
-  aiProvider = prov;
-  aiApiKey = k;
-  gigaAccessToken = "";
-  prefs.begin("kotbaton", false);
-  prefs.putInt("ai_prov", aiProvider);
-  prefs.putString(("key_" + String(aiProvider)).c_str(), aiApiKey);
-  prefs.putString("ai_key", aiApiKey);
-  prefs.end();
-  server.send(200, "text/plain; charset=utf-8", aiApiKey.isEmpty() ? "Ключ очищен" : "Ключ сохранён!");
-}
-
-void handleSaveCity() {
-  String newCity = server.hasArg("city") ? server.arg("city") : "";
-  String newTz = server.hasArg("tz") ? server.arg("tz") : "";
-  newCity.trim();
-  newTz.trim();
-  if (newCity.length() > 0) {
-    city = newCity;
-    if (newTz.length() > 0) tzString = newTz;
-    cachedCoordsCity = "";
-    saveConfig(wifiSsid, wifiPass, city, tzString);
-    lastWeatherUpdate = 0;
-    server.send(200, "text/plain; charset=utf-8", "Город сохранён: " + city);
-  } else {
-    server.send(400, "text/plain; charset=utf-8", "Пустой город");
-  }
-}
-
-void handleSaveWifi() {
-  String s = server.hasArg("ssid") ? server.arg("ssid") : "";
-  String p = server.hasArg("pass") ? server.arg("pass") : "";
-  s.trim();
-  if (s.length() > 0) {
-    saveConfig(s, p, city, tzString);
-    server.send(200, "text/plain; charset=utf-8", "OK");
-    delay(800);
-    ESP.restart();
-  } else {
-    server.send(400, "text/plain; charset=utf-8", "Empty SSID");
-  }
-}
-
-void setupWebServerRoutes() {
-  server.on("/", HTTP_GET, handleAppPage);
-  server.on("/cmd", HTTP_GET, handleWebCmd);
-  server.on("/chat", HTTP_GET, handleWebChat);
-  server.on("/status", HTTP_GET, handleWebStatus);
-  server.on("/customart", HTTP_GET, handleCustomArt);
-  server.on("/getkey", HTTP_GET, handleGetKey);
-  server.on("/savekey", HTTP_GET, handleSaveKey);
-  server.on("/savecity", HTTP_GET, handleSaveCity);
-  server.on("/savewifi", HTTP_GET, handleSaveWifi);
-  server.begin();
-}
 // =========================================================================
 // ПРОШИВКА KOT-BATON V4.0 COLOR — КУСОК 16А
 // =========================================================================
@@ -3282,4 +3103,157 @@ void processTouchSensor() {
     else handleTripleTapAction();
   }
   prevStableState = pinState;
+}
+// =========================================================================
+// ПРОШИВКА KOT-BATON V4.0 COLOR — КУСОК 16В (ФИНАЛ)
+// =========================================================================
+void setup() {
+  Serial.begin(115200);
+  randomSeed(esp_random());
+
+  pinMode(TOUCH_PIN, INPUT);
+  pinMode(BUZZER_PIN, OUTPUT);
+  delay(50);
+
+  ledcSetup(0, 5000, 8);
+  ledcAttachPin(TFT_BLK, 0);
+  ledcWrite(0, 255);
+
+  SPI.begin(TFT_SCLK, -1, TFT_MOSI, TFT_CS);
+  tft.init(SCREEN_WIDTH, SCREEN_HEIGHT, SPI_MODE3);
+  tft.setRotation(0);
+  tft.fillScreen(C_BG);
+
+  u8g2_for_adafruit_gfx.begin(display);
+
+  leftEye.init(32, 74, 72, 76);
+  rightEye.init(136, 74, 72, 76);
+
+  loadConfig();
+  loadTamagotchi();
+  setRobotCharacter(CHAR_CAT);
+
+  if (smartConnectWiFi(false)) {
+    configTime(0, 0, ntpServer1, ntpServer2, ntpServer3);
+    MDNS.begin("kotbaton");
+    setupWebServerRoutes();
+    showWebAppAddressScreen();
+    getWeatherAndForecast();
+    lastWeatherUpdate = millis();
+  } else if (isOfflineMode) {
+    offlineThoughtIdx = getNextUniqueThoughtIdx();
+    aiThought = getOfflineThoughtByIdx(offlineThoughtIdx);
+  }
+
+  lastUserInteraction = millis();
+  lastRandomMood = millis();
+}
+
+void loop() {
+  unsigned long now = millis();
+
+  static unsigned long lastWifiRetry = 0;
+  if (!inConfigMode && isOfflineMode && !wifiSsid.isEmpty() && (now - lastWifiRetry > 600000UL)) {
+    lastWifiRetry = now;
+    if (smartConnectWiFi(true)) {
+      isOfflineMode = false;
+      configTime(0, 0, ntpServer1, ntpServer2, ntpServer3);
+      MDNS.begin("kotbaton");
+      setupWebServerRoutes();
+      getWeatherAndForecast();
+      lastWeatherUpdate = millis();
+    }
+  }
+
+  if (inConfigMode || (!isOfflineMode && WiFi.status() == WL_CONNECTED)) {
+    server.handleClient();
+  }
+  if (inConfigMode) {
+    delay(5);
+    return;
+  }
+
+  processTouchSensor();
+  updateTamagotchiNeeds();
+
+  if (pendingChatRequest) {
+    String q = pendingChatText;
+    pendingChatText = "";
+    String prompt = "Ты милый и остроумный робот Кот-Батон. Ответь коротко (1-2 предложения, без смайлов и разметки) на сообщение: " + q;
+    String ans = askAiAssistant(prompt, 10000, true, 260);
+    if (ans.length() > 0) {
+      aiThought = ans;
+      playHappySound();
+    } else if (lastAiError.length() > 0) {
+      aiThought = "Ошибка ИИ: " + lastAiError;
+    }
+    pendingChatRequest = false;
+    lastUserInteraction = millis();
+  }
+
+  if (pendingJokeRequest) {
+    fetchAiThought();
+    pendingJokeRequest = false;
+    lastUserInteraction = millis();
+  }
+
+  if (pendingCatArtRequest) {
+    String subj = pendingCustomArtPrompt;
+    pendingCustomArtPrompt = "";
+    fetchAiCatArt(subj);
+    pendingCatArtRequest = false;
+    lastUserInteraction = millis();
+  }
+
+  if (!isOfflineMode && WiFi.status() == WL_CONNECTED && (now - lastWeatherUpdate > 1800000UL)) {
+    lastWeatherUpdate = now;
+    getWeatherAndForecast();
+  }
+
+  struct tm tNow;
+  if (getFastLocalTime(&tNow)) {
+    if (tNow.tm_min == 0 && tNow.tm_sec < 3 && tNow.tm_hour != lastChimeHour) {
+      lastChimeHour = tNow.tm_hour;
+      playHourlyMelody();
+    }
+  }
+
+  now = millis();
+  if (!autoScreensaverActive && (now >= lastUserInteraction) && (now - lastUserInteraction > SCREENSAVER_IDLE_MS)) {
+    autoScreensaverActive = true;
+    lastScreensaverSwitch = now;
+    screensaverType = getNextUniqueSaver(getHolidayScreenCode() > 0 ? 9 : 8);
+  }
+
+  if (!autoScreensaverActive && currentPage == 0 && (now - lastRandomMood > AUTO_EYE_SHUFFLE_MS)) {
+    lastRandomMood = now;
+    currentMood = getNextCharacterMood();
+  }
+
+  display.fillScreen(C_BG);
+
+  if (autoScreensaverActive) {
+    drawScreensaverMode();
+  } else {
+    switch (currentPage) {
+      case 0:  drawEmoPage(); break;
+      case 1:  if (clockSubPage == 0) drawClock(); else drawWorldClock(); break;
+      case 2:  if (weatherSubPage == 0) drawWeatherCard(); else drawForecastPage(); break;
+      case 3:  drawAiThoughtPage(); break;
+      case 4:  drawAiCatPage(); break;
+      case 5:  drawRpsPage(); break;
+      case 6:  drawTamagotchiPage(); break;
+      case 7:  drawCalendarPage(); break;
+      case 8:  drawDiceD6Page(); break;
+      case 9:  drawCoinPage(); break;
+      case 10: drawDicePolyPage(); break;
+      case 11: drawCurrencyPage(); break;
+      case 12: drawMoonPhasePage(); break;
+      case 13: drawTodayInfoPage(); break;
+      default: currentPage = 0; drawEmoPage(); break;
+    }
+  }
+
+  pushFrame();
+  delay(16);
 }
