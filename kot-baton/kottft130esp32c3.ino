@@ -3177,155 +3177,109 @@ void setupWebServerRoutes() {
 }
 
 // =========================================================================
-// ПРОШИВКА KOT-BATON V4.0 COLOR — КУСОК 16В (ФИНАЛ)
+// ПРОШИВКА KOT-BATON V4.0 COLOR — КУСОК 16Б (ЖЕСТЫ + ЗАСТАВКИ)
 // =========================================================================
-void setup() {
-  Serial.begin(115200);
-  randomSeed(esp_random());
-
-  pinMode(TOUCH_PIN, INPUT);
-  pinMode(BUZZER_PIN, OUTPUT);
-  delay(50);
-
-  ledcSetup(0, 5000, 8);
-  ledcAttachPin(TFT_BLK, 0);
-  ledcWrite(0, 255);
-
-  SPI.begin(TFT_SCLK, -1, TFT_MOSI, TFT_CS);
-  tft.init(SCREEN_WIDTH, SCREEN_HEIGHT, SPI_MODE3);
-  tft.setRotation(0);
-  tft.fillScreen(C_BG);
-
-  u8g2_for_adafruit_gfx.begin(display);
-
-  leftEye.init(32, 74, 72, 76);
-  rightEye.init(136, 74, 72, 76);
-
-  loadConfig();
-  loadTamagotchi();
-  setRobotCharacter(CHAR_CAT);
-
-  if (smartConnectWiFi(false)) {
-    configTime(0, 0, ntpServer1, ntpServer2, ntpServer3);
-    MDNS.begin("kotbaton");
-    setupWebServerRoutes();
-    showWebAppAddressScreen();
-    getWeatherAndForecast();
-    lastWeatherUpdate = millis();
-  } else if (isOfflineMode) {
-    offlineThoughtIdx = getNextUniqueThoughtIdx();
-    aiThought = getOfflineThoughtByIdx(offlineThoughtIdx);
-  }
-
-  lastUserInteraction = millis();
-  lastRandomMood = millis();
+void handleSingleTapAction() {
+  if (currentPage == 0) {
+    currentMood = getNextCharacterMood();
+    affectionLevel = min(100, affectionLevel + 1);
+    saveAffection();
+    playTapSound();
+  } else if (currentPage == 1) { clockSubPage = (clockSubPage + 1) % 2; playTapSound(); }
+  else if (currentPage == 2) { weatherSubPage = (weatherSubPage + 1) % 2; playTapSound(); }
+  else if (currentPage == 3) { pendingJokeRequest = true; playTapSound(); }
+  else if (currentPage == 4) { pendingCustomArtPrompt = ""; pendingCatArtRequest = true; playTapSound(); }
+  else if (currentPage == 5) startRpsGame();
+  else if (currentPage == 6) { if (tamaSleeping) toggleSleepTamagotchi(); else feedTamagotchi(); }
+  else if (currentPage == 7) { calMonthOffset++; playTapSound(); }
+  else if (currentPage == 8) rollDiceD6();
+  else if (currentPage == 9) flipCoin();
+  else if (currentPage == 10) rollDicePoly(false);
+  else if (currentPage == 11) { rateUsdRub = 0.0; lastRatesUpdate = 0; playTapSound(); }
+  else playTapSound();
 }
 
-void loop() {
+void handleDoubleTapAction() {
+  if (currentPage == 6) playWithTamagotchi();
+  else if (currentPage == 10) rollDicePoly(true);
+  else {
+    highBrightness = !highBrightness;
+    ledcWrite(0, highBrightness ? 255 : 65);
+    playTapSound();
+  }
+}
+
+void handleTripleTapAction() {
+  if (currentPage == 6) toggleSleepTamagotchi();
+  else {
+    currentPage = 0;
+    setRobotCharacter(robotCharacter + 1);
+    charBannerUntil = millis() + 2500UL;
+    playHappySound();
+  }
+}
+
+void processTouchSensor() {
+  if (touchLocked) { tapCounter = 0; return; }
+
   unsigned long now = millis();
+  static bool idleLevelKnown = false;
+  static int idleLevel = LOW;
+  static unsigned long lastDebounceTime = 0;
+  static bool prevStableState = false;
 
-  static unsigned long lastWifiRetry = 0;
-  if (!inConfigMode && isOfflineMode && !wifiSsid.isEmpty() && (now - lastWifiRetry > 600000UL)) {
-    lastWifiRetry = now;
-    if (smartConnectWiFi(true)) {
-      isOfflineMode = false;
-      configTime(0, 0, ntpServer1, ntpServer2, ntpServer3);
-      MDNS.begin("kotbaton");
-      setupWebServerRoutes();
-      getWeatherAndForecast();
-      lastWeatherUpdate = millis();
-    }
+  int rawRead = digitalRead(TOUCH_PIN);
+  if (!idleLevelKnown) { idleLevel = rawRead; idleLevelKnown = true; }
+
+  bool rawPressed = (rawRead != idleLevel);
+  if (rawPressed != lastPinState) {
+    lastDebounceTime = now;
+    lastPinState = rawPressed;
+  }
+  if ((now - lastDebounceTime) < 45) return;
+
+  bool pinState = rawPressed;
+  if (pinState && !prevStableState) {
+    pressStartTime = now;
+    isLongPressHandled = false;
   }
 
-  if (inConfigMode || (!isOfflineMode && WiFi.status() == WL_CONNECTED)) {
-    server.handleClient();
-  }
-  if (inConfigMode) {
-    delay(5);
-    return;
-  }
+  if (pinState && !isLongPressHandled && (now - pressStartTime >= LONG_PRESS_TIME)) {
+    isLongPressHandled = true;
+    tapCounter = 0;
+    lastUserInteraction = now;
 
-  processTouchSensor();
-  updateTamagotchiNeeds();
-
-  if (pendingChatRequest) {
-    String q = pendingChatText;
-    pendingChatText = "";
-    String prompt = "Ты милый и остроумный робот Кот-Батон. Ответь коротко (1-2 предложения, без смайлов и разметки) на сообщение: " + q;
-    String ans = askAiAssistant(prompt, 10000, true, 260);
-    if (ans.length() > 0) {
-      aiThought = ans;
+    if (autoScreensaverActive) {
+      autoScreensaverActive = false;
+      currentPage = 0;
       playHappySound();
-    } else if (lastAiError.length() > 0) {
-      aiThought = "Ошибка ИИ: " + lastAiError;
+      prevStableState = pinState;
+      return;
     }
-    pendingChatRequest = false;
-    lastUserInteraction = millis();
+
+    currentPage = (currentPage + 1) % TOTAL_PAGES;
+    if (currentPage == 1) clockSubPage = 0;
+    else if (currentPage == 2) weatherSubPage = 0;
+    playTapSound();
   }
 
-  if (pendingJokeRequest) {
-    fetchAiThought();
-    pendingJokeRequest = false;
-    lastUserInteraction = millis();
-  }
-
-  if (pendingCatArtRequest) {
-    String subj = pendingCustomArtPrompt;
-    pendingCustomArtPrompt = "";
-    fetchAiCatArt(subj);
-    pendingCatArtRequest = false;
-    lastUserInteraction = millis();
-  }
-
-  if (!isOfflineMode && WiFi.status() == WL_CONNECTED && (now - lastWeatherUpdate > 1800000UL)) {
-    lastWeatherUpdate = now;
-    getWeatherAndForecast();
-  }
-
-  struct tm tNow;
-  if (getFastLocalTime(&tNow)) {
-    if (tNow.tm_min == 0 && tNow.tm_sec < 3 && tNow.tm_hour != lastChimeHour) {
-      lastChimeHour = tNow.tm_hour;
-      playHourlyMelody();
+  if (!pinState && prevStableState) {
+    bool wasTap = !isLongPressHandled && (now - pressStartTime >= 45);
+    if (autoScreensaverActive) {
+      if (wasTap) { autoScreensaverActive = false; lastUserInteraction = now; playTapSound(); }
+    } else if (wasTap) {
+      tapCounter++;
+      lastTapTime = now;
+      lastUserInteraction = now;
     }
   }
 
-  now = millis();
-  if (!autoScreensaverActive && (now >= lastUserInteraction) && (now - lastUserInteraction > SCREENSAVER_IDLE_MS)) {
-    autoScreensaverActive = true;
-    lastScreensaverSwitch = now;
-    screensaverType = getNextUniqueSaver(getHolidayScreenCode() > 0 ? 9 : 8);
+  if (tapCounter > 0 && !pinState && (now - lastTapTime > DOUBLE_TAP_DELAY)) {
+    int count = tapCounter;
+    tapCounter = 0;
+    if (count == 1) handleSingleTapAction();
+    else if (count == 2) handleDoubleTapAction();
+    else handleTripleTapAction();
   }
-
-  if (!autoScreensaverActive && currentPage == 0 && (now - lastRandomMood > AUTO_EYE_SHUFFLE_MS)) {
-    lastRandomMood = now;
-    currentMood = getNextCharacterMood();
-  }
-
-  display.fillScreen(C_BG);
-
-  if (autoScreensaverActive) {
-    drawScreensaverMode();
-  } else {
-    switch (currentPage) {
-      case 0:  drawEmoPage(); break;
-      case 1:  if (clockSubPage == 0) drawClock(); else drawWorldClock(); break;
-      case 2:  if (weatherSubPage == 0) drawWeatherCard(); else drawForecastPage(); break;
-      case 3:  drawAiThoughtPage(); break;
-      case 4:  drawAiCatPage(); break;
-      case 5:  drawRpsPage(); break;
-      case 6:  drawTamagotchiPage(); break;
-      case 7:  drawCalendarPage(); break;
-      case 8:  drawDiceD6Page(); break;
-      case 9:  drawCoinPage(); break;
-      case 10: drawDicePolyPage(); break;
-      case 11: drawCurrencyPage(); break;
-      case 12: drawMoonPhasePage(); break;
-      case 13: drawTodayInfoPage(); break;
-      default: currentPage = 0; drawEmoPage(); break;
-    }
-  }
-
-  pushFrame();
-  delay(16);
+  prevStableState = pinState;
 }
