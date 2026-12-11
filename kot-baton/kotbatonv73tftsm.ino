@@ -1858,7 +1858,7 @@ void fetchCurrencyRates() {
   lastRatesUpdate = millis();
 }
 // =========================================================================
-// ПРОШИВКА KOT-BATON V7.4 — БЛОК 13.1: ЗАПРОСЫ К НЕЙРОСЕТЯМ ИИ
+// ПРОШИВКА KOT-BATON V7.4 — БЛОК 13.1: ЗАПРОСЫ К НЕЙРОСЕТЯМ ИИ (ИСПР. TLS)
 // =========================================================================
 String parseApiErrorMessage(const String& payload, int httpCode) {
   JSONVar errObj = JSON.parse(payload);
@@ -1886,15 +1886,15 @@ String parseApiErrorMessage(const String& payload, int httpCode) {
 bool refreshGigaChatToken(int timeoutMs) {
   if (gigaAccessToken.length() > 20 && millis() < gigaTokenExpires) return true;
   if (aiApiKey.isEmpty()) { lastAiError = "Пустой ключ GigaChat"; return false; }
-  if (ESP.getMaxAllocHeap() < 22000) { lastAiError = "Мало RAM для TLS"; return false; }
+  if (ESP.getMaxAllocHeap() < 20000) { lastAiError = "Мало RAM (" + String(ESP.getMaxAllocHeap()) + ")"; return false; }
 
   WiFiClientSecure client;
   client.setInsecure();
-  client.setTimeout(6);
-  client.setHandshakeTimeout(6);
+  client.setTimeout(12);
+  client.setHandshakeTimeout(12);
   HTTPClient http;
   http.setReuse(false);
-  http.setTimeout(6000);
+  http.setTimeout(15000);
 
   String dot = ".", proto = "https"; proto += "://";
   String url = proto + "ngw" + dot + "devices" + dot + "sberbank" + dot + "ru:9443/api/v2/oauth";
@@ -1925,7 +1925,7 @@ bool refreshGigaChatToken(int timeoutMs) {
       lastAiError = "GigaChat: нет токена";
       return false;
     } else {
-      lastAiError = (code < 0) ? ("GigaChat таймаут (" + String(code) + ")") : parseApiErrorMessage(payload, code);
+      lastAiError = (code < 0) ? ("GigaChat сеть (" + String(code) + ")") : parseApiErrorMessage(payload, code);
       return false;
     }
   }
@@ -1938,47 +1938,43 @@ String askAiAssistant(String prompt, int timeoutMs, bool bypassCooldown = false,
   if (isOfflineMode) { lastAiError = "Автономный режим (без Wi-Fi)"; return ""; }
   if (WiFi.status() != WL_CONNECTED) { lastAiError = "Нет Wi-Fi"; return ""; }
   if (aiApiKey.isEmpty()) { lastAiError = "API-ключ не задан"; return ""; }
-  if (ESP.getMaxAllocHeap() < 22000) {
+  if (ESP.getMaxAllocHeap() < 20000) {
     lastAiError = "Мало RAM (" + String(ESP.getMaxAllocHeap()) + " Б)";
     return "";
   }
   if (!bypassCooldown && lastAiCallTime != 0 && now - lastAiCallTime < 2000UL) return "";
   lastAiCallTime = now;
 
-  int safeTimeout = constrain(timeoutMs, 6000, 12000);
-  String dot = ".";
-  String apiHost = "", apiPath = "", apiModel = "";
+  int safeTimeout = max(timeoutMs, 18000);
+  String dot = ".", proto = "https"; proto += "://";
+  String apiUrl = "", apiModel = "";
   String authHeader = "Bearer " + aiApiKey;
 
   if (aiProvider == 3) {
     if (!refreshGigaChatToken(safeTimeout)) return "";
-    apiHost = "api" + dot + "giga" + dot + "chat";
-    apiPath = "/api/v1/chat/completions";
+    apiUrl = proto + "gigachat" + dot + "devices" + dot + "sberbank" + dot + "ru/api/v1/chat/completions";
     apiModel = "GigaChat";
     authHeader = "Bearer " + gigaAccessToken;
   } else if (aiProvider == 1) {
-    apiHost = "api" + dot + "deepseek" + dot + "com";
-    apiPath = "/chat/completions";
+    apiUrl = proto + "api" + dot + "deepseek" + dot + "com/chat/completions";
     apiModel = "deepseek-chat";
   } else if (aiProvider == 2) {
-    apiHost = "dashscope-intl" + dot + "aliyuncs" + dot + "com";
-    apiPath = "/compatible-mode/v1/chat/completions";
+    apiUrl = proto + "dashscope-intl" + dot + "aliyuncs" + dot + "com/compatible-mode/v1/chat/completions";
     apiModel = "qwen-turbo";
   } else {
-    apiHost = "api" + dot + "z" + dot + "ai";
-    apiPath = "/api/paas/v4/chat/completions";
+    apiUrl = proto + "api" + dot + "z" + dot + "ai/api/paas/v4/chat/completions";
     apiModel = "glm-4.5-flash";
   }
 
   WiFiClientSecure client;
   client.setInsecure();
-  client.setTimeout(safeTimeout / 1000);
-  client.setHandshakeTimeout(6);
+  client.setTimeout(15);
+  client.setHandshakeTimeout(12);
   HTTPClient http;
   http.setReuse(false);
   http.setTimeout(safeTimeout);
 
-  if (http.begin(client, apiHost, 443, apiPath, true)) {
+  if (http.begin(client, apiUrl)) {
     http.addHeader("Content-Type", "application/json");
     http.addHeader("Accept", "application/json");
     http.addHeader("Connection", "close");
@@ -2029,7 +2025,7 @@ String askAiAssistant(String prompt, int timeoutMs, bool bypassCooldown = false,
         lastAiError = "Ошибка JSON ответа";
       }
     } else {
-      lastAiError = (code < 0) ? ("Таймаут " + apiHost) : parseApiErrorMessage(payload, code);
+      lastAiError = (code < 0) ? ("Ошибка сети (" + String(code) + ")") : parseApiErrorMessage(payload, code);
       if (code == 401 && aiProvider == 3) gigaAccessToken = "";
     }
   } else {
@@ -2037,6 +2033,7 @@ String askAiAssistant(String prompt, int timeoutMs, bool bypassCooldown = false,
   }
   return "";
 }
+
 // =========================================================================
 // ПРОШИВКА KOT-BATON V7.4 — БЛОК 13.2: 30 ШУТОК И ГЕНЕРАТОР МЫСЛЕЙ ИИ
 // =========================================================================
@@ -4753,7 +4750,9 @@ const char WEB_TAIL[] PROGMEM = R"rawliteral(<div class='card'><div class='title
 <button class='tama' style='width:100%' onclick='saveCity()'>Применить город</button>
 <div id='cityStatus' class='st-txt'></div></div>
 <div class='card'><div class='title'>Настройка Wi-Fi</div>
-<div class='row'><input id='wifiSsidIn' placeholder='Имя сети Wi-Fi'></div>
+<div class='row'><select id='wifiScanSel' onchange="if(this.value)document.getElementById('wifiSsidIn').value=this.value;"><option value=''>-- Нажмите «Найти» --</option></select>
+<button class='tama' style='width:auto;padding:0 12px' onclick='scanWifi()'>Найти</button></div>
+<div class='row'><input id='wifiSsidIn' placeholder='Или введите имя сети Wi-Fi'></div>
 <div class='row'><input id='wifiPassIn' type='text' placeholder='Пароль от Wi-Fi'></div>
 <button class='accent' style='width:100%' onclick='saveWifi()'>Сохранить Wi-Fi и перезагрузить</button>
 <div id='wifiStatus' class='st-txt'></div>
@@ -4770,6 +4769,7 @@ function updateAiUi(d){let rep=document.getElementById('reply');let eb=document.
 async function sendChat(){let m=document.getElementById('msg').value.trim();if(!m)return;let rep=document.getElementById('reply');let eb=document.getElementById('aiErrBox');isWaitingChat=true;rep.innerText='Кот-Батон думает...';eb.style.display='none';document.getElementById('msg').value='';await fetch('/chat?text='+encodeURIComponent(m),{cache:'no-store'});for(let i=0;i<15;i++){await new Promise(r=>setTimeout(r,1000));let d=await(await fetch('/status?t='+Date.now(),{cache:'no-store'})).json();if(!d.busy){updateAiUi(d);break;}}isWaitingChat=false;}
 async function loadProvKey(){let p=document.getElementById('prov').value;document.getElementById('keyStatus').innerText='Загружаю...';let k=await(await fetch('/getkey?prov='+p,{cache:'no-store'})).text();document.getElementById('apikey').value=k;document.getElementById('keyStatus').innerText=k?'Ключ загружен':'Ключ не задан';}
 async function saveKey(){let k=document.getElementById('apikey').value.trim();let p=document.getElementById('prov').value;document.getElementById('keyStatus').innerText='Сохраняю...';let r=await fetch('/savekey?prov='+p+'&key='+encodeURIComponent(k),{cache:'no-store'});document.getElementById('keyStatus').innerText=await r.text();}
+async function scanWifi(){let sel=document.getElementById('wifiScanSel');document.getElementById('wifiStatus').innerText='Сканирую сети...';try{let r=await(await fetch('/scanwifi?t='+Date.now(),{cache:'no-store'})).text();sel.innerHTML=r;document.getElementById('wifiStatus').innerText='Выберите сеть из списка';}catch(e){document.getElementById('wifiStatus').innerText='Ошибка поиска';}}
 async function saveWifi(){let s=document.getElementById('wifiSsidIn').value.trim();let p=document.getElementById('wifiPassIn').value;if(!s)return;document.getElementById('wifiStatus').innerText='Сохранено! Перезагрузка...';try{await fetch('/savewifi?ssid='+encodeURIComponent(s)+'&pass='+encodeURIComponent(p),{cache:'no-store'});}catch(e){}}
 function resetWifi(){if(confirm('Сбросить Wi-Fi?'))fetch('/cmd?resetwifi=1',{cache:'no-store'});}
 window.onload=async()=>{document.getElementById('prov').value=')rawliteral";
@@ -4992,6 +4992,20 @@ void handleSaveCity() {
   }
 }
 
+void handleScanWifi() {
+  server.sendHeader("Connection", "close");
+  int n = WiFi.scanNetworks();
+  String opts = "<option value=''>-- Выберите сеть (" + String(max(0, n)) + ") --</option>";
+  for (int i = 0; i < n; i++) {
+    String s = WiFi.SSID(i);
+    if (s.length() > 0) {
+      opts += "<option value='" + htmlEscape(s) + "'>" + htmlEscape(s) + " (" + String(WiFi.RSSI(i)) + " dBm)</option>";
+    }
+  }
+  WiFi.scanDelete();
+  server.send(200, "text/html; charset=utf-8", opts);
+}
+
 void handleSaveWifi() {
   server.sendHeader("Connection", "close");
   String s = server.hasArg("ssid") ? server.arg("ssid") : "";
@@ -5020,9 +5034,11 @@ void setupWebServerRoutes() {
   server.on("/getkey", HTTP_GET, handleGetKey);
   server.on("/savekey", HTTP_GET, handleSaveKey);
   server.on("/savecity", HTTP_GET, handleSaveCity);
+  server.on("/scanwifi", HTTP_GET, handleScanWifi);
   server.on("/savewifi", HTTP_GET, handleSaveWifi);
   server.begin();
 }
+
 // =========================================================================
 // ПРОШИВКА KOT-BATON V7.4 — БЛОК 24.1: СЕНСОР И SETUP()
 // =========================================================================
