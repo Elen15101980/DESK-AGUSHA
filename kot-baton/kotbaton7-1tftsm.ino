@@ -1,13 +1,14 @@
 /*
  * =========================================================================
- * ПРОЕКТ: Умный настольный робот-помощник «Кот-Батон» (V7.1 M130T Family)
+ * ПРОЕКТ: Умный настольный робот-помощник «Кот-Батон» (V7.2 M130T Family)
  * =========================================================================
  * ПЛАТА:   ESP32-C3 SuperMini + плата расширения (с разъёмом АКБ)
- * ЭКРАН:   M130T IPS TFT 1.3" 240x240, драйвер ST7789 (SPI без CS, штырями ВВЕРХ)
+ * ЭКРАН:   M130T IPS TFT 1.3" 240x240, драйвер ST7789 (SPI без CS, штырями ВНИЗ)
  *          Пины: SCL=4, SDA=6, DC=3, RST=10, BLK=5, VCC=3.3V, GND=GND
  * ЗВУК:    Пьезоизлучатель / бузер (ШИМ ledcWriteTone, канал 1)
  *          Пины: (+) = GPIO 2, (-) = GND
  * УПРАВЛЕНИЕ: Сенсорная кнопка TTP223 (GPIO 7) + Веб-пульт (kotbaton.local)
+ *             Логика нажатий в веб-пульте полностью повторяет тач-кнопку
  * БИБЛИОТЕКИ: Adafruit_GFX, Adafruit_ST7789, U8g2_for_Adafruit_GFX,
  *             Arduino_JSON
  *
@@ -15,7 +16,7 @@
  *  0. Глаза и эмоции (7 характеров, 70 крупных анимаций + пасхалки)
  *  1. Часы и дата + Мировое время (Москва / Токио)
  *  2. Погода (5 подэкранов: Сейчас, Метеостанция, 3 дня, Воздух/УФ, Магнитные бури)
- *  3. Чат и шутки от ИИ (крупная бегущая строка без каши + 30 офлайн-шуток)
+ *  3. Чат и шутки от ИИ (крупная бегущая строка + автовозврат через 45 сек)
  *  4. Пиксель-арт ИИ (рассуждения ИИ + чистый арт по тапу + 16 рисунков)
  *  5. Игра «Камень — Ножницы — Бумага» (ручной запуск по тапу)
  *  6. Цифровой Кактус в горшке (рост LVL, полив, фитолампа, витамины)
@@ -28,11 +29,12 @@
  * 13. «Какой сегодня день» (366 добрых детских и семейных дат в красивой рамке)
  * 14. «Солнце и день» (восход, зенит, закат) + «Сумерки и фоточас»
  * 15. Системный монитор (Wi-Fi, IP, CPU °C, RAM, аптайм)
+ * + 8 умных скринсейверов (включая 3D-Звёздный полёт) + праздничный экран
  * =========================================================================
  */
 
 // =========================================================================
-// ПРОШИВКА KOT-BATON V7.1 — БЛОК 1 ИЗ 20: БИБЛИОТЕКИ, ПИНЫ И ПРОТОТИПЫ
+// ПРОШИВКА KOT-BATON V7.2 — БЛОК 1 ИЗ 20: БИБЛИОТЕКИ, ПИНЫ И ПРОТОТИПЫ
 // =========================================================================
 #include <WiFi.h>
 #include <WebServer.h>
@@ -56,7 +58,7 @@
 #define SCREEN_WIDTH  240
 #define SCREEN_HEIGHT 240
 
-// Распиновка дисплея M130T ST7789 (установка штырями ВВЕРХ, rotation = 0)
+// Распиновка дисплея M130T ST7789 (установка штырями ВНИЗ, rotation = 0)
 #define TFT_SCLK   4   // Тактирование SPI (SCL)
 #define TFT_MOSI   6   // Данные SPI (SDA)
 #define TFT_DC     3   // Выбор данные/команда (DC)
@@ -116,6 +118,7 @@ void fetchAiCatArt(String customSubject);
 void setupWebServerRoutes();
 int getNextUniqueSaver(int totalSavers);
 bool smartConnectWiFi(bool silentBackground);
+
 // =========================================================================
 // ПРОШИВКА KOT-BATON V7.1 — БЛОК 2 ИЗ 20: БИТОВЫЕ ИКОНКИ (PROGMEM)
 // =========================================================================
@@ -3676,28 +3679,44 @@ void runSaverChess() {
   display.fillRect(sx + 21, sy + 10, 3, 6, C_RED);
 }
 
-// 2. Победный салют карт (Косынка / Solitaire Cascade)
+// 2. Звёздный полёт сквозь космос (3D Starfield Warp для 240x240)
 void runSaverSolitaire() {
-  static float cx = 100, cy = 30, vx = 3.2, vy = 0;
-  static int suit = 0;
-  const char* sSym[4] = { "A", "K", "Q", "J" };
-  const uint16_t sCol[4] = { C_RED, C_CYAN, C_RED, C_YELLOW };
+  static float sx[45], sy[45], sz[45];
+  static uint16_t scol[45];
+  static bool init = false;
+  const uint16_t palette[5] = { C_WHITE, C_CYAN, C_YELLOW, C_PINK, C_BLUE };
 
-  vy += 0.45;
-  cx += vx; cy += vy;
-  if (cy >= 186) { cy = 186; vy = -vy * 0.86; if (fabs(vy) < 2.0) vy = -7.0; }
-  if (cx < -34 || cx > 244) {
-    cx = random(30, 180); cy = 24;
-    vx = (random(0, 2) ? 3.2 : -3.2); vy = 0;
-    suit = (suit + 1) % 4;
+  if (!init) {
+    for (int i = 0; i < 45; i++) {
+      sx[i] = random(-120, 121);
+      sy[i] = random(-120, 121);
+      sz[i] = random(10, 240);
+      scol[i] = palette[i % 5];
+    }
+    init = true;
   }
-  display.fillRoundRect((int)cx, (int)cy, 34, 48, 4, C_WHITE);
-  display.drawRoundRect((int)cx, (int)cy, 34, 48, 4, sCol[suit]);
-  display.setFont(&FreeSansBold9pt7b);
-  display.setTextColor(sCol[suit]);
-  display.setCursor((int)cx + 5, (int)cy + 17);
-  display.print(sSym[suit]);
-  display.fillCircle((int)cx + 17, (int)cy + 31, 5, sCol[suit]);
+
+  for (int i = 0; i < 45; i++) {
+    float oldZ = sz[i];
+    sz[i] -= 5.5;
+    if (sz[i] <= 4) {
+      sx[i] = random(-120, 121);
+      sy[i] = random(-120, 121);
+      sz[i] = 240;
+      oldZ = 240;
+      scol[i] = palette[random(0, 5)];
+    }
+
+    int x1 = 120 + (int)((sx[i] / oldZ) * 140.0);
+    int y1 = 124 + (int)((sy[i] / oldZ) * 140.0);
+    int x2 = 120 + (int)((sx[i] / sz[i]) * 140.0);
+    int y2 = 124 + (int)((sy[i] / sz[i]) * 140.0);
+
+    if (x2 >= 0 && x2 < 240 && y2 >= 22 && y2 < 240) {
+      display.drawLine(x1, y1, x2, y2, scol[i]);
+      if (sz[i] < 95) display.fillCircle(x2, y2, 1, scol[i]);
+    }
+  }
 }
 
 // 3. Змейка с автопилотом (Smart Snake AI)
@@ -4083,14 +4102,14 @@ const char WEB_TAIL[] PROGMEM = R"rawliteral(<div class='card'><div class='title
 <button onclick="cmd('page=0')">0. Глаза</button>
 <button onclick="cmd('page=1')">1. Часы</button>
 <button onclick="cmd('page=2')">2. Погода (5)</button>
-<button class='accent' onclick="cmd('joke=1')">3. Шутка ИИ</button>
-<button class='accent' onclick="cmd('cat=1')">4. Пиксель-арт</button>
-<button class='accent' onclick="cmd('rps=1')">5. Игра К-Н-Б</button>
+<button class='accent' onclick="cmd('page=3')">3. Шутка ИИ</button>
+<button class='accent' onclick="cmd('page=4')">4. Пиксель-арт</button>
+<button class='accent' onclick="cmd('page=5')">5. Игра К-Н-Б</button>
 <button class='tama' onclick="cmd('page=6')">6. Кактус</button>
 <button onclick="cmd('page=7')">7. Календарь</button>
-<button onclick="cmd('d6=1')">8. Кубик D6</button>
-<button onclick="cmd('coin=1')">9. Монетка</button>
-<button onclick="cmd('dpoly=1')">10. D12 / D20</button>
+<button onclick="cmd('page=8')">8. Кубик D6</button>
+<button onclick="cmd('page=9')">9. Монетка</button>
+<button onclick="cmd('page=10')">10. D12 / D20</button>
 <button class='accent' onclick="cmd('page=11')">11. Валюты</button>
 <button class='accent' onclick="cmd('page=12')">12. Фазы Луны</button>
 <button class='accent' onclick="cmd('page=13')">13. Какой день</button>
@@ -4135,7 +4154,7 @@ const char WEB_TAIL[] PROGMEM = R"rawliteral(<div class='card'><div class='title
 <button class='danger' style='width:100%;margin-top:8px' onclick='resetWifi()'>Сбросить Wi-Fi</button></div>
 <script>
 let isWaitingChat=false;
-function cmd(q){if(q==='joke=1')document.getElementById('reply').innerText='Генерирую шутку...';fetch('/cmd?'+q+'&t='+Date.now(),{cache:'no-store'}).catch(()=>{});}
+function cmd(q){fetch('/cmd?'+q+'&t='+Date.now(),{cache:'no-store'}).catch(()=>{});}
 async function genCustomArt(){let p=document.getElementById('artPromptIn').value.trim();if(!p)return;document.getElementById('artPromptIn').value='';await fetch('/customart?prompt='+encodeURIComponent(p),{cache:'no-store'});}
 function pickPreset(){let v=document.getElementById('cityPreset').value;if(!v)return;let p=v.split('|');document.getElementById('cityIn').value=p[0];document.getElementById('tzIn').value=p[1];}
 async function saveCity(){let c=document.getElementById('cityIn').value.trim();let z=document.getElementById('tzIn').value.trim();if(!c)return;document.getElementById('cityStatus').innerText='Обновляю...';let r=await fetch('/savecity?city='+encodeURIComponent(c)+'&tz='+encodeURIComponent(z),{cache:'no-store'});document.getElementById('cityStatus').innerText=await r.text();}
@@ -4170,12 +4189,15 @@ void handleAppPage() {
   server.sendContent(provStr);
   server.sendContent(tailEnd);
 }
+
 // =========================================================================
 // ПРОШИВКА KOT-BATON V7.1 — БЛОК 16.3 ИЗ 20: ОБРАБОТЧИКИ ВЕБ-ПУЛЬТА
 // =========================================================================
 bool pendingJokeRequest = false;
 bool pendingCatArtRequest = false;
 bool touchLocked = false;
+extern bool diagScreenActive;
+extern void handleSingleTapAction();
 
 void setTftBrightness(bool isHigh) {
   highBrightness = isHigh;
@@ -4185,29 +4207,64 @@ void setTftBrightness(bool isHigh) {
 void handleWebCmd() {
   unsigned long now = millis();
   lastUserInteraction = now;
-  autoScreensaverActive = false;
   server.sendHeader("Connection", "close");
 
   if (server.hasArg("page")) {
     int p = server.arg("page").toInt();
     if (p >= 0 && p < TOTAL_PAGES) {
-      if (currentPage == 1 && p == 1) clockSubPage = (clockSubPage + 1) % 2;
-      else if (currentPage == 2 && p == 2) weatherSubPage = (weatherSubPage + 1) % 5;
-      else if (currentPage == 7 && p == 7) calMonthOffset = (calMonthOffset + 1) % 12;
-      else if (currentPage == 11 && p == 11) rateUsdRub = 0.0;
-      else if (currentPage == 14 && p == 14) sunSubPage = (sunSubPage + 1) % 2;
-      else { currentPage = p; clockSubPage = 0; weatherSubPage = 0; calMonthOffset = 0; sunSubPage = 0; }
-      playTapSound();
+      // Если открыт рентген-оверлей — закрываем его как при тапе
+      if (diagScreenActive) {
+        diagScreenActive = false;
+        playTapSound();
+      }
+      // Если робот спал в скринсейвере — будим на выбранный экран без автостарта игр/ИИ
+      else if (autoScreensaverActive) {
+        autoScreensaverActive = false;
+        currentPage = p;
+        clockSubPage = 0;
+        weatherSubPage = 0;
+        calMonthOffset = 0;
+        sunSubPage = 0;
+        rpsSpinning = false;
+        diceD6Spin = false;
+        coinSpin = false;
+        dicePolySpin = false;
+        playTapSound();
+      }
+      // Повторное нажатие на уже открытый экран = 1 тап по сенсору (действие внутри экрана)
+      else if (currentPage == p) {
+        handleSingleTapAction();
+      }
+      // Переход на новый экран = как удержание тача (открывает экран без автозапуска игр/ИИ)
+      else {
+        currentPage = p;
+        clockSubPage = 0;
+        weatherSubPage = 0;
+        calMonthOffset = 0;
+        sunSubPage = 0;
+        rpsSpinning = false;
+        diceD6Spin = false;
+        coinSpin = false;
+        dicePolySpin = false;
+        if (currentPage == 1) {
+          struct tm tCheck;
+          if (getFastLocalTime(&tCheck) && tCheck.tm_hour == 13 && tCheck.tm_min == 37) playR2D2Sound();
+          else playTapSound();
+        } else {
+          playTapSound();
+        }
+      }
     }
   }
   if (server.hasArg("mood")) {
+    autoScreensaverActive = false;
+    diagScreenActive = false;
     currentPage = 0;
-    currentMood = getNextCharacterMood();
-    affectionLevel = min(100, affectionLevel + 5);
-    saveAffection();
-    playTapSound();
+    handleSingleTapAction();
   }
   if (server.hasArg("char")) {
+    autoScreensaverActive = false;
+    diagScreenActive = false;
     currentPage = 0;
     setRobotCharacter(server.arg("char").toInt());
     charBannerUntil = now + 2500UL;
@@ -4237,18 +4294,12 @@ void handleWebCmd() {
     return;
   }
   // Команды управления цифровым Кактусом (Экран 6)
-  if (server.hasArg("c_wat")) { currentPage = 6; waterCactus(); }
-  if (server.hasArg("c_lgt")) { currentPage = 6; boostCactusLight(); }
-  if (server.hasArg("c_car")) { currentPage = 6; fertilizeCactus(); }
+  if (server.hasArg("c_wat")) { autoScreensaverActive = false; currentPage = 6; waterCactus(); }
+  if (server.hasArg("c_lgt")) { autoScreensaverActive = false; currentPage = 6; boostCactusLight(); }
+  if (server.hasArg("c_car")) { autoScreensaverActive = false; currentPage = 6; fertilizeCactus(); }
 
-  if (server.hasArg("joke"))  { currentPage = 3; pendingJokeRequest = true; aiThought = "Генерирую шутку..."; playTapSound(); }
-  if (server.hasArg("cat"))   { currentPage = 4; pendingCustomArtPrompt = ""; pendingCatArtRequest = true; playTapSound(); }
-  if (server.hasArg("rps"))   { startRpsGame(); }
-  if (server.hasArg("d6"))    { rollDiceD6(); }
-  if (server.hasArg("coin"))  { flipCoin(); }
-  if (server.hasArg("dpoly")) { rollDicePoly(false); }
-  if (server.hasArg("dpoly_sw")) rollDicePoly(true);
   if (server.hasArg("saver")) {
+    diagScreenActive = false;
     autoScreensaverActive = true;
     lastScreensaverSwitch = now;
     screensaverType = getNextUniqueSaver(getHolidayScreenCode() > 0 ? 9 : 8);
@@ -4270,6 +4321,7 @@ void handleWebCmd() {
 void handleWebChat() {
   lastUserInteraction = millis();
   autoScreensaverActive = false;
+  diagScreenActive = false;
   server.sendHeader("Connection", "close");
   if (server.hasArg("text")) {
     pendingChatText = server.arg("text");
@@ -4296,6 +4348,7 @@ void handleWebStatus() {
 void handleCustomArt() {
   lastUserInteraction = millis();
   autoScreensaverActive = false;
+  diagScreenActive = false;
   server.sendHeader("Connection", "close");
   if (server.hasArg("prompt")) {
     pendingCustomArtPrompt = server.arg("prompt");
@@ -4382,6 +4435,7 @@ void setupWebServerRoutes() {
   server.on("/savewifi", HTTP_GET, handleSaveWifi);
   server.begin();
 }
+
 // =========================================================================
 // ПРОШИВКА KOT-BATON V7.1 — БЛОК 16.4 ИЗ 20: СЕНСОР И ПАСХАЛКИ (240x240)
 // =========================================================================
