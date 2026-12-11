@@ -642,6 +642,201 @@ bool hasRealInternetAccess() {
   return false;
 }
 // =========================================================================
+// ПРОШИВКА KOT-BATON V4.1 ULTRA MERGE — ЧАСТЬ 6 ИЗ 16: ПОРТАЛ WI-FI И ЭКРАН IP
+// =========================================================================
+void handleConfigRoot() {
+  String html = F("<!DOCTYPE html><html lang='ru'><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
+                  "<title>KotBaton Wi-Fi Setup</title><style>body{font-family:sans-serif;max-width:420px;margin:20px auto;padding:20px;background:#0c1929;color:#e8f4fc;}"
+                  "input,select{width:100%;padding:11px;margin:6px 0 12px;border:1px solid #2d4a6f;border-radius:8px;box-sizing:border-box;background:#1a2d47;color:#e8f4fc;font-size:15px;}"
+                  "button{width:100%;padding:13px;background:#0284c7;color:#fff;border:none;border-radius:8px;font-size:16px;font-weight:bold;margin-top:8px;cursor:pointer;}"
+                  ".off{background:#475569;margin-top:14px;}</style></head><body>"
+                  "<h2>Настройка Wi-Fi Кота-Батона</h2><form action='/save' method='POST'>"
+                  "<label>Выберите найденную сеть:</label><select name='ssid'>");
+  html += scannedNetworksHtml;
+  html += F("</select><label>Пароль от Wi-Fi:</label><input name='pass' type='password' placeholder='Введите пароль...'>"
+            "<label>Город (на англ. или рус.):</label><input name='city' value='");
+  html += htmlEscape(city);
+  html += F("'><label>Часовой пояс (POSIX):</label><input name='tz' value='");
+  html += htmlEscape(tzString);
+  html += F("'><button type='submit'>Сохранить и подключить</button></form>"
+            "<form action='/offline' method='POST'><button type='submit' class='off'>Работать автономно (без Wi-Fi)</button></form></body></html>");
+  server.sendHeader("Connection", "close");
+  server.send(200, "text/html", html);
+}
+
+void handleConfigSave() {
+  if (!server.hasArg("ssid") || server.arg("ssid").length() == 0) {
+    server.send(400, "text/plain", "Выберите сеть из списка"); return;
+  }
+  saveConfig(server.arg("ssid"), server.arg("pass"),
+             server.arg("city").isEmpty() ? "Magnitogorsk" : server.arg("city"),
+             server.arg("tz").isEmpty() ? "YEKT-5" : server.arg("tz"));
+  server.sendHeader("Connection", "close");
+  server.send(200, "text/html; charset=utf-8", "<html><body style='background:#0c1929;color:#fff;padding:40px;font-family:sans-serif;'><h2>Сохранено! Перезагрузка...</h2></body></html>");
+  delay(1200);
+  ESP.restart();
+}
+
+void handleConfigOffline() {
+  server.sendHeader("Connection", "close");
+  server.send(200, "text/html; charset=utf-8", "<html><body style='background:#0c1929;color:#fff;padding:40px;font-family:sans-serif;'><h2>Запуск автономного режима...</h2></body></html>");
+  delay(800);
+  inConfigMode = false;
+  isOfflineMode = true;
+  WiFi.softAPdisconnect(true);
+  WiFi.mode(WIFI_OFF);
+}
+
+void startConfigPortal(int netCount) {
+  inConfigMode = true;
+  scannedNetworksHtml = "";
+  for (int i = 0; i < netCount; i++) {
+    String s = WiFi.SSID(i);
+    if (s.length() > 0) {
+      scannedNetworksHtml += "<option value='" + htmlEscape(s) + "'>" + htmlEscape(s) + " (" + String(WiFi.RSSI(i)) + " dBm)</option>";
+    }
+  }
+  WiFi.disconnect(true);
+  delay(100);
+  WiFi.mode(WIFI_AP);
+  WiFi.setTxPower(WIFI_POWER_8_5dBm);
+  WiFi.softAP(CONFIG_AP_SSID, CONFIG_AP_PASS);
+
+  server.on("/", handleConfigRoot);
+  server.on("/save", HTTP_POST, handleConfigSave);
+  server.on("/offline", HTTP_POST, handleConfigOffline);
+  server.onNotFound(handleConfigRoot);
+  server.begin();
+
+  display.fillScreen(C_BG);
+  display.fillRect(0, 0, 240, 28, C_ORANGE);
+  u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
+  u8g2_for_adafruit_gfx.setFontMode(1);
+  u8g2_for_adafruit_gfx.setForegroundColor(C_BG);
+  u8g2_for_adafruit_gfx.setCursor(32, 20);
+  u8g2_for_adafruit_gfx.print("НАСТРОЙКА WI-FI");
+
+  u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
+  u8g2_for_adafruit_gfx.setCursor(12, 65);  u8g2_for_adafruit_gfx.print("Сеть: KotBaton-Setup");
+  u8g2_for_adafruit_gfx.setCursor(12, 100); u8g2_for_adafruit_gfx.print("Пароль: 12345678");
+  u8g2_for_adafruit_gfx.setForegroundColor(C_CYAN);
+  u8g2_for_adafruit_gfx.setCursor(12, 145); u8g2_for_adafruit_gfx.print("Адрес: 192.168.4.1");
+  pushFrame();
+}
+
+bool smartConnectWiFi(bool silentBackground = false) {
+  WiFi.mode(WIFI_STA);
+  WiFi.setSleep(false);
+  WiFi.setTxPower(WIFI_POWER_8_5dBm);
+
+  if (!wifiSsid.isEmpty()) {
+    if (!silentBackground) {
+      display.fillScreen(C_BG);
+      u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
+      u8g2_for_adafruit_gfx.setFontMode(1);
+      u8g2_for_adafruit_gfx.setForegroundColor(C_CYAN);
+      u8g2_for_adafruit_gfx.setCursor(24, 120);
+      u8g2_for_adafruit_gfx.print("Подключаю Wi-Fi...");
+      pushFrame();
+    }
+    WiFi.begin(wifiSsid.c_str(), wifiPass.c_str());
+    unsigned long st = millis();
+    while (WiFi.status() != WL_CONNECTED && millis() - st < 8500) delay(200);
+    if (WiFi.status() == WL_CONNECTED) return true;
+    WiFi.disconnect(true);
+    delay(150);
+  }
+
+  if (!silentBackground) {
+    display.fillScreen(C_BG);
+    u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
+    u8g2_for_adafruit_gfx.setFontMode(1);
+    u8g2_for_adafruit_gfx.setForegroundColor(C_YELLOW);
+    u8g2_for_adafruit_gfx.setCursor(32, 120);
+    u8g2_for_adafruit_gfx.print("Поиск сетей...");
+    pushFrame();
+  }
+  int n = WiFi.scanNetworks();
+
+  if (n <= 0) {
+    isOfflineMode = true;
+    WiFi.mode(WIFI_OFF);
+    if (!silentBackground) {
+      display.fillScreen(C_BG);
+      u8g2_for_adafruit_gfx.setForegroundColor(C_ORANGE);
+      u8g2_for_adafruit_gfx.setCursor(38, 120);
+      u8g2_for_adafruit_gfx.print("Офлайн-режим");
+      pushFrame();
+      delay(900);
+    }
+    return false;
+  }
+
+  bool tested[32] = {false};
+  int maxChecks = min(n, 32);
+  while (true) {
+    int bestOpenIdx = -1, bestRssi = -999;
+    for (int i = 0; i < maxChecks; i++) {
+      if (!tested[i] && WiFi.encryptionType(i) == WIFI_AUTH_OPEN && WiFi.SSID(i).length() > 0) {
+        if (isLikelyCaptiveSsid(WiFi.SSID(i))) { tested[i] = true; continue; }
+        if (WiFi.RSSI(i) > bestRssi) { bestRssi = WiFi.RSSI(i); bestOpenIdx = i; }
+      }
+    }
+    if (bestOpenIdx == -1) break;
+    tested[bestOpenIdx] = true;
+
+    WiFi.begin(WiFi.SSID(bestOpenIdx).c_str());
+    unsigned long st = millis();
+    while (WiFi.status() != WL_CONNECTED && millis() - st < 7000) delay(200);
+
+    if (WiFi.status() == WL_CONNECTED && hasRealInternetAccess()) return true;
+    WiFi.disconnect(true);
+    delay(150);
+  }
+
+  if (silentBackground) {
+    isOfflineMode = true;
+    WiFi.mode(WIFI_OFF);
+    return false;
+  }
+  startConfigPortal(n);
+  return false;
+}
+
+void showWebAppAddressScreen() {
+  if (isOfflineMode || WiFi.status() != WL_CONNECTED) return;
+  String ipStr = WiFi.localIP().toString();
+  String proto = "http"; proto += "://";
+
+  display.fillScreen(C_BG);
+  display.fillRect(0, 0, 240, 28, C_GREEN);
+  u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
+  u8g2_for_adafruit_gfx.setFontMode(1);
+  u8g2_for_adafruit_gfx.setForegroundColor(C_BG);
+  u8g2_for_adafruit_gfx.setCursor(32, 20);
+  u8g2_for_adafruit_gfx.print("ВЕБ-ПУЛЬТ ГОТОВ");
+
+  u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
+  u8g2_for_adafruit_gfx.setForegroundColor(C_CYAN);
+  int wIp = u8g2_for_adafruit_gfx.getUTF8Width(ipStr.c_str());
+  u8g2_for_adafruit_gfx.setCursor(max(4, (240 - wIp) / 2), 95);
+  u8g2_for_adafruit_gfx.print(ipStr);
+
+  u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
+  u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
+  u8g2_for_adafruit_gfx.setCursor(16, 145);
+  u8g2_for_adafruit_gfx.print(proto + "kotbaton.local");
+
+  u8g2_for_adafruit_gfx.setForegroundColor(C_LIGHT);
+  u8g2_for_adafruit_gfx.setCursor(16, 185);
+  u8g2_for_adafruit_gfx.print("WiFi: " + WiFi.SSID().substring(0, 16));
+
+  pushFrame();
+  playHappySound();
+  delay(3500);
+}
+
+// =========================================================================
 // ПРОШИВКА KOT-BATON V4.1 ULTRA MERGE — ЧАСТЬ 7 ИЗ 16: ПОГОДА И ВАЛЮТЫ
 // =========================================================================
 String gigaAccessToken = "";
