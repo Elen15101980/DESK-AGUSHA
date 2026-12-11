@@ -3744,46 +3744,117 @@ void runSaverSnake() {
 // =========================================================================
 // ПРОШИВКА KOT-BATON V7.1 — БЛОК 15Б ИЗ 20: СКРИНСЕЙВЕРЫ (2/2, 240x240)
 // =========================================================================
-// 4. Игра «Жизнь» Конвея (Conway's Game of Life для 240x240)
-void runSaverGameOfLife() {
-  static uint8_t grid[22][24];
-  static bool init = false;
-  static unsigned long lastGen = 0;
-  static int genCnt = 0;
+// 4. Динозаврик (Автопилот Chrome Dino AI для цветного M130T 240x240)
+void runSaverDino() {
+  static float dinoY = 0, velY = 0;
+  static float obsX[2] = { 250, 410 };
+  static int obsType[2] = { 0, 1 }; // 0 = высокий кактус, 1 = двойной кактус
+  static float cloudX[2] = { 60, 185 };
+  static int score = 0;
+  static unsigned long lastStep = 0;
 
-  if (!init || genCnt > 160) {
-    for (int r = 0; r < 22; r++)
-      for (int c = 0; c < 24; c++) grid[r][c] = (random(0, 100) < 28) ? 1 : 0;
-    genCnt = 0; init = true;
-  }
-  if (millis() - lastGen > 130) {
-    lastGen = millis();
-    uint8_t nextG[22][24];
-    int alive = 0;
-    for (int r = 0; r < 22; r++) {
-      for (int c = 0; c < 24; c++) {
-        int n = 0;
-        for (int dr = -1; dr <= 1; dr++) {
-          for (int dc = -1; dc <= 1; dc++) {
-            if (dr == 0 && dc == 0) continue;
-            int rr = (r + dr + 22) % 22, cc = (c + dc + 24) % 24;
-            n += grid[rr][cc];
-          }
-        }
-        nextG[r][c] = (grid[r][c] ? (n == 2 || n == 3) : (n == 3)) ? 1 : 0;
-        alive += nextG[r][c];
+  const int groundY = 186;
+  const int dinoX = 32;
+
+  if (millis() - lastStep > 25) {
+    lastStep = millis();
+
+    // Движение облаков
+    for (int i = 0; i < 2; i++) {
+      cloudX[i] -= 0.7;
+      if (cloudX[i] < -40) cloudX[i] = 250 + random(0, 40);
+    }
+
+    // Движение кактусов и авто-прыжок ИИ перед препятствием
+    float speed = 4.6;
+    for (int i = 0; i < 2; i++) {
+      obsX[i] -= speed;
+      if (obsX[i] < -24) {
+        int other = 1 - i;
+        obsX[i] = max(255.0f, obsX[other] + random(145, 220));
+        obsType[i] = random(0, 2);
+        score++;
+        if (score > 9999) score = 0;
+      }
+
+      // Расчёт момента прыжка автопилота
+      float dist = obsX[i] - (dinoX + 20);
+      if (dinoY == 0 && dist > 12 && dist < 56) {
+        velY = -10.8;
       }
     }
-    memcpy(grid, nextG, sizeof(grid));
-    genCnt++;
-    if (alive < 10) genCnt = 999;
-  }
-  uint16_t cellCol = (genCnt % 2 == 0) ? C_CYAN : C_GREEN;
-  for (int r = 0; r < 22; r++)
-    for (int c = 0; c < 24; c++)
-      if (grid[r][c]) display.fillRoundRect(c * 10 + 1, 20 + r * 10 + 1, 8, 8, 2, cellCol);
-}
 
+    // Физика прыжка и гравитация
+    if (dinoY < 0 || velY < 0) {
+      dinoY += velY;
+      velY += 0.85;
+      if (dinoY >= 0) {
+        dinoY = 0;
+        velY = 0;
+      }
+    }
+  }
+
+  // Облака на фоне
+  for (int i = 0; i < 2; i++) {
+    int cx = (int)cloudX[i], cy = 54 + i * 24;
+    display.fillRoundRect(cx, cy, 32, 9, 4, C_DARK_CARD);
+    display.fillCircle(cx + 10, cy, 6, C_DARK_CARD);
+    display.fillCircle(cx + 21, cy - 1, 7, C_DARK_CARD);
+  }
+
+  // Линия пустыни и песчинки
+  display.drawFastHLine(0, groundY, 240, C_LIGHT);
+  int sandShift = (millis() / 16) % 40;
+  for (int x = -sandShift; x < 240; x += 40) {
+    display.fillRect(x + 6, groundY + 4, 6, 2, C_GRAY);
+    display.fillRect(x + 24, groundY + 8, 4, 2, C_GRAY);
+  }
+
+  // Препятствия-кактусы
+  for (int i = 0; i < 2; i++) {
+    int ox = (int)obsX[i];
+    if (obsType[i] == 0) {
+      // Высокий одиночный кактус
+      display.fillRoundRect(ox + 4, groundY - 28, 7, 28, 3, C_GREEN);
+      display.fillRoundRect(ox, groundY - 20, 4, 10, 2, C_GREEN);
+      display.fillRoundRect(ox + 11, groundY - 23, 4, 11, 2, C_GREEN);
+    } else {
+      // Двойной кактус
+      display.fillRoundRect(ox + 2, groundY - 22, 6, 22, 3, C_GREEN);
+      display.fillRoundRect(ox + 11, groundY - 26, 6, 26, 3, C_GREEN);
+      display.fillRect(ox, groundY - 15, 19, 3, C_GREEN);
+    }
+  }
+
+  // Пиксельный динозаврик (T-Rex)
+  int dy = groundY - 26 + (int)dinoY;
+  uint16_t dCol = C_EYE_CYAN;
+  display.fillRoundRect(dinoX + 9, dy, 15, 11, 2, dCol);
+  display.fillRect(dinoX + 18, dy + 7, 6, 2, C_BG); // Рот
+  display.fillRect(dinoX + 13, dy + 2, 2, 2, C_BG); // Глаз
+  display.fillRoundRect(dinoX + 4, dy + 10, 13, 11, 2, dCol);
+  display.fillTriangle(dinoX - 3, dy + 12, dinoX + 5, dy + 12, dinoX + 5, dy + 19, dCol);
+  display.fillRect(dinoX + 17, dy + 13, 4, 2, dCol);
+
+  bool step = (dinoY < 0) || ((millis() / 90) % 2 == 0);
+  if (step) {
+    display.fillRect(dinoX + 6, dy + 21, 3, 5, dCol);
+    display.fillRect(dinoX + 12, dy + 21, 3, 3, dCol);
+  } else {
+    display.fillRect(dinoX + 6, dy + 21, 3, 3, dCol);
+    display.fillRect(dinoX + 12, dy + 21, 3, 5, dCol);
+  }
+
+  // Счётчик очков справа сверху
+  u8g2_for_adafruit_gfx.setFont(u8g2_font_6x12_t_cyrillic);
+  u8g2_for_adafruit_gfx.setFontMode(1);
+  u8g2_for_adafruit_gfx.setForegroundColor(C_YELLOW);
+  char scBuf[12];
+  sprintf(scBuf, "HI %04d", score);
+  u8g2_for_adafruit_gfx.setCursor(184, 30);
+  u8g2_for_adafruit_gfx.print(scBuf);
+}
 // 5. Авто-Тетрис (Auto Tetris Bot для 240x240)
 void runSaverTetris() {
   static uint8_t well[18][10];
@@ -3908,7 +3979,7 @@ void drawScreensaverMode() {
   else if (screensaverType == 1) runSaverChess();
   else if (screensaverType == 2) runSaverSolitaire();
   else if (screensaverType == 3) runSaverSnake();
-  else if (screensaverType == 4) runSaverGameOfLife();
+  else if (screensaverType == 4) runSaverDino();
   else if (screensaverType == 5) runSaverTetris();
   else if (screensaverType == 6) runSaverPong();
   else if (screensaverType == 7) runSaver3DCube();
