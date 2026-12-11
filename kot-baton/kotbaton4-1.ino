@@ -124,6 +124,8 @@ void showWebAppAddressScreen();
 void fetchAiCatArt(String customSubject = "");
 void setupWebServerRoutes();
 int getNextUniqueSaver(int totalSavers);
+bool smartConnectWiFi(bool silentBackground = false);
+
 // =========================================================================
 // ПРОШИВКА KOT-BATON V4.1 ULTRA MERGE — ЧАСТЬ 2 ИЗ 16: БИТОВЫЕ ИКОНКИ
 // =========================================================================
