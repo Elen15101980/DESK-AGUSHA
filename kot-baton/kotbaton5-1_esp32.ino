@@ -127,12 +127,13 @@ void rollDiceD6();
 void flipCoin();
 void rollDicePoly(bool toggleType);
 void showWebAppAddressScreen();
-void fetchAiCatArt(String customSubject = "");
+void fetchAiCatArt(String customSubject);
 void setupWebServerRoutes();
 int getNextUniqueSaver(int totalSavers);
-bool smartConnectWiFi(bool silentBackground = false);
+bool smartConnectWiFi(bool silentBackground);
 void stopInternetRadio();
 void startInternetRadio();
+
 // =========================================================================
 // ПРОШИВКА KOT-BATON V5.1 — БЛОК 2 ИЗ 18: БИТОВЫЕ ИКОНКИ (PROGMEM)
 // =========================================================================
