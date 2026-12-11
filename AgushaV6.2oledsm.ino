@@ -3237,10 +3237,10 @@ int getNextUniqueSaver(int totalSavers) {
   return lastShownSaver;
 }
 
-// 0. Авто-Арканоид (Breakout AI для 128x64)
+// 0. Авто-Арканоид (Breakout AI с ускоренным мячом для 128x64)
 void runSaverArkanoid() {
   static uint8_t bricks[3][8];
-  static float bx = 64, by = 48, vx = 1.6, vy = -1.7, padX = 52;
+  static float bx = 64, by = 48, vx = 2.3, vy = -2.5, padX = 52;
   static bool init = false;
 
   int left = 0;
@@ -3249,24 +3249,24 @@ void runSaverArkanoid() {
 
   if (!init || left == 0) {
     memset(bricks, 1, sizeof(bricks));
-    bx = 64; by = 48; vx = (random(0, 2) ? 1.6 : -1.6); vy = -1.7;
+    bx = 64; by = 48; vx = (random(0, 2) ? 2.3 : -2.3); vy = -2.5;
     init = true;
   }
 
-  float targetPad = bx - 12 + sin(millis() / 400.0) * 5.0;
-  padX += (targetPad - padX) * 0.25;
+  float targetPad = bx - 12 + sin(millis() / 350.0) * 4.5;
+  padX += (targetPad - padX) * 0.34;
   padX = constrain(padX, 2, 102);
 
   bx += vx; by += vy;
   if (bx <= 2 || bx >= 125) vx = -vx;
   if (by <= 11) vy = -vy;
 
-  if (by >= 57 && by <= 60 && bx >= padX - 2 && bx <= padX + 26 && vy > 0) {
+  if (by >= 56 && by <= 61 && bx >= padX - 2 && bx <= padX + 26 && vy > 0) {
     vy = -fabs(vy);
-    vx = ((bx - (padX + 12)) / 12.0) * 2.1;
-    if (fabs(vx) < 0.8) vx = (vx >= 0 ? 0.9 : -0.9);
+    vx = ((bx - (padX + 12)) / 12.0) * 2.9;
+    if (fabs(vx) < 1.1) vx = (vx >= 0 ? 1.3 : -1.3);
   }
-  if (by > 63) { bx = padX + 12; by = 52; vy = -1.7; }
+  if (by > 63) { bx = padX + 12; by = 52; vy = -2.5; }
 
   for (int r = 0; r < 3; r++) {
     for (int c = 0; c < 8; c++) {
@@ -3284,80 +3284,112 @@ void runSaverArkanoid() {
   display.fillCircle((int)bx, (int)by, 2, C_WHITE);
 }
 
-// 1. Битва в Шахматы (AI vs AI на доске 8x8 для 128x64)
+// 1. Космический бой (Space Invaders AI для OLED 128x64)
 void runSaverChess() {
-  static int8_t board[8][8];
-  static bool init = false, whiteTurn = true;
-  static unsigned long lastMove = 0;
-  static int fx = -1, fy = -1, tx = -1, ty = -1, moveCnt = 0;
+  static uint8_t aliens[2][6];
+  static float shipX = 56, fleetX = 10, fleetY = 14, fleetDir = 0.65;
+  static float bulletX = -1, bulletY = -1, eBulletX = -1, eBulletY = -1;
+  static int boomX = -1, boomY = -1, boomTimer = 0;
+  static bool init = false;
 
-  if (!init || moveCnt > 50) {
-    const int8_t back[8] = { 4, 2, 3, 5, 6, 3, 2, 4 };
-    memset(board, 0, sizeof(board));
-    for (int c = 0; c < 8; c++) {
-      board[0][c] = -back[c]; board[1][c] = -1;
-      board[6][c] = 1;        board[7][c] = back[c];
-    }
-    whiteTurn = true; fx = -1; moveCnt = 0; init = true;
+  int alive = 0;
+  for (int r = 0; r < 2; r++)
+    for (int c = 0; c < 6; c++) alive += aliens[r][c];
+
+  if (!init || alive == 0) {
+    memset(aliens, 1, sizeof(aliens));
+    fleetX = 10; fleetY = 14; fleetDir = 0.65;
+    bulletY = -1; eBulletY = -1; boomTimer = 0;
+    init = true;
   }
 
-  if (millis() - lastMove > 800) {
-    lastMove = millis();
-    int bestScore = -999, bfx = -1, bfy = -1, btx = -1, bty = -1;
-    for (int r = 0; r < 8; r++) {
-      for (int c = 0; c < 8; c++) {
-        int p = board[r][c];
-        if ((whiteTurn && p <= 0) || (!whiteTurn && p >= 0)) continue;
-        int ap = abs(p);
-        for (int dr = -2; dr <= 2; dr++) {
-          for (int dc = -2; dc <= 2; dc++) {
-            if (dr == 0 && dc == 0) continue;
-            int nr = r + dr, nc = c + dc;
-            if (nr < 0 || nr > 7 || nc < 0 || nc > 7) continue;
-            int dest = board[nr][nc];
-            if ((whiteTurn && dest > 0) || (!whiteTurn && dest < 0)) continue;
-            bool valid = false;
-            if (ap == 1) {
-              int dir = whiteTurn ? -1 : 1;
-              if (dc == 0 && dr == dir && dest == 0) valid = true;
-              if (abs(dc) == 1 && dr == dir && dest != 0) valid = true;
-            } else if (ap == 2) {
-              if ((abs(dr) == 2 && abs(dc) == 1) || (abs(dr) == 1 && abs(dc) == 2)) valid = true;
-            } else if (ap == 3) {
-              if (abs(dr) == abs(dc)) valid = true;
-            } else if (ap == 4) {
-              if (dr == 0 || dc == 0) valid = true;
-            } else if (ap == 5 || ap == 6) {
-              if (abs(dr) <= 1 && abs(dc) <= 1) valid = true;
-            }
-            if (valid) {
-              int sc = abs(dest) * 10 + random(0, 8);
-              if (sc > bestScore) { bestScore = sc; bfx = c; bfy = r; btx = nc; bty = nr; }
-            }
-          }
-        }
+  fleetX += fleetDir;
+  if (fleetX > 28 || fleetX < 4) {
+    fleetDir = -fleetDir;
+    fleetY += 2;
+    if (fleetY > 26) fleetY = 14;
+  }
+
+  float targetX = shipX;
+  int bestRow = -1, bestCol = -1;
+  for (int r = 1; r >= 0; r--) {
+    for (int c = 0; c < 6; c++) {
+      if (aliens[r][c]) { bestRow = r; bestCol = c; break; }
+    }
+    if (bestRow >= 0) break;
+  }
+  if (bestCol >= 0) {
+    targetX = fleetX + bestCol * 16 + 5 - 6;
+  }
+  if (eBulletY > 34 && fabs(eBulletX - (shipX + 6)) < 14) {
+    targetX = (shipX > 58) ? (shipX - 22) : (shipX + 22);
+  }
+  shipX += (constrain(targetX, 4, 112) - shipX) * 0.22;
+
+  if (bulletY < 0 && fabs((shipX + 6) - (targetX + 6)) < 8) {
+    bulletX = shipX + 6;
+    bulletY = 53;
+  }
+  if (bulletY >= 0) {
+    bulletY -= 3.2;
+    display.drawFastVLine((int)bulletX, (int)bulletY, 4, C_WHITE);
+    if (bulletY < 11) bulletY = -1;
+  }
+
+  if (eBulletY < 0 && alive > 0 && random(0, 26) == 0) {
+    int rc = random(0, 6);
+    for (int r = 1; r >= 0; r--) {
+      if (aliens[r][rc]) {
+        eBulletX = fleetX + rc * 16 + 5;
+        eBulletY = fleetY + r * 11 + 8;
+        break;
       }
     }
-    if (bfx >= 0) {
-      board[bty][btx] = board[bfy][bfx];
-      if (abs(board[bty][btx]) == 1 && (bty == 0 || bty == 7)) board[bty][btx] = whiteTurn ? 5 : -5;
-      board[bfy][bfx] = 0;
-      fx = bfx; fy = bfy; tx = btx; ty = bty;
-      whiteTurn = !whiteTurn; moveCnt++;
-    } else moveCnt = 99;
+  }
+  if (eBulletY >= 0) {
+    eBulletY += 1.8;
+    display.drawFastVLine((int)eBulletX, (int)eBulletY, 3, C_WHITE);
+    if (eBulletY > 62) eBulletY = -1;
   }
 
-  int ox = 40, oy = 12, cell = 6;
-  display.drawRect(ox - 1, oy - 1, 50, 50, C_WHITE);
-  for (int r = 0; r < 8; r++) {
-    for (int c = 0; c < 8; c++) {
-      int x = ox + c * cell, y = oy + r * cell;
-      if ((r + c) % 2 == 1) display.drawPixel(x, y, C_WHITE);
-      int p = board[r][c];
-      if (p > 0) display.fillRect(x + 1, y + 1, 4, 4, C_WHITE);
-      else if (p < 0) display.drawRect(x + 1, y + 1, 4, 4, C_WHITE);
+  bool animStep = ((millis() / 320) % 2 == 0);
+  for (int r = 0; r < 2; r++) {
+    for (int c = 0; c < 6; c++) {
+      if (!aliens[r][c]) continue;
+      int ax = (int)fleetX + c * 16;
+      int ay = (int)fleetY + r * 11;
+
+      if (bulletY >= 0 && bulletX >= ax && bulletX <= ax + 10 && bulletY >= ay && bulletY <= ay + 8) {
+        aliens[r][c] = 0;
+        bulletY = -1;
+        boomX = ax + 5; boomY = ay + 4; boomTimer = 5;
+        continue;
+      }
+
+      display.fillRect(ax + 2, ay + 1, 6, 4, C_WHITE);
+      display.drawPixel(ax + 3, ay, C_WHITE);
+      display.drawPixel(ax + 6, ay, C_WHITE);
+      display.drawPixel(ax + 3, ay + 2, C_BG);
+      display.drawPixel(ax + 6, ay + 2, C_BG);
+      if (animStep) {
+        display.drawPixel(ax + 1, ay + 5, C_WHITE);
+        display.drawPixel(ax + 8, ay + 5, C_WHITE);
+      } else {
+        display.drawPixel(ax + 3, ay + 5, C_WHITE);
+        display.drawPixel(ax + 6, ay + 5, C_WHITE);
+      }
     }
   }
+
+  if (boomTimer > 0) {
+    int rad = 6 - boomTimer;
+    display.drawCircle(boomX, boomY, rad, C_WHITE);
+    boomTimer--;
+  }
+
+  int sx = (int)shipX, sy = 55;
+  display.fillTriangle(sx + 6, sy, sx + 1, sy + 6, sx + 11, sy + 6, C_WHITE);
+  display.drawFastVLine(sx + 6, sy + 2, 3, C_BG);
 }
 
 // 2. Победный салют карт (Косынка / Solitaire Cascade)
@@ -3423,6 +3455,7 @@ void runSaverSnake() {
     display.fillRect(sx[i] * 4, sy[i] * 4, 3, 3, C_WHITE);
   }
 }
+
 // =========================================================================
 // ПРОШИВКА AGUSHA V6.2 — БЛОК 15Б ИЗ 20: СКРИНСЕЙВЕРЫ (2/2, OLED 128x64)
 // =========================================================================
