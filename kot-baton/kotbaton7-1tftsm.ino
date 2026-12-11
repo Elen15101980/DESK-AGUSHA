@@ -2902,7 +2902,6 @@ void drawCurrencyPage() {
     if (rateUsdRub <= 0.0 && rateEurRub <= 0.0 && rateCnyRub <= 0.0) {
       lastRatesUpdate = now - 1770000UL;
     }
-    lastUserInteraction = millis();
   }
 
   display.fillRect(0, 0, 240, 26, C_GREEN);
@@ -3015,6 +3014,7 @@ void drawMoonPhasePage() {
   u8g2_for_adafruit_gfx.setCursor(26, 222);
   u8g2_for_adafruit_gfx.print("Лунный день: "); u8g2_for_adafruit_gfx.print(moonAge); u8g2_for_adafruit_gfx.print(" из 29");
 }
+
 // =========================================================================
 // ПРОШИВКА KOT-BATON V7.1 — БЛОК 14В-1 ИЗ 20: ДЕТСКИЕ ПРАЗДНИКИ (1/2)
 // =========================================================================
@@ -4527,7 +4527,7 @@ void processTouchSensor() {
     playR2D2Sound();
   }
 
-  // Удержание 0.8 сек: переключение 16 экранов по кругу (БЕЗ автостарта кубиков/ИИ/К-Н-Б)
+  // Удержание 0.8 сек: переключение 16 экранов по кругу
   if (pinState && !isLongPressHandled && (now - pressStartTime >= LONG_PRESS_TIME)) {
     isLongPressHandled = true;
     tapCounter = 0;
@@ -4559,7 +4559,12 @@ void processTouchSensor() {
   if (!pinState && prevStableState) {
     bool wasTap = !isLongPressHandled && (now - pressStartTime >= 45);
     if (autoScreensaverActive) {
-      if (wasTap) { autoScreensaverActive = false; lastUserInteraction = now; playTapSound(); }
+      if (wasTap) {
+        autoScreensaverActive = false;
+        currentPage = 0; // Пробуждение из скринсейвера всегда на глазки
+        lastUserInteraction = now;
+        playTapSound();
+      }
     } else if (wasTap) {
       tapCounter++;
       lastTapTime = now;
@@ -4580,6 +4585,7 @@ void processTouchSensor() {
   }
   prevStableState = pinState;
 }
+
 // =========================================================================
 // ПРОШИВКА KOT-BATON V7.1 — БЛОК 16.5 ИЗ 20: SETUP() И LOOP()
 // =========================================================================
@@ -4600,7 +4606,7 @@ void setup() {
   ledcAttachPin(BUZZER_PIN, 1);
   ledcWriteTone(1, 0);
 
-  // Инициализация шины SPI и дисплея M130T 240x240 (установка штырями вверх, rotation=0)
+  // Инициализация шины SPI и дисплея M130T 240x240 (rotation = 0)
   SPI.begin(TFT_SCLK, -1, TFT_MOSI, TFT_CS);
   tft.init(SCREEN_WIDTH, SCREEN_HEIGHT, SPI_MODE3);
   tft.setRotation(0);
@@ -4672,7 +4678,7 @@ void loop() {
     setTftBrightness(currentNightState == 0);
   }
 
-  // Обработка фоновых запросов к нейросети (строго по запросу из чата или по 1 тапу)
+  // Обработка фоновых запросов к нейросети
   if (pendingChatRequest) {
     String q = pendingChatText;
     pendingChatText = "";
@@ -4686,7 +4692,7 @@ void loop() {
       aiThought = "Ошибка ИИ: " + lastAiError;
     }
     pendingChatRequest = false;
-    lastUserInteraction = millis();
+    lastUserInteraction = millis(); // Отсчёт 45 сек начинается с момента получения ответа
   }
 
   if (pendingJokeRequest) {
@@ -4721,27 +4727,30 @@ void loop() {
   }
 
   now = millis();
+  bool isAiBusy = (pendingChatRequest || pendingJokeRequest || pendingCatArtRequest);
   unsigned long idleElapsed = (now >= lastUserInteraction) ? (now - lastUserInteraction) : 0;
 
-  // Автовозврат с любых экранов на мордочку кота через 35 сек бездействия
-  if (!autoScreensaverActive && idleElapsed > 35000UL) {
-    if (currentPage != 0 || clockSubPage != 0 || weatherSubPage != 0 || calMonthOffset != 0 || sunSubPage != 0) {
+  // 1. Автовозврат в глазки при бездействии: 45 сек для экранов ИИ (3 и 4), 35 сек для остальных
+  unsigned long returnTimeout = (currentPage == 3 || currentPage == 4) ? 45000UL : 35000UL;
+  if (!isAiBusy && !autoScreensaverActive && idleElapsed > returnTimeout) {
+    if (currentPage != 0 || clockSubPage != 0 || weatherSubPage != 0 || calMonthOffset != 0 || sunSubPage != 0 || diagScreenActive) {
       currentPage = 0;
       clockSubPage = 0;
       weatherSubPage = 0;
       calMonthOffset = 0;
       sunSubPage = 0;
+      diagScreenActive = false;
     }
   }
 
-  // Запуск умного скринсейвера через 90 сек бездействия
-  if (!autoScreensaverActive && idleElapsed > SCREENSAVER_IDLE_MS) {
+  // 2. Запуск умного скринсейвера через 90 сек бездействия (только если ИИ не занят)
+  if (!isAiBusy && !autoScreensaverActive && idleElapsed > SCREENSAVER_IDLE_MS) {
     autoScreensaverActive = true;
     lastScreensaverSwitch = now;
     screensaverType = getNextUniqueSaver(getHolidayScreenCode() > 0 ? 9 : 8);
   }
 
-  // Автосмена выражения глаз на главном экране
+  // 3. Автосмена выражения глаз на главном экране
   if (!autoScreensaverActive && currentPage == 0 && (now - lastRandomMood > AUTO_EYE_SHUFFLE_MS)) {
     lastRandomMood = now;
     currentMood = getNextCharacterMood();
