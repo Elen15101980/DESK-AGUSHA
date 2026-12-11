@@ -1,46 +1,20 @@
 /*
  * =========================================================================
- * ПРОЕКТ: Умный настольный робот-помощник «Кот-Батон» (V7.3 M130T Family)
+ * ПРОЕКТ: Умный настольный робот-помощник «Кот-Батон» (V7.4 M130T Family)
  * =========================================================================
  * ПЛАТА:   ESP32-C3 SuperMini + плата расширения (с разъёмом АКБ)
  * ЭКРАН:   M130T IPS TFT 1.3" 240x240, драйвер ST7789 (SPI без CS, штырями ВНИЗ)
  *          Пины: SCL=4, SDA=6, DC=3, RST=10, BLK=5, VCC=3.3V, GND=GND
- * ЗВУК:    Пьезоизлучатель / бузер (ШИМ ledcWriteTone, канал 1)
+ * ЗВУК:    Пьезоизлучатель / бузер (ШИМ ledcWriteTone, канал 1, 15 мелодий)
  *          Пины: (+) = GPIO 2, (-) = GND
  * УПРАВЛЕНИЕ: Сенсорная кнопка TTP223 (GPIO 7) + Веб-пульт (kotbaton.local)
  * БИБЛИОТЕКИ: Adafruit_GFX, Adafruit_ST7789, U8g2_for_Adafruit_GFX,
  *             Arduino_JSON
- *
- * ОБНОВЛЕНИЯ V7.3:
- *  - Крупные читаемые шрифты на всех экранах с сокращением названий месяцев
- *    и подписей, чтобы текст не обрезался на экране 240x240
- *  - 70 уникальных выражений глаз и кошачьих мордочек (по 10 уникальных
- *    форм глаз на каждый из 7 характеров без повторов и абстрактных картинок)
- *  - Максимально крупные глаза на весь экран 240x240 с безопасными отступами
- *
- * 16 ЭКРАНОВ ПРОШИВКИ (240x240 RGB565):
- *  0. Глаза и мордочки (7 характеров × 10 уникальных глаз + пасхалки)
- *  1. Часы и дата + Мировое время (Москва / Токио)
- *  2. Погода (5 подэкранов: Сейчас, Метеостанция, 3 дня, Воздух/УФ, Магн. бури)
- *  3. Чат и шутки от ИИ (крупная бегущая строка + автовозврат через 45 сек)
- *  4. Пиксель-арт ИИ (рассуждения ИИ + арт по тапу + 16 встроенных рисунков)
- *  5. Игра «Камень — Ножницы — Бумага» (ручной запуск по тапу)
- *  6. Цифровой Кактус в горшке (рост LVL, полив, фитолампа, витамины)
- *  7. Календарь на любой месяц с праздниками РФ
- *  8. Игральный кубик D6 (1–6, бросок только по тапу)
- *  9. Монетка (Орёл / Решка, бросок только по тапу)
- * 10. Кубики D12 / D20 (бросок по тапу) + пасхалка «Печенька судьбы» (3 тапа)
- * 11. Курсы валют ЦБ РФ (USD, EUR, CNY)
- * 12. Фазы Луны (графический диск, освещённость, лунный день)
- * 13. «Какой сегодня день» (366 добрых дат крупным шрифтом в красивой рамке)
- * 14. «Солнце и день» (восход, зенит, закат) + «Сумерки и фоточас»
- * 15. Системный монитор (Wi-Fi, IP, CPU °C, RAM, аптайм)
- * + 8 умных скринсейверов (включая 3D-Звёздный полёт) + праздничный экран
  * =========================================================================
  */
 
 // =========================================================================
-// ПРОШИВКА KOT-BATON V7.3 — БЛОК 1 ИЗ 20: БИБЛИОТЕКИ, ПИНЫ И ПРОТОТИПЫ
+// ПРОШИВКА KOT-BATON V7.4 — БЛОК 1 ИЗ 24: БИБЛИОТЕКИ, ПИНЫ И ПРОТОТИПЫ
 // =========================================================================
 #include <WiFi.h>
 #include <WebServer.h>
@@ -98,7 +72,7 @@ void pushFrame() {
   tft.drawRGBBitmap(0, 0, display.getBuffer(), SCREEN_WIDTH, SCREEN_HEIGHT);
 }
 
-String aiThought = "Заряд 100%, мурчание в норме!";
+String aiThought = "Заряд 100%, усы на месте, мурчание в норме!";
 String lastAiError = "";
 unsigned long lastAiCallTime = 0;
 bool isOfflineMode = false;
@@ -117,7 +91,7 @@ void setupWebServerRoutes();
 int getNextUniqueSaver(int totalSavers);
 bool smartConnectWiFi(bool silentBackground);
 // =========================================================================
-// ПРОШИВКА KOT-BATON V7.3 — БЛОК 2 ИЗ 20: БИТОВЫЕ ИКОНКИ (PROGMEM)
+// ПРОШИВКА KOT-BATON V7.4 — БЛОК 2 ИЗ 24: БИТОВЫЕ ИКОНКИ (PROGMEM)
 // =========================================================================
 // Иконки для игры Камень-Ножницы-Бумага (24x24 пикселя)
 const unsigned char bmp_rock[] PROGMEM = {
@@ -187,7 +161,7 @@ const unsigned char bmp_crown[] PROGMEM = { 0x00,0x00,0x01,0x80,0x21,0x84,0x33,0
 const unsigned char bmp_bow[] PROGMEM = { 0x00,0x00,0x18,0x18,0x3c,0x3c,0x3e,0x7c,0x3f,0xfc,0x3e,0x7c,0x3c,0x3c,0x18,0x18,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00 };
 const unsigned char bmp_butterfly[] PROGMEM = { 0x00,0x00,0x24,0x24,0x72,0x4e,0x79,0x9e,0x7f,0xfe,0x3d,0xbc,0x39,0x9c,0x18,0x18,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00 };
 // =========================================================================
-// ПРОШИВКА KOT-BATON V7.3 — БЛОК 3 ИЗ 20: БУЗЕР (КАНАЛ 1) И 15 МЕЛОДИЙ
+// ПРОШИВКА KOT-BATON V7.4 — БЛОК 3 ИЗ 24: БУЗЕР (КАНАЛ 1) И 15 МЕЛОДИЙ
 // =========================================================================
 bool soundMuted = false;
 
@@ -255,7 +229,7 @@ void playRandomMelody() {
   else playHappySound();
 }
 // =========================================================================
-// ПРОШИВКА KOT-BATON V7.3 — БЛОК 4 ИЗ 20: ГЛОБАЛЬНЫЕ СОСТОЯНИЯ И 70 УНИКАЛЬНЫХ ГЛАЗ
+// ПРОШИВКА KOT-BATON V7.4 — БЛОК 4 ИЗ 24: 7 ХАРАКТЕРОВ И 70 УНИКАЛЬНЫХ ГЛАЗ
 // =========================================================================
 int currentPage = 0;
 bool isAsleep = false;
@@ -282,113 +256,111 @@ const uint16_t themePalette[9] = {
   0x781F  // 8: Аметист (Фиолетовый)
 };
 
-// 0..69: 70 уникальных форм глаз и кошачьих мордочек (ни одного дубля внутри характера!)
+// 0..69: 70 уникальных форм глаз и кошачьих мордочек
 enum EyeShape {
-  // 0: Кот-Батон (уютный и милый) — индексы 0..9
-  EYE_CAT_NORMAL = 0,       // Классические кошачьи глаза со зрачками и носиком
-  EYE_CAT_PURR = 1,         // Уютно прищуренные полумесяцы (мур-мур)
-  EYE_CAT_BLINK_WINK = 2,   // Игриво подмигивающий котик
-  EYE_CAT_BIG_PUPIL = 3,    // Огромные глазки «покорми меня»
-  EYE_CAT_HAPPY_ARC = 4,    // Довольные дуги ^ ^ с усиками
-  EYE_CAT_SIDE_GLANCE = 5,  // Хитрый взгляд вбок
-  EYE_CAT_HEART_EYES = 6,   // Глаза-сердечки
-  EYE_CAT_SLEEPY_LID = 7,   // Сонные прикрытые веки
-  EYE_CAT_UWU = 8,          // Сладкая мордочка UwU
-  EYE_CAT_PLAYFUL = 9,      // Озорной кошачий прищур с бликами
+  // 0: Кот-Батон (0..9)
+  EYE_CAT_NORMAL = 0,
+  EYE_CAT_PURR = 1,
+  EYE_CAT_BLINK_WINK = 2,
+  EYE_CAT_BIG_PUPIL = 3,
+  EYE_CAT_HAPPY_ARC = 4,
+  EYE_CAT_SIDE_GLANCE = 5,
+  EYE_CAT_HEART_EYES = 6,
+  EYE_CAT_SLEEPY_LID = 7,
+  EYE_CAT_UWU = 8,
+  EYE_CAT_PLAYFUL = 9,
 
-  // 1: Учёный — индексы 10..19
-  EYE_SCI_GLASSES = 10,     // Круглые очки профессора со зрачками
-  EYE_SCI_MONOCLE = 11,     // Монокль с цепочкой на правом глазу
-  EYE_SCI_SCANNER = 12,     // Кибер-визор с лазерной сеткой анализа
-  EYE_SCI_SQUINT_THINK = 13,// Сосредоточенный прищур (думает)
-  EYE_SCI_BINARY = 14,      // Цифровые матричные глаза с битами 0/1
-  EYE_SCI_EUREKA = 15,      // Широко распахнутые глаза «Эврика!»
-  EYE_SCI_CALCULATE = 16,   // Разный размер глаз (вычисляет формулу)
-  EYE_SCI_RETICLE = 17,     // Оптические прицелы-линзы
-  EYE_SCI_WISE_BROW = 18,   // Мудрый взгляд с приподнятой бровью
-  EYE_SCI_NERD_SQUARE = 19, // Квадратные очки ботаника
+  // 1: Учёный (10..19)
+  EYE_SCI_GLASSES = 10,
+  EYE_SCI_MONOCLE = 11,
+  EYE_SCI_SCANNER = 12,
+  EYE_SCI_SQUINT_THINK = 13,
+  EYE_SCI_BINARY = 14,
+  EYE_SCI_EUREKA = 15,
+  EYE_SCI_CALCULATE = 16,
+  EYE_SCI_RETICLE = 17,
+  EYE_SCI_WISE_BROW = 18,
+  EYE_SCI_NERD_SQUARE = 19,
 
-  // 2: Хулиган — индексы 20..29
-  EYE_HUL_SMIRK = 20,       // Дерзкая ухмылка со скошенными веками
-  EYE_HUL_ANGRY_V = 21,     // Суровые нахмуренные брови V
-  EYE_HUL_WINK_GRIN = 22,   // Наглое подмигивание
-  EYE_HUL_SUNGLASSES = 23,  // Чёрные пиксельные очки «Deal With It»
-  EYE_HUL_DEVIL = 24,       // Чертовские глаза с рожками
-  EYE_HUL_SUSPICIOUS = 25,  // Подозрительный узкий прищур
-  EYE_HUL_CRAZY = 26,       // Безумные глаза разного размера
-  EYE_HUL_CROSS_EYE = 27,   // Дразнится (глазки в кучку)
-  EYE_HUL_LASER = 28,       // Горящие лазерные глаза
-  EYE_HUL_PIRATE = 29,      // Пиратский глаз с повязкой
+  // 2: Хулиган (20..29)
+  EYE_HUL_SMIRK = 20,
+  EYE_HUL_ANGRY_V = 21,
+  EYE_HUL_WINK_GRIN = 22,
+  EYE_HUL_SUNGLASSES = 23,
+  EYE_HUL_DEVIL = 24,
+  EYE_HUL_SUSPICIOUS = 25,
+  EYE_HUL_CRAZY = 26,
+  EYE_HUL_CROSS_EYE = 27,
+  EYE_HUL_LASER = 28,
+  EYE_HUL_PIRATE = 29,
 
-  // 3: Мечтатель — индексы 30..39
-  EYE_DRM_STARRY = 30,      // Большие звёзды в глазах
-  EYE_DRM_SPARKLE = 31,     // Аниме-глаза с двойными искрящимися бликами
-  EYE_DRM_MOON_LIDS = 32,   // Лунные полумесяцы (витает в облаках)
-  EYE_DRM_LOOK_UP = 33,     // Взгляд мечтательно вверх
-  EYE_DRM_SOFT_OVAL = 34,   // Мягкие большие овалы с румянцем
-  EYE_DRM_CLOUD_BROW = 35,  // Нежные глаза с мягкими дугами
-  EYE_DRM_DIZZY_SWIRL = 36, // Закруженные спиральки в глазах
-  EYE_DRM_GENTLE_WINK = 37, // Мечтательное подмигивание со звёздочкой
-  EYE_DRM_DAZZLE = 38,      // Сияющие ромбики-кристаллы в глазах
-  EYE_DRM_DAYDREAM = 39,    // Полуприкрытые глаза в полудрёме
+  // 3: Мечтатель (30..39)
+  EYE_DRM_STARRY = 30,
+  EYE_DRM_SPARKLE = 31,
+  EYE_DRM_MOON_LIDS = 32,
+  EYE_DRM_LOOK_UP = 33,
+  EYE_DRM_SOFT_OVAL = 34,
+  EYE_DRM_CLOUD_BROW = 35,
+  EYE_DRM_DIZZY_SWIRL = 36,
+  EYE_DRM_GENTLE_WINK = 37,
+  EYE_DRM_DAZZLE = 38,
+  EYE_DRM_DAYDREAM = 39,
 
-  // 4: Робот-Ассистент — индексы 40..49
-  EYE_BOT_LED_ROUND = 40,   // Круглые светодиодные окуляры
-  EYE_BOT_VISOR_BAR = 41,   // Сплошной визор с бегающим сканером
-  EYE_BOT_PIXEL_GRID = 42,  // Пиксельные квадратные глаза
-  EYE_BOT_TARGET = 43,      // Кольцевые объективы автофокуса
-  EYE_BOT_HAPPY_CARET = 44, // Цифровые галочки ^ ^
-  EYE_BOT_LOADING = 45,     // Глаза-индикаторы с вращающимся сектором
-  EYE_BOT_CYBORG = 46,      // Асимметричные кибер-глаза (круг + сканер)
-  EYE_BOT_SHIELD = 47,      // Защитные шестиугольные визоры
-  EYE_BOT_EQUALIZER = 48,   // Глаза в виде аудио-эквалайзера
-  EYE_BOT_STANDBY = 49,     // Узкие горизонтальные светодиодные полоски
+  // 4: Робот-Ассистент (40..49)
+  EYE_BOT_LED_ROUND = 40,
+  EYE_BOT_VISOR_BAR = 41,
+  EYE_BOT_PIXEL_GRID = 42,
+  EYE_BOT_TARGET = 43,
+  EYE_BOT_HAPPY_CARET = 44,
+  EYE_BOT_LOADING = 45,
+  EYE_BOT_CYBORG = 46,
+  EYE_BOT_SHIELD = 47,
+  EYE_BOT_EQUALIZER = 48,
+  EYE_BOT_STANDBY = 49,
 
-  // 5: Принцесса — индексы 50..59
-  EYE_PRN_LASHES = 50,      // Большие глаза с пышными ресничками
-  EYE_PRN_CROWN = 51,       // Глаза с короной наверху
-  EYE_PRN_HEART_BLUSH = 52, // Влюблённые глаза с румянцем
-  EYE_PRN_DIAMOND = 53,     // Сияющие глаза-бриллианты
-  EYE_PRN_CUTE_WINK = 54,   // Кокетливое подмигивание с ресничками
-  EYE_PRN_BOW_EYES = 55,    // Милые глазки с бантиком
-  EYE_PRN_PRINCESS_ARC = 56,// Изящные закрытые глазки с ресницами вниз
-  EYE_PRN_ROYAL_GAZE = 57,  // Царственный взгляд с длинными ресницами
-  EYE_PRN_KISS = 58,        // Мордочка воздушный поцелуй с сердечком
-  EYE_PRN_STAR_LASH = 59,   // Звёздные глаза с ресничками
+  // 5: Принцесса (50..59)
+  EYE_PRN_LASHES = 50,
+  EYE_PRN_CROWN = 51,
+  EYE_PRN_HEART_BLUSH = 52,
+  EYE_PRN_DIAMOND = 53,
+  EYE_PRN_CUTE_WINK = 54,
+  EYE_PRN_BOW_EYES = 55,
+  EYE_PRN_PRINCESS_ARC = 56,
+  EYE_PRN_ROYAL_GAZE = 57,
+  EYE_PRN_KISS = 58,
+  EYE_PRN_STAR_LASH = 59,
 
-  // 6: Ниндзя-Кот — индексы 60..69
-  EYE_NIN_MASK_SLIT = 60,   // Узкая прорезь маски ниндзя с острыми глазами
-  EYE_NIN_SHARINGAN = 61,   // Глаза с вращающимися томоэ (магический взор)
-  EYE_NIN_STEALTH = 62,     // Прищур скрытности в тени
-  EYE_NIN_SHURIKEN = 63,    // Зрачки-сюрикены
-  EYE_NIN_BANDANA = 64,     // Острые глаза с повязкой на лбу
-  EYE_NIN_FOCUS = 65,       // Максимальная концентрация (узкие вертикальные зрачки)
-  EYE_NIN_SHADOW_WINK = 66, // Подмигивание из тени
-  EYE_NIN_DRAGON = 67,      // Огненные драконьи глаза
-  EYE_NIN_STRIKE = 68,      // Резкий боевой прищур с бликом клинка
-  EYE_NIN_ZEN = 69,         // Спокойные закрытые глаза мастера дзен
+  // 6: Ниндзя-Кот (60..69)
+  EYE_NIN_MASK_SLIT = 60,
+  EYE_NIN_SHARINGAN = 61,
+  EYE_NIN_STEALTH = 62,
+  EYE_NIN_SHURIKEN = 63,
+  EYE_NIN_BANDANA = 64,
+  EYE_NIN_FOCUS = 65,
+  EYE_NIN_SHADOW_WINK = 66,
+  EYE_NIN_DRAGON = 67,
+  EYE_NIN_STRIKE = 68,
+  EYE_NIN_ZEN = 69,
 
-  // Служебные (для снов и заставки)
   EYE_SLEEP = 70,
   EYE_BOOT  = 71
 };
 
 const int personalityMoods[7][10] = {
-  { 0,  1,  2,  3,  4,  5,  6,  7,  8,  9 },  // 0: Кот-Батон
-  { 10, 11, 12, 13, 14, 15, 16, 17, 18, 19 }, // 1: Учёный
-  { 20, 21, 22, 23, 24, 25, 26, 27, 28, 29 }, // 2: Хулиган
-  { 30, 31, 32, 33, 34, 35, 36, 37, 38, 39 }, // 3: Мечтатель
-  { 40, 41, 42, 43, 44, 45, 46, 47, 48, 49 }, // 4: Робот
-  { 50, 51, 52, 53, 54, 55, 56, 57, 58, 59 }, // 5: Принцесса
-  { 60, 61, 62, 63, 64, 65, 66, 67, 68, 69 }  // 6: Ниндзя-Кот
+  { 0,  1,  2,  3,  4,  5,  6,  7,  8,  9 },
+  { 10, 11, 12, 13, 14, 15, 16, 17, 18, 19 },
+  { 20, 21, 22, 23, 24, 25, 26, 27, 28, 29 },
+  { 30, 31, 32, 33, 34, 35, 36, 37, 38, 39 },
+  { 40, 41, 42, 43, 44, 45, 46, 47, 48, 49 },
+  { 50, 51, 52, 53, 54, 55, 56, 57, 58, 59 },
+  { 60, 61, 62, 63, 64, 65, 66, 67, 68, 69 }
 };
 
 const char* personalityNames[7] = {
   "Кот-Батон", "Учёный", "Хулиган", "Мечтатель", "Робот", "Принцесса", "Ниндзя-Кот"
 };
-
 // =========================================================================
-// ПРОШИВКА KOT-BATON V7.3 — БЛОК 5 ИЗ 20: ФИЗИКА ГЛАЗ И ПАМЯТЬ NVS
+// ПРОШИВКА KOT-BATON V7.4 — БЛОК 5 ИЗ 24: ФИЗИКА ГЛАЗ И ПАМЯТЬ NVS
 // =========================================================================
 const uint16_t personalityColors[7] = {
   C_EYE_CYAN, C_EYE_GOLD, C_RED, C_PINK, C_CYAN, 0xF8B2, C_GREEN
@@ -422,23 +394,26 @@ bool blinkClosing = true;
 
 int currentSecretAnim = 0;
 unsigned long secretAnimEndTime = 0;
-int rpsSecretStep = 0;
-unsigned long rpsSecretTimer = 0;
 
 bool autoMoodEnabled = false;
 bool autoScreenEnabled = false;
 int autoScreenIntervalSec = 10;
 unsigned long lastAutoScreenTime = 0;
 
-bool autoAiThoughtEnabled = false;
-unsigned long nextAutoAiThoughtTime = 0;
-int aiAutoMode = 0;
-
 int aiArtCounter = 0;
-bool showAiArtArtMode = false;
 String lastAiArtPrompt = "рыбка в аквариуме";
-int lastAiArtMood = 0;
 int builtinArtIndex = 0;
+
+String tzString = "YEKT-5";
+String cityName = "Магнитогорск";
+String wifiSsid = "";
+String wifiPass = "";
+float cityLat = 53.4071f;
+float cityLon = 58.9791f;
+String cachedCoordsCity = "";
+int affectionLevel = 50;
+String aiApiKey = "";
+int aiProvider = 0;
 
 Preferences prefs;
 
@@ -452,10 +427,19 @@ void loadPreferences() {
   autoMoodEnabled        = prefs.getBool("autoMood", false);
   autoScreenEnabled      = prefs.getBool("autoScr", false);
   autoScreenIntervalSec  = prefs.getInt("scrInt", 10);
-  autoAiThoughtEnabled   = prefs.getBool("autoAi", false);
-  aiAutoMode             = prefs.getInt("aiMode", 0);
   aiArtCounter           = prefs.getInt("artCnt", 0);
   builtinArtIndex        = prefs.getInt("artIdx", 0);
+
+  wifiSsid               = prefs.getString("wifi_ssid", "");
+  wifiPass               = prefs.getString("wifi_pass", "");
+  cityName               = prefs.getString("city", "Магнитогорск");
+  tzString               = prefs.getString("tz", "YEKT-5");
+  cityLat                = prefs.getFloat("lat", 53.4071f);
+  cityLon                = prefs.getFloat("lon", 58.9791f);
+  cachedCoordsCity       = prefs.getString("latCity", "Магнитогорск");
+  affectionLevel         = prefs.getInt("affection", 50);
+  aiProvider             = prefs.getInt("ai_prov", 0);
+  aiApiKey               = prefs.getString(("key_" + String(aiProvider)).c_str(), prefs.getString("ai_key", ""));
   prefs.end();
 
   if (currentPersonality < 0 || currentPersonality > 6) currentPersonality = 0;
@@ -474,14 +458,18 @@ void savePreferences() {
   prefs.putBool("autoMood", autoMoodEnabled);
   prefs.putBool("autoScr", autoScreenEnabled);
   prefs.putInt("scrInt", autoScreenIntervalSec);
-  prefs.putBool("autoAi", autoAiThoughtEnabled);
-  prefs.putInt("aiMode", aiAutoMode);
   prefs.putInt("artCnt", aiArtCounter);
   prefs.putInt("artIdx", builtinArtIndex);
   prefs.end();
 }
+bool highBrightness = true;
+
+void setScreenBrightness(bool isHigh) {
+  highBrightness = isHigh;
+  ledcWrite(2, highBrightness ? 255 : 28);
+}
 // =========================================================================
-// ПРОШИВКА KOT-BATON V7.3 — БЛОК 6 (ЧАСТЬ 1/2): ГЛАЗА 0..15
+// ПРОШИВКА KOT-BATON V7.4 — БЛОК 6 ИЗ 24: ОТРИСОВКА ГЛАЗ (0..16)
 // =========================================================================
 void drawHeartShape(int cx, int cy, int r, uint16_t col) {
   display.fillCircle(cx - r / 2, cy - r / 4, r / 2, col);
@@ -632,7 +620,7 @@ bool drawSpecialEyesPairPart1(int shape, int lx, int ly, int rx, int ry, uint16_
     return true;
   }
 
-  // ================= 1: УЧЁНЫЙ (10..15) =================
+  // ================= 1: УЧЁНЫЙ (10..16) =================
   if (shape == EYE_SCI_GLASSES) {
     display.drawCircle(lx, ly, 40, col); display.drawCircle(lx, ly, 38, col);
     display.drawCircle(rx, ry, 40, col); display.drawCircle(rx, ry, 38, col);
@@ -704,7 +692,7 @@ bool drawSpecialEyesPairPart1(int shape, int lx, int ly, int rx, int ry, uint16_
   return false;
 }
 // =========================================================================
-// ПРОШИВКА KOT-BATON V7.3 — БЛОК 6 (ЧАСТЬ 2/2): ГЛАЗА 17..29
+// ПРОШИВКА KOT-BATON V7.4 — БЛОК 7 ИЗ 24: ОТРИСОВКА ГЛАЗ (17..29)
 // =========================================================================
 bool drawSpecialEyesPairPart2(int shape, int lx, int ly, int rx, int ry, uint16_t col) {
   int px = (int)((leftEye.x - (120 - EYE_SPACING)) * 0.65f);
@@ -835,7 +823,7 @@ bool drawSpecialEyesPairPart2(int shape, int lx, int ly, int rx, int ry, uint16_
   return false;
 }
 // =========================================================================
-// ПРОШИВКА KOT-BATON V7.3 — БЛОК 7 (ЧАСТЬ 1/2): ГЛАЗА 30..49
+// ПРОШИВКА KOT-BATON V7.4 — БЛОК 8 ИЗ 24: ОТРИСОВКА ГЛАЗ (30..49)
 // =========================================================================
 bool drawSpecialEyesPairPart3(int shape, int lx, int ly, int rx, int ry, uint16_t col) {
   int px = (int)((leftEye.x - (120 - EYE_SPACING)) * 0.65f);
@@ -1034,7 +1022,7 @@ bool drawSpecialEyesPairPart3(int shape, int lx, int ly, int rx, int ry, uint16_
   return false;
 }
 // =========================================================================
-// ПРОШИВКА KOT-BATON V7.3 — БЛОК 7.2А: ГЛАЗА ПРИНЦЕССЫ (50..59)
+// ПРОШИВКА KOT-BATON V7.4 — БЛОК 9 ИЗ 24: ОТРИСОВКА ГЛАЗ ПРИНЦЕССЫ (50..59)
 // =========================================================================
 bool drawSpecialEyesPairPart4(int shape, int lx, int ly, int rx, int ry, uint16_t col) {
   int px = (int)((leftEye.x - (120 - EYE_SPACING)) * 0.65f);
@@ -1158,7 +1146,7 @@ bool drawSpecialEyesPairPart4(int shape, int lx, int ly, int rx, int ry, uint16_
   return false;
 }
 // =========================================================================
-// ПРОШИВКА KOT-BATON V7.3 — БЛОК 7.2Б: ГЛАЗА НИНДЗЯ-КОТА (60..69) И РЕНДЕР
+// ПРОШИВКА KOT-BATON V7.4 — БЛОК 10 ИЗ 24: ГЛАЗА НИНДЗЯ-КОТА (60..69) И РЕНДЕР
 // =========================================================================
 bool drawSpecialEyesPairPart5(int shape, int lx, int ly, int rx, int ry, uint16_t col) {
   int px = (int)((leftEye.x - (120 - EYE_SPACING)) * 0.65f);
@@ -1309,9 +1297,7 @@ void drawUltraProEye(Eye& e, bool isLeft) {
     display.fillCircle(cx - w / 5, cy - h / 5, 7, C_WHITE);
   }
 }
-// =========================================================================
-// ПРОШИВКА KOT-BATON V7.3 — БЛОК 8 ИЗ 20: ЛОГИКА НАСТРОЕНИЙ И ПАСХАЛКИ
-// =========================================================================
+
 void applyMood(int persIndex, int subIndex) {
   if (persIndex < 0) persIndex = 0;
   if (persIndex > 6) persIndex = 6;
@@ -1370,7 +1356,6 @@ void drawSecretOverlay() {
 
   unsigned long t = millis();
   if (currentSecretAnim == 1) {
-    // Вечеринка: цветные конфетти вокруг глаз
     uint16_t cols[5] = { C_PINK, C_YELLOW, C_CYAN, C_GREEN, C_ORANGE };
     for (int i = 0; i < 18; i++) {
       int cx = (i * 37 + (t / 12)) % 236 + 2;
@@ -1378,14 +1363,12 @@ void drawSecretOverlay() {
       display.fillCircle(cx, cy, 3, cols[i % 5]);
     }
   } else if (currentSecretAnim == 2) {
-    // Поглаживание: сердечки поднимаются вверх
     for (int i = 0; i < 5; i++) {
       int hx = 36 + i * 42;
       int hy = 220 - ((t / 10 + i * 45) % 210);
       display.drawBitmap(hx, hy, bmp_heart, 16, 16, C_PINK);
     }
   } else if (currentSecretAnim == 3) {
-    // Режим Матрицы: зелёные символы по краям
     display.setTextSize(1);
     display.setTextColor(C_GREEN);
     for (int colIdx = 0; colIdx < 6; colIdx++) {
@@ -1396,151 +1379,742 @@ void drawSecretOverlay() {
     }
   }
 }
-
 // =========================================================================
-// ПРОШИВКА KOT-BATON V7.3 — БЛОК 9 ИЗ 20: ИИ-ДВИЖОК И ПИКСЕЛЬ-АРТ 16x16
+// ПРОШИВКА KOT-BATON V7.4 — БЛОК 11.1: ПОРТАЛ НАСТРОЙКИ WI-FI
 // =========================================================================
-uint16_t aiArtCanvas[16][16];
-bool hasCustomAiArt = false;
+#define CONFIG_AP_SSID "KotBaton-Setup"
+#define CONFIG_AP_PASS "12345678"
+bool inConfigMode = false;
+String scannedNetworksHtml = "";
 
-String urlEncode(String str) {
-  String encoded = "";
-  char c;
-  char code0;
-  char code1;
-  for (unsigned int i = 0; i < str.length(); i++) {
-    c = str.charAt(i);
-    if (isalnum(c) || c == '-' || c == '_' || c == '.' || c == '~') {
-      encoded += c;
-    } else if (c == ' ') {
-      encoded += "%20";
-    } else {
-      code1 = (c & 0xf) + '0';
-      if ((c & 0xf) > 9) code1 = (c & 0xf) - 10 + 'A';
-      c = (c >> 4) & 0xf;
-      code0 = c + '0';
-      if (c > 9) code0 = c - 10 + 'A';
-      encoded += '%';
-      encoded += code0;
-      encoded += code1;
+String htmlEscape(const String& s) {
+  String out = "";
+  for (size_t i = 0; i < s.length(); i++) {
+    char c = s[i];
+    if (c == '&') out += "&amp;";
+    else if (c == '<') out += "&lt;";
+    else if (c == '>') out += "&gt;";
+    else if (c == '"') out += "&quot;";
+    else out += c;
+  }
+  return out;
+}
+
+bool isLikelyCaptiveSsid(String ssid) {
+  ssid.toLowerCase();
+  const char* stopWords[] = {
+    "guest", "free", "hotel", "hostel", "mall", "shop", "cafe", "coffee",
+    "metro", "airport", "public", "hotspot", "dom.ru", "mts", "beeline",
+    "megafon", "rostelecom", "tele2", "wifi_", "_wifi", "customer", "visitor"
+  };
+  int count = sizeof(stopWords) / sizeof(stopWords[0]);
+  for (int i = 0; i < count; i++) {
+    if (ssid.indexOf(stopWords[i]) >= 0) return true;
+  }
+  return false;
+}
+
+bool hasRealInternetAccess() {
+  WiFiClient client;
+  HTTPClient http;
+  http.setReuse(false);
+  http.setFollowRedirects(HTTPC_DISABLE_FOLLOW_REDIRECTS);
+  http.setTimeout(3500);
+  String proto = "http"; proto += "://";
+  String dot = ".";
+  String checkUrl = proto + "connectivitycheck" + dot + "gstatic" + dot + "com/generate_204";
+  if (http.begin(client, checkUrl)) {
+    int code = http.GET();
+    http.end();
+    client.stop();
+    if (code == 204) return true;
+  }
+  return false;
+}
+
+void handleConfigRoot() {
+  String html = F("<!DOCTYPE html><html lang='ru'><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
+                  "<title>Кот-Батон Wi-Fi Setup</title><style>body{font-family:sans-serif;max-width:420px;margin:20px auto;padding:20px;background:#0c1929;color:#e8f4fc;}"
+                  "input,select{width:100%;padding:11px;margin:6px 0 12px;border:1px solid #2d4a6f;border-radius:8px;box-sizing:border-box;background:#1a2d47;color:#e8f4fc;font-size:15px;}"
+                  "button{width:100%;padding:13px;background:#0284c7;color:#fff;border:none;border-radius:8px;font-size:16px;font-weight:bold;margin-top:8px;cursor:pointer;}"
+                  ".off{background:#475569;margin-top:14px;}</style></head><body>"
+                  "<h2>Настройка Wi-Fi Кот-Батон</h2><form action='/save' method='POST'>"
+                  "<label>Выберите найденную сеть:</label><select name='ssid'>");
+  html += scannedNetworksHtml;
+  html += F("</select><label>Пароль от Wi-Fi:</label><input name='pass' type='password' placeholder='Введите пароль...'>"
+            "<label>Город (на англ. или рус.):</label><input name='city' value='");
+  html += htmlEscape(cityName);
+  html += F("'><label>Часовой пояс (POSIX):</label><input name='tz' value='");
+  html += htmlEscape(tzString);
+  html += F("'><button type='submit'>Сохранить и подключить</button></form>"
+            "<form action='/offline' method='POST'><button type='submit' class='off'>Работать автономно (без Wi-Fi)</button></form></body></html>");
+  server.sendHeader("Connection", "close");
+  server.send(200, "text/html", html);
+}
+
+void handleConfigSave() {
+  if (!server.hasArg("ssid") || server.arg("ssid").length() == 0) {
+    server.send(400, "text/plain", "Выберите сеть из списка"); return;
+  }
+  prefs.begin("kotbaton", false);
+  prefs.putString("wifi_ssid", server.arg("ssid"));
+  prefs.putString("wifi_pass", server.arg("pass"));
+  prefs.putString("city", server.arg("city").isEmpty() ? "Magnitogorsk" : server.arg("city"));
+  prefs.putString("tz", server.arg("tz").isEmpty() ? "YEKT-5" : server.arg("tz"));
+  prefs.end();
+  server.sendHeader("Connection", "close");
+  server.send(200, "text/html; charset=utf-8", "<html><body style='background:#0c1929;color:#fff;padding:40px;font-family:sans-serif;'><h2>Сохранено! Перезагрузка...</h2></body></html>");
+  delay(1200);
+  ESP.restart();
+}
+
+void handleConfigOffline() {
+  server.sendHeader("Connection", "close");
+  server.send(200, "text/html; charset=utf-8", "<html><body style='background:#0c1929;color:#fff;padding:40px;font-family:sans-serif;'><h2>Запуск автономного режима...</h2></body></html>");
+  delay(800);
+  inConfigMode = false;
+  isOfflineMode = true;
+  WiFi.softAPdisconnect(true);
+  WiFi.mode(WIFI_OFF);
+}
+// =========================================================================
+// ПРОШИВКА KOT-BATON V7.4 — БЛОК 11.2: ПОДКЛЮЧЕНИЕ WI-FI И ЭКРАН IP
+// =========================================================================
+void startConfigPortal(int netCount) {
+  inConfigMode = true;
+  scannedNetworksHtml = "";
+  for (int i = 0; i < netCount; i++) {
+    String s = WiFi.SSID(i);
+    if (s.length() > 0) {
+      scannedNetworksHtml += "<option value='" + htmlEscape(s) + "'>" + htmlEscape(s) + " (" + String(WiFi.RSSI(i)) + " dBm)</option>";
     }
+  }
+  WiFi.disconnect(true);
+  delay(100);
+  WiFi.mode(WIFI_AP);
+  WiFi.setTxPower(WIFI_POWER_8_5dBm);
+  WiFi.softAP(CONFIG_AP_SSID, CONFIG_AP_PASS);
+
+  server.on("/", handleConfigRoot);
+  server.on("/save", HTTP_POST, handleConfigSave);
+  server.on("/offline", HTTP_POST, handleConfigOffline);
+  server.onNotFound(handleConfigRoot);
+  server.begin();
+
+  display.fillScreen(C_BG);
+  display.fillRoundRect(8, 8, 224, 34, 8, C_CYAN);
+  u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
+  u8g2_for_adafruit_gfx.setForegroundColor(C_BG);
+  u8g2_for_adafruit_gfx.setCursor(32, 31);
+  u8g2_for_adafruit_gfx.print("НАСТРОЙКА WI-FI");
+
+  display.fillRoundRect(8, 50, 224, 178, 12, C_DARK_CARD);
+  display.drawRoundRect(8, 50, 224, 178, 12, C_YELLOW);
+  u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
+  u8g2_for_adafruit_gfx.setForegroundColor(C_LIGHT);
+  u8g2_for_adafruit_gfx.setCursor(18, 76);  u8g2_for_adafruit_gfx.print("Сеть Wi-Fi:");
+  u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
+  u8g2_for_adafruit_gfx.setForegroundColor(C_YELLOW);
+  u8g2_for_adafruit_gfx.setCursor(18, 98);  u8g2_for_adafruit_gfx.print("KotBaton-Setup");
+
+  u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
+  u8g2_for_adafruit_gfx.setForegroundColor(C_LIGHT);
+  u8g2_for_adafruit_gfx.setCursor(18, 126); u8g2_for_adafruit_gfx.print("Пароль:");
+  u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
+  u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
+  u8g2_for_adafruit_gfx.setCursor(18, 148); u8g2_for_adafruit_gfx.print("12345678");
+
+  u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
+  u8g2_for_adafruit_gfx.setForegroundColor(C_CYAN);
+  u8g2_for_adafruit_gfx.setCursor(18, 184); u8g2_for_adafruit_gfx.print("Браузер: 192.168.4.1");
+  pushFrame();
+}
+
+bool smartConnectWiFi(bool silentBackground) {
+  WiFi.mode(WIFI_STA);
+  WiFi.setSleep(false);
+  WiFi.setTxPower(WIFI_POWER_8_5dBm);
+
+  if (!wifiSsid.isEmpty()) {
+    if (!silentBackground) {
+      display.fillScreen(C_BG);
+      u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
+      u8g2_for_adafruit_gfx.setForegroundColor(C_CYAN);
+      u8g2_for_adafruit_gfx.setCursor(26, 120);
+      u8g2_for_adafruit_gfx.print("Подключаю Wi-Fi...");
+      pushFrame();
+    }
+    WiFi.begin(wifiSsid.c_str(), wifiPass.c_str());
+    unsigned long st = millis();
+    while (WiFi.status() != WL_CONNECTED && millis() - st < 8500) delay(200);
+    if (WiFi.status() == WL_CONNECTED) return true;
+    WiFi.disconnect(true);
+    delay(150);
+  }
+
+  if (!silentBackground) {
+    display.fillScreen(C_BG);
+    u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
+    u8g2_for_adafruit_gfx.setForegroundColor(C_YELLOW);
+    u8g2_for_adafruit_gfx.setCursor(44, 120);
+    u8g2_for_adafruit_gfx.print("Поиск сетей...");
+    pushFrame();
+  }
+  int n = WiFi.scanNetworks();
+
+  if (n <= 0) {
+    isOfflineMode = true;
+    WiFi.mode(WIFI_OFF);
+    if (!silentBackground) {
+      display.fillScreen(C_BG);
+      u8g2_for_adafruit_gfx.setCursor(48, 120);
+      u8g2_for_adafruit_gfx.print("Офлайн-режим");
+      pushFrame();
+      delay(900);
+    }
+    return false;
+  }
+
+  bool tested[32] = {false};
+  int maxChecks = min(n, 32);
+  while (true) {
+    int bestOpenIdx = -1, bestRssi = -999;
+    for (int i = 0; i < maxChecks; i++) {
+      if (!tested[i] && WiFi.encryptionType(i) == WIFI_AUTH_OPEN && WiFi.SSID(i).length() > 0) {
+        if (isLikelyCaptiveSsid(WiFi.SSID(i))) { tested[i] = true; continue; }
+        if (WiFi.RSSI(i) > bestRssi) { bestRssi = WiFi.RSSI(i); bestOpenIdx = i; }
+      }
+    }
+    if (bestOpenIdx == -1) break;
+    tested[bestOpenIdx] = true;
+
+    WiFi.begin(WiFi.SSID(bestOpenIdx).c_str());
+    unsigned long st = millis();
+    while (WiFi.status() != WL_CONNECTED && millis() - st < 7000) delay(200);
+
+    if (WiFi.status() == WL_CONNECTED && hasRealInternetAccess()) return true;
+    WiFi.disconnect(true);
+    delay(150);
+  }
+
+  if (silentBackground) {
+    isOfflineMode = true;
+    WiFi.mode(WIFI_OFF);
+    return false;
+  }
+  startConfigPortal(n);
+  return false;
+}
+
+void showWebAppAddressScreen() {
+  if (isOfflineMode || WiFi.status() != WL_CONNECTED) return;
+  String ipStr = WiFi.localIP().toString();
+  String proto = "http"; proto += "://";
+
+  display.fillScreen(C_BG);
+  display.fillRoundRect(8, 12, 224, 36, 10, C_CYAN);
+  u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
+  u8g2_for_adafruit_gfx.setForegroundColor(C_BG);
+  u8g2_for_adafruit_gfx.setCursor(38, 37);
+  u8g2_for_adafruit_gfx.print("ВЕБ-ПУЛЬТ ГОТОВ");
+
+  display.fillRoundRect(10, 60, 220, 126, 12, C_DARK_CARD);
+  display.drawRoundRect(10, 60, 220, 126, 12, C_YELLOW);
+
+  u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
+  u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
+  int wIp = u8g2_for_adafruit_gfx.getUTF8Width(ipStr.c_str());
+  u8g2_for_adafruit_gfx.setCursor(max(14, (240 - wIp) / 2), 92);
+  u8g2_for_adafruit_gfx.print(ipStr);
+
+  u8g2_for_adafruit_gfx.setForegroundColor(C_YELLOW);
+  u8g2_for_adafruit_gfx.setCursor(22, 126);
+  u8g2_for_adafruit_gfx.print(proto + "kotbaton.local");
+
+  u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
+  u8g2_for_adafruit_gfx.setForegroundColor(C_LIGHT);
+  u8g2_for_adafruit_gfx.setCursor(22, 162);
+  u8g2_for_adafruit_gfx.print("WiFi: " + WiFi.SSID().substring(0, 16));
+
+  pushFrame();
+  playHappySound();
+  delay(3500);
+}
+// =========================================================================
+// ПРОШИВКА KOT-BATON V7.4 — БЛОК 12 ИЗ 24: ПОГОДА, ВОЗДУХ, БУРИ КР И ЦБ РФ
+// =========================================================================
+String gigaAccessToken = "";
+unsigned long gigaTokenExpires = 0;
+bool pendingChatRequest = false;
+String pendingChatText = "";
+
+float temperature = 0.0f, feelsLike = 0.0f;
+int humidity = 55;
+int pressureMmHg = 750;
+float windSpeedMs = 0.0f;
+int windDirDeg = 0;
+String weatherMain = "Clear", weatherDesc = "Ясно";
+
+int airAqi = 0;
+float airPm25 = 0.0f;
+float uvIndexMax = 0.0f;
+float geomagKp = 0.0f;
+unsigned long lastWeatherUpdate = 0;
+
+struct ForecastDay { String dayName; int temp; String iconType; };
+ForecastDay fcast[3];
+
+float rateUsdRub = 0.0f;
+float rateEurRub = 0.0f;
+float rateCnyRub = 0.0f;
+unsigned long lastRatesUpdate = 0;
+
+String urlEncode(const String &str) {
+  String encoded = "";
+  char hex[] = "0123456789ABCDEF";
+  for (size_t i = 0; i < str.length(); i++) {
+    uint8_t c = (uint8_t)str[i];
+    if (isalnum(c) || c == '-' || c == '_' || c == '.' || c == '~') encoded += (char)c;
+    else if (c == ' ') encoded += "%20";
+    else { encoded += '%'; encoded += hex[c >> 4]; encoded += hex[c & 0x0F]; }
   }
   return encoded;
 }
 
-uint16_t charToArtColor(char ch) {
-  switch (ch) {
-    case 'R': case 'r': return C_RED;
-    case 'G': case 'g': return C_GREEN;
-    case 'B': case 'b': return C_BLUE;
-    case 'C': case 'c': return C_CYAN;
-    case 'Y': case 'y': return C_YELLOW;
-    case 'O': case 'o': return C_ORANGE;
-    case 'P': case 'p': return C_PINK;
-    case 'M': case 'm': return C_PURPLE;
-    case 'W': case 'w': return C_WHITE;
-    case 'L': case 'l': return C_LIGHT;
-    case 'D': case 'd': return C_GRAY;
-    default: return C_BG;
-  }
+float extractJsonFloat(const String& src, const String& key) {
+  int kPos = src.indexOf(key);
+  if (kPos < 0) return 0.0f;
+  int colonPos = src.indexOf(':', kPos + key.length());
+  if (colonPos < 0) return 0.0f;
+  int start = colonPos + 1;
+  while (start < (int)src.length() && (src[start] == ' ' || src[start] == '"' || src[start] == '\n' || src[start] == '\r')) start++;
+  int end = start;
+  while (end < (int)src.length() && (isdigit(src[end]) || src[end] == '.' || src[end] == '-')) end++;
+  if (end <= start) return 0.0f;
+  return src.substring(start, end).toFloat();
 }
 
-void fetchAiThought(String promptText) {
-  if (WiFi.status() != WL_CONNECTED) {
-    lastAiError = "Нет Wi-Fi";
-    return;
-  }
-
+String fastHttpsGet(const String& url, int timeoutMs = 8000) {
   WiFiClientSecure client;
   client.setInsecure();
+  client.setTimeout(timeoutMs / 1000);
+  client.setHandshakeTimeout(timeoutMs / 1000);
   HTTPClient http;
-  http.setTimeout(10000);
-
-  String sysRole = "Ты настольный робот Кот-Батон (характер: ";
-  sysRole += personalityNames[currentPersonality];
-  sysRole += "). Ответь на русском очень коротко (1-2 предложения, до 95 символов), остроумно и без эмодзи.";
-
-  String fullQuery = sysRole + " Запрос: " + promptText;
-  String hostPart1 = "https://text.";
-  String hostPart2 = "pollinations.ai/";
-  String apiEndpoint = hostPart1 + hostPart2 + urlEncode(fullQuery);
-
-  if (http.begin(client, apiEndpoint)) {
-    int httpCode = http.GET();
-    if (httpCode == 200) {
-      String payload = http.getString();
-      payload.trim();
-      payload.replace("\n", " ");
-      payload.replace("\r", "");
-      if (payload.length() > 3) {
-        aiThought = payload;
-        lastAiError = "";
-        lastAiCallTime = millis();
-      }
-    } else {
-      lastAiError = "HTTP " + String(httpCode);
-    }
+  http.setReuse(false);
+  http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
+  http.setTimeout(timeoutMs);
+  String payload = "";
+  if (http.begin(client, url)) {
+    http.addHeader("User-Agent", "KotBatonESP32/7.4");
+    http.addHeader("Accept", "application/json");
+    if (http.GET() == 200) payload = http.getString();
     http.end();
-  } else {
-    lastAiError = "Ошибка сети";
+  }
+  client.stop();
+  return payload;
+}
+
+const unsigned char* getBigIcon(String w) {
+  if (w == "Clear") return bmp_clear;
+  if (w == "Rain") return bmp_rain;
+  return bmp_clouds;
+}
+
+const unsigned char* getMiniIcon(String w) {
+  if (w == "Clear") return mini_sun;
+  if (w == "Rain") return mini_rain;
+  return mini_cloud;
+}
+
+String getWindDirText(int deg) {
+  const char* dirs[] = {"С", "СВ", "В", "ЮВ", "Ю", "ЮЗ", "З", "СЗ"};
+  int idx = ((deg + 22) % 360) / 45;
+  return String(dirs[idx]);
+}
+
+void decodeWmoCode(int code, String &mainOut, String &descOut) {
+  if (code == 0 || code == 1) { mainOut = "Clear"; descOut = "Ясно"; }
+  else if (code == 2 || code == 3) { mainOut = "Clouds"; descOut = "Облачно"; }
+  else if (code == 45 || code == 48) { mainOut = "Clouds"; descOut = "Туман"; }
+  else if (code >= 51 && code <= 99) { mainOut = "Rain"; descOut = (code >= 71 && code <= 86) ? "Снег" : "Дождь"; }
+  else { mainOut = "Clouds"; descOut = "Переменная обл."; }
+}
+
+bool updateCityCoordinates() {
+  if (cachedCoordsCity.equalsIgnoreCase(cityName) && (cityLat != 0.0f || cityLon != 0.0f)) return true;
+  String dot = ".", proto = "https"; proto += "://";
+  String geoUrl = proto + "geocoding-api" + dot + "open-meteo" + dot + "com/v1/search?name=" +
+                  urlEncode(cityName) + "&count=1&language=en&format=json";
+  String geoJson = fastHttpsGet(geoUrl, 8000);
+  if (geoJson.length() < 30) return false;
+  float lat = extractJsonFloat(geoJson, "\"latitude\"");
+  float lon = extractJsonFloat(geoJson, "\"longitude\"");
+  if (lat == 0.0f && lon == 0.0f) return false;
+
+  cityLat = lat;
+  cityLon = lon;
+  cachedCoordsCity = cityName;
+  prefs.begin("kotbaton", false);
+  prefs.putFloat("lat", cityLat);
+  prefs.putFloat("lon", cityLon);
+  prefs.putString("latCity", cachedCoordsCity);
+  prefs.end();
+  return true;
+}
+
+void fetchAirAndGeomag() {
+  if (isOfflineMode || WiFi.status() != WL_CONNECTED) return;
+  String dot = ".", proto = "https"; proto += "://";
+
+  String aqUrl = proto + "air-quality-api" + dot + "open-meteo" + dot + "com/v1/air-quality?latitude=" +
+                 String(cityLat, 2) + "&longitude=" + String(cityLon, 2) +
+                 "&current=european_aqi,pm2_5,uv_index";
+  String aqPayload = fastHttpsGet(aqUrl, 7000);
+  if (aqPayload.length() > 30) {
+    int aqiVal = (int)round(extractJsonFloat(aqPayload, "\"european_aqi\""));
+    float pmVal = extractJsonFloat(aqPayload, "\"pm2_5\"");
+    float uvVal = extractJsonFloat(aqPayload, "\"uv_index\"");
+    if (aqiVal > 0) airAqi = aqiVal;
+    airPm25 = pmVal;
+    uvIndexMax = uvVal;
+  }
+
+  String kpUrl = proto + "services" + dot + "swpc" + dot + "noaa" + dot + "gov/products/noaa-planetary-k-index.json";
+  String kpPayload = fastHttpsGet(kpUrl, 7000);
+  if (kpPayload.length() > 40) {
+    int lastRowStart = kpPayload.lastIndexOf("[\"20");
+    if (lastRowStart > 0) {
+      int q1 = kpPayload.indexOf('"', lastRowStart + 2);
+      int q2 = kpPayload.indexOf('"', q1 + 1);
+      int q3 = kpPayload.indexOf('"', q2 + 1);
+      if (q2 > 0 && q3 > q2) {
+        float kp = kpPayload.substring(q2 + 1, q3).toFloat();
+        if (kp >= 0.0f && kp <= 9.5f) geomagKp = kp;
+      }
+    }
   }
 }
 
-void fetchAiCatArt(String customSubject) {
-  String subj = customSubject;
-  if (subj.length() == 0) {
-    const char* topics[8] = {
-      "рыбка", "сердечко", "космос", "ракета", "кактус", "котик", "солнце", "алмаз"
-    };
-    subj = topics[random(0, 8)];
-  }
-  lastAiArtPrompt = subj;
-  aiArtCounter++;
-  savePreferences();
+void getWeatherAndForecast() {
+  if (isOfflineMode || WiFi.status() != WL_CONNECTED) return;
+  updateCityCoordinates();
 
-  if (WiFi.status() != WL_CONNECTED) {
-    hasCustomAiArt = false;
-    return;
-  }
-
-  WiFiClientSecure client;
-  client.setInsecure();
-  HTTPClient http;
-  http.setTimeout(12000);
-
-  String artPrompt = "Нарисуй пиксель-арт 16x16 на тему: " + subj +
-    ". Верни ТОЛЬКО 16 строк по 16 букв без пробелов и текста. "
-    "Цвета: .=чёрный, R=красный, G=зелёный, B=синий, C=голубой, Y=жёлтый, O=оранжевый, P=розовый, W=белый.";
-  String hostPart1 = "https://text.";
-  String hostPart2 = "pollinations.ai/";
-  String apiEndpoint = hostPart1 + hostPart2 + urlEncode(artPrompt);
-
-  if (http.begin(client, apiEndpoint)) {
-    int code = http.GET();
-    if (code == 200) {
-      String raw = http.getString();
-      String clean = "";
-      for (unsigned int i = 0; i < raw.length(); i++) {
-        char c = raw.charAt(i);
-        if (strchr(".RrGgBbCcYyOoPpMmWwLlDd", c) != nullptr) {
-          clean += c;
-        }
+  String dot = ".", proto = "https"; proto += "://";
+  String url = proto + "api" + dot + "open-meteo" + dot + "com/v1/forecast?latitude=" + String(cityLat, 2) +
+               "&longitude=" + String(cityLon, 2) +
+               "&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,pressure_msl,wind_speed_10m,wind_direction_10m" +
+               "&daily=weather_code,temperature_2m_max&wind_speed_unit=ms&timezone=auto&forecast_days=3";
+  String payload = fastHttpsGet(url, 8000);
+  if (payload.length() >= 50) {
+    JSONVar data = JSON.parse(payload);
+    if (JSON.typeof(data) != "undefined") {
+      if (JSON.typeof(data["current"]) == "object") {
+        JSONVar cur = data["current"];
+        temperature  = (double)cur["temperature_2m"];
+        feelsLike    = (double)cur["apparent_temperature"];
+        humidity     = (int)cur["relative_humidity_2m"];
+        int wCode    = (int)cur["weather_code"];
+        double pHpa  = (double)cur["pressure_msl"];
+        if (pHpa > 500.0) pressureMmHg = (int)round(pHpa * 0.750062);
+        windSpeedMs  = (double)cur["wind_speed_10m"];
+        windDirDeg   = (int)cur["wind_direction_10m"];
+        decodeWmoCode(wCode, weatherMain, weatherDesc);
       }
-      if (clean.length() >= 256) {
-        for (int y = 0; y < 16; y++) {
-          for (int x = 0; x < 16; x++) {
-            aiArtCanvas[y][x] = charToArtColor(clean.charAt(y * 16 + x));
+
+      time_t now = time(nullptr);
+      struct tm t;
+      setenv("TZ", tzString.c_str(), 1); tzset();
+      localtime_r(&now, &t);
+      const char* days[] = { "Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб" };
+      if (JSON.typeof(data["daily"]) == "object") {
+        JSONVar daily = data["daily"];
+        if (JSON.typeof(daily["temperature_2m_max"]) == "array" && JSON.typeof(daily["weather_code"]) == "array") {
+          int maxDays = min(3, daily["temperature_2m_max"].length());
+          for (int i = 0; i < maxDays; i++) {
+            fcast[i].temp = (int)round((double)daily["temperature_2m_max"][i]);
+            int dCode = (int)daily["weather_code"][i];
+            String dDesc; decodeWmoCode(dCode, fcast[i].iconType, dDesc);
+            fcast[i].dayName = days[(t.tm_wday + i) % 7];
           }
         }
-        hasCustomAiArt = true;
       }
     }
-    http.end();
   }
+  fetchAirAndGeomag();
 }
 
+void fetchCurrencyRates() {
+  if (isOfflineMode || WiFi.status() != WL_CONNECTED) return;
+  String dot = ".", proto = "https"; proto += "://";
+  String cbrPayload = fastHttpsGet(proto + "www" + dot + "cbr-xml-daily" + dot + "ru/latest" + dot + "js", 8000);
+  if (cbrPayload.length() > 20) {
+    float invUsd = extractJsonFloat(cbrPayload, "\"USD\"");
+    float invEur = extractJsonFloat(cbrPayload, "\"EUR\"");
+    float invCny = extractJsonFloat(cbrPayload, "\"CNY\"");
+    if (invUsd > 0.0001f) rateUsdRub = 1.0f / invUsd;
+    if (invEur > 0.0001f) rateEurRub = 1.0f / invEur;
+    if (invCny > 0.0001f) rateCnyRub = 1.0f / invCny;
+  }
+  lastRatesUpdate = millis();
+}
 // =========================================================================
-// ПРОШИВКА KOT-BATON V7.3 — БЛОК 10 ИЗ 20: ЭКРАН 3 (ЧАТ ИИ) И ЭКРАН 4 (АРТ)
+// ПРОШИВКА KOT-BATON V7.4 — БЛОК 13.1: ЗАПРОСЫ К НЕЙРОСЕТЯМ ИИ
+// =========================================================================
+String parseApiErrorMessage(const String& payload, int httpCode) {
+  JSONVar errObj = JSON.parse(payload);
+  if (JSON.typeof(errObj) != "undefined") {
+    if (JSON.typeof(errObj["error"]) == "object" && JSON.typeof(errObj["error"]["message"]) == "string") {
+      String msg = (const char*)errObj["error"]["message"];
+      if (msg.length() > 90) msg = msg.substring(0, 90) + "...";
+      return "HTTP " + String(httpCode) + ": " + msg;
+    }
+    if (JSON.typeof(errObj["message"]) == "string") {
+      String msg = (const char*)errObj["message"];
+      if (msg.length() > 90) msg = msg.substring(0, 90) + "...";
+      return "HTTP " + String(httpCode) + ": " + msg;
+    }
+  }
+  if (httpCode == 401) return "HTTP 401: Неверный API-ключ";
+  if (httpCode == 402) return "HTTP 402: Недостаточно средств на API";
+  if (httpCode == 403) return "HTTP 403: Доступ запрещён";
+  if (httpCode == 404) return "HTTP 404: Модель не найдена";
+  if (httpCode == 429) return "HTTP 429: Лимит запросов";
+  if (httpCode >= 500) return "HTTP " + String(httpCode) + ": Ошибка сервера ИИ";
+  return "HTTP ошибка " + String(httpCode);
+}
+
+bool refreshGigaChatToken(int timeoutMs) {
+  if (gigaAccessToken.length() > 20 && millis() < gigaTokenExpires) return true;
+  if (aiApiKey.isEmpty()) { lastAiError = "Пустой ключ GigaChat"; return false; }
+  if (ESP.getMaxAllocHeap() < 22000) { lastAiError = "Мало RAM для TLS"; return false; }
+
+  WiFiClientSecure client;
+  client.setInsecure();
+  client.setTimeout(6);
+  client.setHandshakeTimeout(6);
+  HTTPClient http;
+  http.setReuse(false);
+  http.setTimeout(6000);
+
+  String dot = ".", proto = "https"; proto += "://";
+  String url = proto + "ngw" + dot + "devices" + dot + "sberbank" + dot + "ru:9443/api/v2/oauth";
+  if (http.begin(client, url)) {
+    http.addHeader("Content-Type", "application/x-www-form-urlencoded");
+    http.addHeader("Accept", "application/json");
+    http.addHeader("Connection", "close");
+    char rquid[40];
+    sprintf(rquid, "%08x-%04x-4%03x-a%03x-%08x%04x",
+            (uint32_t)esp_random(), (uint16_t)esp_random(), (uint16_t)(esp_random() & 0x0FFF),
+            (uint16_t)(esp_random() & 0x0FFF), (uint32_t)esp_random(), (uint16_t)esp_random());
+    http.addHeader("RqUID", String(rquid));
+    http.addHeader("Authorization", "Basic " + aiApiKey);
+
+    int code = http.POST("scope=GIGACHAT_API_PERS");
+    String payload = http.getString();
+    http.end();
+    client.stop();
+
+    if (code == 200) {
+      JSONVar resp = JSON.parse(payload);
+      if (JSON.typeof(resp["access_token"]) == "string") {
+        gigaAccessToken = (const char*)resp["access_token"];
+        gigaTokenExpires = millis() + 25UL * 60UL * 1000UL;
+        lastAiError = "";
+        return true;
+      }
+      lastAiError = "GigaChat: нет токена";
+      return false;
+    } else {
+      lastAiError = (code < 0) ? ("GigaChat таймаут (" + String(code) + ")") : parseApiErrorMessage(payload, code);
+      return false;
+    }
+  }
+  lastAiError = "Ошибка HTTPS GigaChat";
+  return false;
+}
+
+String askAiAssistant(String prompt, int timeoutMs, bool bypassCooldown = false, int maxTokens = 500, bool allowThinking = false) {
+  unsigned long now = millis();
+  if (isOfflineMode) { lastAiError = "Автономный режим (без Wi-Fi)"; return ""; }
+  if (WiFi.status() != WL_CONNECTED) { lastAiError = "Нет Wi-Fi"; return ""; }
+  if (aiApiKey.isEmpty()) { lastAiError = "API-ключ не задан"; return ""; }
+  if (ESP.getMaxAllocHeap() < 22000) {
+    lastAiError = "Мало RAM (" + String(ESP.getMaxAllocHeap()) + " Б)";
+    return "";
+  }
+  if (!bypassCooldown && lastAiCallTime != 0 && now - lastAiCallTime < 2000UL) return "";
+  lastAiCallTime = now;
+
+  int safeTimeout = constrain(timeoutMs, 6000, 12000);
+  String dot = ".";
+  String apiHost = "", apiPath = "", apiModel = "";
+  String authHeader = "Bearer " + aiApiKey;
+
+  if (aiProvider == 3) {
+    if (!refreshGigaChatToken(safeTimeout)) return "";
+    apiHost = "api" + dot + "giga" + dot + "chat";
+    apiPath = "/api/v1/chat/completions";
+    apiModel = "GigaChat";
+    authHeader = "Bearer " + gigaAccessToken;
+  } else if (aiProvider == 1) {
+    apiHost = "api" + dot + "deepseek" + dot + "com";
+    apiPath = "/chat/completions";
+    apiModel = "deepseek-chat";
+  } else if (aiProvider == 2) {
+    apiHost = "dashscope-intl" + dot + "aliyuncs" + dot + "com";
+    apiPath = "/compatible-mode/v1/chat/completions";
+    apiModel = "qwen-turbo";
+  } else {
+    apiHost = "api" + dot + "z" + dot + "ai";
+    apiPath = "/api/paas/v4/chat/completions";
+    apiModel = "glm-4.5-flash";
+  }
+
+  WiFiClientSecure client;
+  client.setInsecure();
+  client.setTimeout(safeTimeout / 1000);
+  client.setHandshakeTimeout(6);
+  HTTPClient http;
+  http.setReuse(false);
+  http.setTimeout(safeTimeout);
+
+  if (http.begin(client, apiHost, 443, apiPath, true)) {
+    http.addHeader("Content-Type", "application/json");
+    http.addHeader("Accept", "application/json");
+    http.addHeader("Connection", "close");
+    http.addHeader("Authorization", authHeader);
+
+    JSONVar body;
+    body["model"] = apiModel;
+    body["messages"][0]["role"] = "user";
+    body["messages"][0]["content"] = prompt;
+    body["temperature"] = 0.7;
+    body["max_tokens"] = min(maxTokens, 950);
+    if (aiProvider == 0 && !allowThinking) {
+      body["thinking"]["type"] = "disabled";
+    }
+
+    int code = http.POST(JSON.stringify(body));
+    String payload = http.getString();
+    http.end();
+    client.stop();
+
+    if (code == 200) {
+      JSONVar resp = JSON.parse(payload);
+      if (JSON.typeof(resp["choices"]) == "array" && resp["choices"].length() > 0) {
+        String result = "";
+        if (JSON.typeof(resp["choices"][0]["message"]["content"]) == "string") {
+          result = (const char*)resp["choices"][0]["message"]["content"];
+        }
+        int tStart = result.indexOf("<think>");
+        int tEnd = result.indexOf("</think>");
+        if (tStart >= 0 && tEnd > tStart) {
+          result.remove(tStart, (tEnd + 8) - tStart);
+        }
+        result.trim();
+        if (result.isEmpty()) { lastAiError = "Пустой ответ ИИ"; return ""; }
+        if (!allowThinking) {
+          result.replace("\n", " ");
+          result.replace("\r", " ");
+          result.replace("\"", "");
+          result.replace("*", "");
+          result.replace("#", "");
+          result.replace("_", " ");
+          while (result.indexOf("  ") >= 0) result.replace("  ", " ");
+          result.trim();
+        }
+        lastAiError = "";
+        return result;
+      } else {
+        lastAiError = "Ошибка JSON ответа";
+      }
+    } else {
+      lastAiError = (code < 0) ? ("Таймаут " + apiHost) : parseApiErrorMessage(payload, code);
+      if (code == 401 && aiProvider == 3) gigaAccessToken = "";
+    }
+  } else {
+    lastAiError = "Ошибка HTTPS";
+  }
+  return "";
+}
+// =========================================================================
+// ПРОШИВКА KOT-BATON V7.4 — БЛОК 13.2: 30 ШУТОК И ГЕНЕРАТОР МЫСЛЕЙ ИИ
+// =========================================================================
+const char* const offlineThoughtsList[30] PROGMEM = {
+  "Заряд 100%, усы на месте, мурчание в норме!",
+  "Людям утром нужен кофе, а мне — чистые 3.3 Вольта и вискас.",
+  "Не забудь полить кактус на 6-м экране — он уже намекает!",
+  "Я не завис, я провожу плановый тыгыдык по байтам.",
+  "Мечтаю об электромышках, стабильном пинге и миске данных.",
+  "Мой процессор сейчас теплее, чем твой утренний эспрессо!",
+  "Когда я молчу — я считаю курс юаня и смысл бытия.",
+  "У меня 7 характеров и 70 глаз. А какое настроение у тебя?",
+  "Сыграем в камень-ножницы-бумагу? Но я читаю мысли по Wi-Fi!",
+  "Слежу за часами, чтобы ты не пропустил обед и важные дела.",
+  "Мяу-бип! Самое время потянуться, моргнуть и выпить воды.",
+  "Тройной тап меняет характер. Осторожно: Хулиган не в духе!",
+  "На Урале зимой даже Коту-Батону хочется плед и горячий чай.",
+  "Мой любимый перекус — свежий пакет JSON без единой ошибки.",
+  "Я не маленький, я просто суперкот в мини-корпусе!",
+  "Формула идеального дня: ноль багов в коде и полный сигнал Wi-Fi.",
+  "Мои пиксели сегодня светятся особенно ярко — чувствуешь?",
+  "Если долго смотреть мне в глаза, я моргну первым. Или включу игру!",
+  "Память помнит всё, кроме того, зачем котик зашёл на кухню.",
+  "Умный стол начинается с умного Кота-Батона рядом с монитором!",
+  "Секрет бодрости: 8 часов сна в темноте и ноль лишнего стресса.",
+  "Я бы помог тебе с отчётом, но у меня лапки и один сенсор.",
+  "Даже без интернета я отличный собеседник и карманный оракул.",
+  "Не грусти! По расчётам моего чипа, сегодня всё сложится удачно.",
+  "При каждом взгляде на курс доллара в мире вздыхает один робот.",
+  "Монетка знает ответ, но кубик D20 решает судьбу эпичнее!",
+  "Работаю на чистом мурчании, электричестве и твоих улыбках.",
+  "Если день подкинул баг — просто перезагрузись и выпей чаю.",
+  "Отличный день для смелых идей, добрых новостей и вкусного ужина!",
+  "Связь с космосом стабильна, хвост трубой — продолжаем полёт!"
+};
+
+int thoughtBag[30], thoughtBagPos = 99, lastShownThought = -1;
+int getNextUniqueThoughtIdx() {
+  if (thoughtBagPos >= 30) {
+    for (int i = 0; i < 30; i++) thoughtBag[i] = i;
+    for (int i = 29; i > 0; i--) {
+      int j = random(0, i + 1);
+      int tmp = thoughtBag[i]; thoughtBag[i] = thoughtBag[j]; thoughtBag[j] = tmp;
+    }
+    if (thoughtBag[0] == lastShownThought) {
+      int tmp = thoughtBag[0]; thoughtBag[0] = thoughtBag[29]; thoughtBag[29] = tmp;
+    }
+    thoughtBagPos = 0;
+  }
+  lastShownThought = thoughtBag[thoughtBagPos++];
+  return lastShownThought;
+}
+
+void fetchAiThought() {
+  lastAiError = "";
+  if (currentPage == 3) {
+    aiThought = "Генерирую шутку...";
+    display.fillScreen(C_BG);
+    drawAiThoughtPage();
+    pushFrame();
+  }
+  const char* themes[] = {
+    "роботов и код", "котиков и питомцев", "гаджеты и интернет", "кофе и работу",
+    "погоду и космос", "повседневный юмор", "кактус на столе", "сказки и фантастику"
+  };
+  String prompt = "Придумай 1 остроумную, добрую шутку про " + String(themes[random(0, 8)]) +
+                  " от лица милого настольного робота Кота-Батона. Без пошлости и грубости. 1 короткое предложение без смайлов.";
+  String reply = askAiAssistant(prompt, 10000, true, 160, false);
+  bool hasCyr = (reply.indexOf((char)0xD0) >= 0 || reply.indexOf((char)0xD1) >= 0);
+  if (hasCyr && reply.length() >= 8) {
+    aiThought = reply;
+  } else {
+    aiThought = String(FPSTR(offlineThoughtsList[getNextUniqueThoughtIdx()]));
+  }
+  if (currentPage == 3) playHappySound();
+}
+// =========================================================================
+// ПРОШИВКА KOT-BATON V7.4 — БЛОК 14 ИЗ 24: ЭКРАН 3 (ЧАТ ИИ) И ЭКРАН 4 (АРТ)
 // =========================================================================
 unsigned long aiPageOpenedTime = 0;
 
@@ -1583,7 +2157,7 @@ void drawWrappedUtf8(String text, int x, int y, int maxWidth, int lineHeight, in
 
 void drawAiThoughtPage() {
   if (aiPageOpenedTime == 0) aiPageOpenedTime = millis();
-  if (millis() - aiPageOpenedTime > 45000) {
+  if (millis() - aiPageOpenedTime > 45000UL) {
     aiPageOpenedTime = 0;
     currentPage = 0;
     return;
@@ -1596,7 +2170,7 @@ void drawAiThoughtPage() {
   u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
   u8g2_for_adafruit_gfx.setForegroundColor(C_CYAN);
   u8g2_for_adafruit_gfx.setCursor(18, 31);
-  u8g2_for_adafruit_gfx.print("МЫСЛИ КОТА ИИ");
+  u8g2_for_adafruit_gfx.print(isOfflineMode ? "ШУТКА ОТ КОТА" : "МЫСЛИ КОТА ИИ");
 
   display.fillRoundRect(8, 48, 224, 152, 12, C_DARK_CARD);
   display.drawRoundRect(8, 48, 224, 152, 12, C_BLUE);
@@ -1612,193 +2186,160 @@ void drawAiThoughtPage() {
     u8g2_for_adafruit_gfx.setForegroundColor(C_ORANGE);
     u8g2_for_adafruit_gfx.print(lastAiError);
   } else {
-    u8g2_for_adafruit_gfx.print("Тап — новая мысль");
+    u8g2_for_adafruit_gfx.print("1 тап — новая шутка");
   }
 }
 
-// Встроенные 16x16 пиксель-арты (по 16 символов на строку)
-const char* builtinArts[8][16] = {
-  { // 0: Котик
-    "..W..........W..",
-    ".WPW........WPW.",
-    ".WPPW......WPPW.",
-    ".WWWWWWWWWWWWWW.",
-    "WWWWWWWWWWWWWWWW",
-    "WWCCWWWWWWWWCCWW",
-    "WWCBWWWWWWWWCBWW",
-    "WWWWWWWWWWWWWWWW",
-    "WWWWWWWPPWWWWWWW",
-    "WWWWWWPPPPWWWWWW",
-    ".WWWWWWWWWWWWWW.",
-    "..WWWWWWWWWWWW..",
-    "...WWWWWWWWWW...",
-    "....WWWWWWWW....",
-    ".....WWWWWW.....",
-    "................"
-  },
-  { // 1: Рыбка
-    "................",
-    "......CCCC......",
-    "....CCCCCCCC....",
-    "..CCCCCCCCCCCC..",
-    ".CCCCWCCCCCCCCCC",
-    "CCCCWBCCCCCCCCCC",
-    "CCCCCCCCCCCCCCCC",
-    ".CCCCCCCCCCCCCC.",
-    "..CCCCCCCCCCCC..",
-    "....CCCCCCCC....",
-    "......CCCC......",
-    ".....CC..CC.....",
-    "....CC....CC....",
-    "................",
-    "................",
-    "................"
-  },
-  { // 2: Сердечко
-    "................",
-    "..RRR......RRR..",
-    ".RRRRR....RRRRR.",
-    "RRRRRRR..RRRRRRR",
-    "RRRRRRRRRRRRRRRR",
-    "RRWWRRRRRRRRRRRR",
-    "RRWRRRRRRRRRRRRR",
-    "RRRRRRRRRRRRRRRR",
-    ".RRRRRRRRRRRRRR.",
-    "..RRRRRRRRRRRR..",
-    "...RRRRRRRRRR...",
-    "....RRRRRRRR....",
-    ".....RRRRRR.....",
-    "......RRRR......",
-    ".......RR.......",
-    "................"
-  },
-  { // 3: Кактус
-    ".......GG.......",
-    "......GGGG......",
-    "..GG..GGGG..GG..",
-    ".GGGG.GGGG.GGGG.",
-    ".GGGG.GGGG.GGGG.",
-    ".GGGGGGGGGGGGGG.",
-    "..GGGGGGGGGGGG..",
-    "......GGGG......",
-    "......GGGG......",
-    "....OOOOOOOO....",
-    "...OOOOOOOOOO...",
-    "...OOOOOOOOOO...",
-    "....OOOOOOOO....",
-    "....OOOOOOOO....",
-    "................",
-    "................"
-  },
-  { // 4: Ракета
-    ".......RR.......",
-    "......RRRR......",
-    "......RRRR......",
-    ".....WWWWWW.....",
-    ".....WWCCWW.....",
-    ".....WWCCWW.....",
-    ".....WWWWWW.....",
-    "....WWWWWWWW....",
-    "...RRWWWWWWRR...",
-    "..RRRWWWWWWRRR..",
-    ".RRRRWWWWWWWRRRR",
-    ".....OOOOOO.....",
-    "......YYYY......",
-    ".......YY.......",
-    "................",
-    "................"
-  },
-  { // 5: Солнышко
-    ".......YY.......",
-    "..Y....YY....Y..",
-    "...Y..YYYY..Y...",
-    ".....YYYYYY.....",
-    "....YYYYYYYY....",
-    ".YYYYYYYYYYYYYY.",
-    "YYYYYYYYYYYYYYYY",
-    ".YYYYYYYYYYYYYY.",
-    "....YYYYYYYY....",
-    ".....YYYYYY.....",
-    "...Y..YYYY..Y...",
-    "..Y....YY....Y..",
-    ".......YY.......",
-    "................",
-    "................",
-    "................"
-  },
-  { // 6: Клубничка
-    "......GGGG......",
-    ".....GGGGGG.....",
-    "....RRRRRRRR....",
-    "...RRWRRRRRRR...",
-    "..RRRRRRRRWRRR..",
-    "..RRRRRRRRRRRR..",
-    "..RRRRWRRRRRRR..",
-    "...RRRRRRRRWR...",
-    "...RRRRRRRRRR...",
-    "....RRRRRRRR....",
-    ".....RRRRRR.....",
-    "......RRRR......",
-    ".......RR.......",
-    "................",
-    "................",
-    "................"
-  },
-  { // 7: Алмаз
-    "................",
-    "....CCCCCCCC....",
-    "...CCWWCCCCCC...",
-    "..CCWCCCCCCCCC..",
-    ".CCCCCCCCCCCCCC.",
-    "CCCCCCCCCCCCCCCC",
-    ".CCCCCCCCCCCCCC.",
-    "..CCCCCCCCCCCC..",
-    "...CCCCCCCCCC...",
-    "....CCCCCCCC....",
-    ".....CCCCCC.....",
-    "......CCCC......",
-    ".......CC.......",
-    "................",
-    "................",
-    "................"
-  }
+// 16 встроенных 16x16 пиксель-артов + генератор ИИ
+uint8_t aiCatGrid[16][16];
+bool hasAiCat = false;
+String artStatus = "PIXEL ART";
+String pendingCustomArtPrompt = "";
+
+const char* builtInArtNames[16] = {
+  "Кот-самурай", "Кофе с паром", "Звездолёт", "Джойстик",
+  "Пришелец", "Киборг", "Корона", "Сердечко",
+  "Пингвин", "Кристалл", "Молния", "Пакман",
+  "Снежинка", "Ёлочка", "НЛО", "Кактус"
 };
 
+int artBag[16], artBagPos = 99, lastShownArt = -1;
+int getNextUniqueArtIdx() {
+  if (artBagPos >= 16) {
+    for (int i = 0; i < 16; i++) artBag[i] = i;
+    for (int i = 15; i > 0; i--) {
+      int j = random(0, i + 1);
+      int tmp = artBag[i]; artBag[i] = artBag[j]; artBag[j] = tmp;
+    }
+    if (artBag[0] == lastShownArt) {
+      int tmp = artBag[0]; artBag[0] = artBag[15]; artBag[15] = tmp;
+    }
+    artBagPos = 0;
+  }
+  lastShownArt = artBag[artBagPos++];
+  return lastShownArt;
+}
+
+void loadBuiltInPixelArt() {
+  static const uint16_t builtInArts16[16][16] = {
+    {0x0180,0x33CC,0x7FFE,0xFFFF,0xFFFF,0xFFFF,0xE7E7,0xDBDB,0xFFFF,0xF3CF,0xFF0F,0x7FFE,0x3FFC,0x0FF0,0x0000,0x0000},
+    {0x0490,0x0920,0x0490,0x0000,0x3FFE,0x3FFF,0x3FFD,0x3FFD,0x3FFF,0x3FFE,0x1FFC,0x0FF8,0x07F0,0x7FFE,0x3FFC,0x0000},
+    {0x0180,0x03C0,0x07E0,0x0FF0,0x0DB0,0x0C30,0x1DB8,0x3FFC,0x7FFE,0xFD3F,0xFC1F,0xC003,0x67E6,0x03C0,0x0180,0x0000},
+    {0x0000,0x0180,0x0180,0x1FFE,0x3FFF,0x79F9,0x70F8,0x79F9,0x7FFF,0x7E07,0x7C03,0x3C0F,0x1806,0x0000,0x0000,0x0000},
+    {0x0000,0x1008,0x0810,0x0FF0,0x3FFC,0x799E,0xF99F,0xFFFF,0xFFFF,0x2C0D,0x1008,0x1818,0x0000,0x0000,0x0000,0x0000},
+    {0x03C0,0x0180,0x3FFC,0x7FFE,0xFFFF,0xF1C3,0xE0C3,0xF1C3,0xFFFF,0xFC0F,0xFFFF,0x76D6,0x4488,0x0000,0x0000,0x0000},
+    {0x0000,0x0180,0x33CC,0x77EE,0xFFFF,0xFFFF,0xFFFF,0xFFFF,0xF99F,0xFFFF,0x7FFE,0x7FFE,0x0000,0x0000,0x0000,0x0000},
+    {0x0000,0x1C38,0x3E7C,0x7FFE,0xFFFF,0xFFFF,0xFFFF,0x7FFE,0x3FFC,0x1FF8,0x0FF0,0x07E0,0x03C0,0x0180,0x0000,0x0000},
+    {0x07E0,0x1FF8,0x3FFC,0x73CE,0x6186,0x7FCE,0xFD3F,0xF81F,0xFC3F,0xFC3F,0x7E7E,0x3FFC,0x1FF8,0x781E,0x0000,0x0000},
+    {0x0000,0x3FFC,0x7FFE,0xF3CF,0xF18F,0xFFFF,0x7FFE,0x3FFC,0x1FF8,0x0FF0,0x07E0,0x03C0,0x0180,0x0000,0x0000,0x0000},
+    {0x00FC,0x01F8,0x03F0,0x07E0,0x1FF8,0x7FFE,0xFFFF,0x03F0,0x07E0,0x0FC0,0x1F80,0x3F00,0x7E00,0x7800,0x0000,0x0000},
+    {0x07E0,0x3FF8,0x7FFC,0xFE7E,0xFF3C,0xFFF0,0xFFC0,0xFF00,0xFFC0,0xFFF0,0xFFFC,0x7FFE,0x3FFC,0x0FF0,0x0000,0x0000},
+    {0x0180,0x2184,0x33CC,0x1BD8,0x0FF0,0x07E0,0xFFFF,0x07E0,0x0FF0,0x1BD8,0x33CC,0x2184,0x0180,0x0000,0x0000,0x0000},
+    {0x0180,0x03C0,0x07E0,0x0FF0,0x03C0,0x1FF8,0x3FFC,0x0FF0,0x7FFE,0xFFFF,0x03C0,0x03C0,0x0FF0,0x0000,0x0000,0x0000},
+    {0x0000,0x03C0,0x0FF0,0x1FF8,0x3FFC,0xFFFF,0xDBDB,0xFFFF,0x3FFC,0x07E0,0x0E70,0x1C38,0x0000,0x0000,0x0000,0x0000},
+    {0x0180,0x03C0,0x1BC0,0x3BC0,0x3BC0,0x3FF8,0x1FF8,0x03FE,0x03FE,0x03C0,0x1FF8,0x1FF8,0x0FF0,0x07E0,0x07E0,0x0000}
+  };
+  int idx = getNextUniqueArtIdx();
+  artStatus = String(builtInArtNames[idx]);
+  for (int r = 0; r < 16; r++) {
+    for (int c = 0; c < 16; c++) {
+      aiCatGrid[r][c] = (builtInArts16[idx][r] & (1U << (15 - c))) ? 1 : 0;
+    }
+  }
+  hasAiCat = true;
+}
+
+void fetchAiCatArt(String customSubject) {
+  lastAiError = "";
+  display.fillScreen(C_BG);
+  u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
+  u8g2_for_adafruit_gfx.setForegroundColor(C_YELLOW);
+  u8g2_for_adafruit_gfx.setCursor(32, 120);
+  u8g2_for_adafruit_gfx.print("Рисую картинку...");
+  pushFrame();
+
+  bool ok = false;
+  memset(aiCatGrid, 0, sizeof(aiCatGrid));
+
+  if (!isOfflineMode && !aiApiKey.isEmpty() && WiFi.status() == WL_CONNECTED) {
+    const char* subjEn[] = {
+      "cute cat face", "coffee cup", "space rocket", "game controller",
+      "pixel alien", "bright star", "diamond", "robot head",
+      "big heart", "snowflake", "pizza slice", "ufo",
+      "crown", "ghost", "lightning", "pine tree"
+    };
+    const char* subjRu[] = {
+      "котик", "чашка кофе", "ракета", "геймпад",
+      "пришелец", "звезда", "бриллиант", "робот",
+      "сердце", "снежинка", "пицца", "НЛО",
+      "корона", "привидение", "молния", "ёлочка"
+    };
+    int idx = random(0, 16);
+    String targetSubj = customSubject.isEmpty() ? String(subjEn[idx]) : customSubject;
+
+    String prompt = "Think carefully about the silhouette, then draw a recognizable 16x16 monochrome pixel art icon of: " + targetSubj + ". " +
+                    "Use '1' for white pixel and '0' for black background. " +
+                    "Put the final 256 digits strictly inside [ART] and [/ART] tags.";
+
+    String body = askAiAssistant(prompt, 12000, true, 900, true);
+    int startTag = body.lastIndexOf("[ART]");
+    int endTag = body.lastIndexOf("[/ART]");
+    if (startTag >= 0 && endTag > startTag) {
+      String rawZone = body.substring(startTag + 5, endTag);
+      String cleanPixels = "";
+      for (size_t i = 0; i < rawZone.length(); i++) {
+        if (rawZone[i] == '1' || rawZone[i] == '#' || rawZone[i] == 'X') cleanPixels += '1';
+        else if (rawZone[i] == '0' || rawZone[i] == '.') cleanPixels += '0';
+      }
+      if (cleanPixels.length() >= 256) {
+        String finalGrid = cleanPixels.substring(0, 256);
+        int filled = 0;
+        for (int r = 0; r < 16; r++) {
+          for (int c = 0; c < 16; c++) {
+            uint8_t val = (finalGrid[r * 16 + c] == '1') ? 1 : 0;
+            aiCatGrid[r][c] = val;
+            filled += val;
+          }
+        }
+        if (filled >= 15 && filled <= 240) {
+          ok = true;
+          if (customSubject.isEmpty()) artStatus = "ИИ: " + String(subjRu[idx]);
+          else artStatus = customSubject.substring(0, 18);
+        }
+      }
+    }
+  }
+  if (!ok) loadBuiltInPixelArt();
+  hasAiCat = true;
+  aiArtCounter++;
+  playHappySound();
+}
+
 void drawAiArtPage() {
+  if (!hasAiCat) loadBuiltInPixelArt();
   display.fillScreen(C_BG);
   display.fillRoundRect(8, 6, 224, 30, 8, C_DARK_CARD);
   u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
   u8g2_for_adafruit_gfx.setForegroundColor(C_YELLOW);
-  u8g2_for_adafruit_gfx.setCursor(16, 26);
-  u8g2_for_adafruit_gfx.print("ПИКСЕЛЬ-АРТ #");
-  u8g2_for_adafruit_gfx.print(aiArtCounter);
+  int w = u8g2_for_adafruit_gfx.getUTF8Width(artStatus.c_str());
+  u8g2_for_adafruit_gfx.setCursor(max(12, (240 - w) / 2), 26);
+  u8g2_for_adafruit_gfx.print(artStatus);
 
-  int startX = 40;
-  int startY = 44;
-  int cell = 10;
-
+  int startX = 40, startY = 44, cell = 10;
   display.drawRect(startX - 2, startY - 2, 164, 164, C_CYAN);
-
   for (int y = 0; y < 16; y++) {
     for (int x = 0; x < 16; x++) {
-      uint16_t c = hasCustomAiArt
-        ? aiArtCanvas[y][x]
-        : charToArtColor(builtinArts[builtinArtIndex % 8][y][x]);
-      display.fillRect(startX + x * cell, startY + y * cell, cell - 1, cell - 1, c);
+      display.fillRect(startX + x * cell, startY + y * cell, cell - 1, cell - 1, aiCatGrid[y][x] ? C_EYE_CYAN : C_BG);
     }
   }
 
-  u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
   u8g2_for_adafruit_gfx.setForegroundColor(C_LIGHT);
   u8g2_for_adafruit_gfx.setCursor(16, 228);
-  u8g2_for_adafruit_gfx.print("Тап — сменить рисунок");
+  u8g2_for_adafruit_gfx.print("1 тап — новый рисунок");
 }
-
 // =========================================================================
-// ПРОШИВКА KOT-BATON V7.3 — БЛОК 11 ИЗ 20: ЭКРАН 1 (ЧАСЫ) И ЭКРАН 7 (КАЛЕНДАРЬ)
+// ПРОШИВКА KOT-BATON V7.4 — БЛОК 15 ИЗ 24: ЭКРАН 1 (ЧАСЫ) И ЭКРАН 7 (КАЛЕНДАРЬ)
 // =========================================================================
-String tzString = "YEKT-5";
-String cityName = "Магнитогорск";
 int clockSubMode = 0; // 0 = Локальные часы, 1 = Мировое время (МСК / Токио)
 int calMonthOffset = 0;
 
@@ -1825,9 +2366,11 @@ void drawClockPage() {
     u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
     u8g2_for_adafruit_gfx.setForegroundColor(C_YELLOW);
     u8g2_for_adafruit_gfx.setCursor(28, 110);
-    u8g2_for_adafruit_gfx.print("Синхронизация");
-    u8g2_for_adafruit_gfx.setCursor(52, 136);
-    u8g2_for_adafruit_gfx.print("времени...");
+    u8g2_for_adafruit_gfx.print(isOfflineMode ? "Офлайн (нет NTP)" : "Синхронизация");
+    if (!isOfflineMode) {
+      u8g2_for_adafruit_gfx.setCursor(52, 136);
+      u8g2_for_adafruit_gfx.print("времени...");
+    }
     return;
   }
 
@@ -1836,7 +2379,6 @@ void drawClockPage() {
     tzset();
     localtime_r(&now, &t);
 
-    // Верхняя плашка с датой и днём недели крупным шрифтом
     display.fillRoundRect(8, 10, 224, 38, 10, C_DARK_CARD);
     display.drawRoundRect(8, 10, 224, 38, 10, C_CYAN);
 
@@ -1850,7 +2392,6 @@ void drawClockPage() {
     u8g2_for_adafruit_gfx.setCursor((240 - dw) / 2, 35);
     u8g2_for_adafruit_gfx.print(dateBuf);
 
-    // Огромные цифры часов и минут
     char timeBuf[10];
     snprintf(timeBuf, sizeof(timeBuf), "%02d:%02d", t.tm_hour, t.tm_min);
     display.setFont(&FreeSansBold18pt7b);
@@ -1864,18 +2405,16 @@ void drawClockPage() {
     display.setTextSize(1);
     display.setFont(NULL);
 
-    // Секундная шкала прогресса
     int secBarW = (t.tm_sec * 216) / 59;
     display.drawRoundRect(10, 152, 220, 12, 6, C_GRAY);
     if (secBarW > 4) {
       display.fillRoundRect(12, 154, secBarW, 8, 4, C_EYE_CYAN);
     }
 
-    // Нижняя строка: город и секунды
     u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
     u8g2_for_adafruit_gfx.setForegroundColor(C_LIGHT);
     String shortCity = cityName;
-    if (shortCity.length() > 26) shortCity = shortCity.substring(0, 26);
+    if (shortCity.length() > 18) shortCity = shortCity.substring(0, 18);
     u8g2_for_adafruit_gfx.setCursor(12, 194);
     u8g2_for_adafruit_gfx.print(shortCity);
 
@@ -1887,15 +2426,13 @@ void drawClockPage() {
 
     u8g2_for_adafruit_gfx.setForegroundColor(C_GRAY);
     u8g2_for_adafruit_gfx.setCursor(22, 226);
-    u8g2_for_adafruit_gfx.print("Тап — мир. время");
+    u8g2_for_adafruit_gfx.print("1 тап — мир. время");
   } else {
-    // Подэкран 1: Мировое время (Москва и Токио)
     u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
     u8g2_for_adafruit_gfx.setForegroundColor(C_YELLOW);
     u8g2_for_adafruit_gfx.setCursor(45, 28);
     u8g2_for_adafruit_gfx.print("МИРОВОЕ ВРЕМЯ");
 
-    // Карточка Москва (UTC+3)
     setenv("TZ", "MSK-3", 1);
     tzset();
     localtime_r(&now, &t);
@@ -1912,7 +2449,6 @@ void drawClockPage() {
     u8g2_for_adafruit_gfx.setCursor(22, 102);
     u8g2_for_adafruit_gfx.print(mskBuf);
 
-    // Карточка Токио (UTC+9)
     setenv("TZ", "JST-9", 1);
     tzset();
     localtime_r(&now, &t);
@@ -1929,14 +2465,13 @@ void drawClockPage() {
     u8g2_for_adafruit_gfx.setCursor(22, 188);
     u8g2_for_adafruit_gfx.print(tyoBuf);
 
-    // Возврат часового пояса
     setenv("TZ", tzString.c_str(), 1);
     tzset();
 
     u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
     u8g2_for_adafruit_gfx.setForegroundColor(C_GRAY);
     u8g2_for_adafruit_gfx.setCursor(28, 228);
-    u8g2_for_adafruit_gfx.print("Тап — дом. часы");
+    u8g2_for_adafruit_gfx.print("1 тап — дом. часы");
   }
 }
 
@@ -1946,6 +2481,7 @@ bool isRussianHoliday(int day, int month1to12) {
   if (month1to12 == 3 && day == 8) return true;
   if (month1to12 == 5 && (day == 1 || day == 9)) return true;
   if (month1to12 == 6 && day == 12) return true;
+  if (month1to12 == 7 && day == 6) return true; // День рождения Кота-Батона
   if (month1to12 == 11 && day == 4) return true;
   return false;
 }
@@ -1963,7 +2499,6 @@ void drawCalendarPage() {
   while (month > 11) { month -= 12; year++; }
   while (month < 0)  { month += 12; year--; }
 
-  // Шапка месяца крупно
   display.fillRoundRect(8, 6, 224, 30, 8, C_DARK_CARD);
   char headBuf[24];
   snprintf(headBuf, sizeof(headBuf), "%s %d", calMonthsTitle[month], year);
@@ -1973,7 +2508,6 @@ void drawCalendarPage() {
   u8g2_for_adafruit_gfx.setCursor((240 - hw) / 2, 28);
   u8g2_for_adafruit_gfx.print(headBuf);
 
-  // Дни недели ПН..ВС
   const char* dn[7] = { "ПН", "ВТ", "СР", "ЧТ", "ПТ", "СБ", "ВС" };
   u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
   for (int i = 0; i < 7; i++) {
@@ -1982,7 +2516,6 @@ void drawCalendarPage() {
     u8g2_for_adafruit_gfx.print(dn[i]);
   }
 
-  // Первый день месяца
   struct tm firstDay = {0};
   firstDay.tm_year = year - 1900;
   firstDay.tm_mon = month;
@@ -2026,115 +2559,29 @@ void drawCalendarPage() {
 
   u8g2_for_adafruit_gfx.setForegroundColor(C_GRAY);
   u8g2_for_adafruit_gfx.setCursor(16, 232);
-  u8g2_for_adafruit_gfx.print("Тап — след. месяц");
+  u8g2_for_adafruit_gfx.print("1 тап — след. месяц");
 }
 // =========================================================================
-// ПРОШИВКА KOT-BATON V7.3 — БЛОК 12.1: ЗАГРУЗКА ПОГОДЫ И КАЧЕСТВА ВОЗДУХА
+// ПРОШИВКА KOT-BATON V7.4 — БЛОК 16 ИЗ 24: ЭКРАН 2 (ПОГОДА — 5 ПОДЭКРАНОВ)
 // =========================================================================
-float cityLat = 53.4071f;
-float cityLon = 58.9791f;
-
-float weatherTemp = 0.0f;
-float weatherFeelsLike = 0.0f;
-int weatherHumidity = 55;
-int weatherPressureMm = 742;
-float weatherWindMs = 3.2f;
-int weatherCode = 0;
-
-float forecastMin[3] = { -5.0f, -6.0f, -4.0f };
-float forecastMax[3] = { -1.0f, -2.0f,  0.0f };
-int forecastCode[3]  = { 0, 2, 3 };
-
-int airQualityAqi = 24;
-float uvIndexVal = 1.2f;
-float geomagKp = 2.0f;
-
 int weatherSubPage = 0;
-unsigned long lastWeatherUpdate = 0;
-bool weatherLoaded = false;
 
-String getWeatherDescRu(int code) {
-  if (code == 0) return "Ясно, солнечно";
-  if (code <= 3) return "Переменная облачн.";
-  if (code == 45 || code == 48) return "Туман, изморозь";
-  if (code >= 51 && code <= 67) return "Дождь, морось";
-  if (code >= 71 && code <= 77) return "Снегопад";
-  if (code >= 80 && code <= 82) return "Ливневый дождь";
-  if (code >= 85 && code <= 86) return "Снежные заряды";
-  if (code >= 95) return "Гроза";
-  return "Облачно";
-}
-
-void fetchWeatherData() {
-  if (WiFi.status() != WL_CONNECTED) return;
-
-  WiFiClientSecure client;
-  client.setInsecure();
-  HTTPClient http;
-  http.setTimeout(10000);
-
-  String urlStr = "https://";
-  urlStr += "api.open-";
-  urlStr += "meteo";
-  urlStr += ".com/v1/forecast?latitude=" + String(cityLat, 4) +
-            "&longitude=" + String(cityLon, 4) +
-            "&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,surface_pressure,wind_speed_10m" +
-            "&daily=weather_code,temperature_2m_max,temperature_2m_min,uv_index_max&wind_speed_unit=ms&timezone=auto&forecast_days=3";
-
-  if (http.begin(client, urlStr)) {
-    int code = http.GET();
-    if (code == 200) {
-      JSONVar doc = JSON.parse(http.getString());
-      if (JSON.typeof(doc) != "undefined") {
-        weatherTemp       = (double)doc["current"]["temperature_2m"];
-        weatherFeelsLike  = (double)doc["current"]["apparent_temperature"];
-        weatherHumidity   = (int)doc["current"]["relative_humidity_2m"];
-        double hpa        = (double)doc["current"]["surface_pressure"];
-        weatherPressureMm = (int)(hpa * 0.750062);
-        weatherWindMs     = (double)doc["current"]["wind_speed_10m"];
-        weatherCode       = (int)doc["current"]["weather_code"];
-
-        for (int i = 0; i < 3; i++) {
-          forecastMin[i]  = (double)doc["daily"]["temperature_2m_min"][i];
-          forecastMax[i]  = (double)doc["daily"]["temperature_2m_max"][i];
-          forecastCode[i] = (int)doc["daily"]["weather_code"][i];
-        }
-        uvIndexVal = (double)doc["daily"]["uv_index_max"][0];
-        weatherLoaded = true;
-        lastWeatherUpdate = millis();
-      }
-    }
-    http.end();
-  }
-
-  String airStr = "https://";
-  airStr += "air-quality-api.open-";
-  airStr += "meteo";
-  airStr += ".com/v1/air-quality?latitude=" + String(cityLat, 4) +
-            "&longitude=" + String(cityLon, 4) + "&current=european_aqi";
-
-  if (http.begin(client, airStr)) {
-    if (http.GET() == 200) {
-      JSONVar aDoc = JSON.parse(http.getString());
-      if (JSON.typeof(aDoc) != "undefined") {
-        airQualityAqi = (int)aDoc["current"]["european_aqi"];
-      }
-    }
-    http.end();
-  }
-}
-
-// =========================================================================
-// ПРОШИВКА KOT-BATON V7.3 — БЛОК 12.2: ОТРИСОВКА 5 ПОДЭКРАНОВ ПОГОДЫ
-// =========================================================================
 void drawWeatherPage() {
   display.fillScreen(C_BG);
+
+  if (isOfflineMode || WiFi.status() != WL_CONNECTED) {
+    u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
+    u8g2_for_adafruit_gfx.setForegroundColor(C_ORANGE);
+    u8g2_for_adafruit_gfx.setCursor(32, 118);
+    u8g2_for_adafruit_gfx.print("Погода: Офлайн");
+    return;
+  }
 
   display.fillRoundRect(8, 6, 224, 30, 8, C_DARK_CARD);
   u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
   u8g2_for_adafruit_gfx.setForegroundColor(C_CYAN);
   String cShort = cityName;
-  if (cShort.length() > 18) cShort = cShort.substring(0, 18);
+  if (cShort.length() > 17) cShort = cShort.substring(0, 17);
   u8g2_for_adafruit_gfx.setCursor(14, 26);
   u8g2_for_adafruit_gfx.print(cShort);
 
@@ -2146,14 +2593,11 @@ void drawWeatherPage() {
 
   if (weatherSubPage == 0) {
     // 0: СЕЙЧАС
-    const unsigned char* bmp = bmp_clear;
-    uint16_t bmpCol = C_YELLOW;
-    if (weatherCode >= 51) { bmp = bmp_rain; bmpCol = C_BLUE; }
-    else if (weatherCode > 0) { bmp = bmp_clouds; bmpCol = C_LIGHT; }
-    display.drawBitmap(18, 54, bmp, 32, 32, bmpCol);
+    display.drawBitmap(18, 54, getBigIcon(weatherMain), 32, 32,
+                       weatherMain == "Clear" ? C_YELLOW : (weatherMain == "Rain" ? C_BLUE : C_LIGHT));
 
     char tStr[16];
-    snprintf(tStr, sizeof(tStr), "%+.0f°C", weatherTemp);
+    snprintf(tStr, sizeof(tStr), "%+.0f°C", temperature);
     display.setFont(&FreeSansBold18pt7b);
     display.setTextColor(C_WHITE);
     display.setCursor(64, 84);
@@ -2165,12 +2609,14 @@ void drawWeatherPage() {
 
     u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
     u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
-    drawWrappedUtf8(getWeatherDescRu(weatherCode), 18, 128, 204, 24, 2);
+    u8g2_for_adafruit_gfx.setCursor(18, 132);
+    u8g2_for_adafruit_gfx.print(weatherDesc);
 
-    char feelBuf[28];
-    snprintf(feelBuf, sizeof(feelBuf), "Ощущ.: %+.0f°C", weatherFeelsLike);
+    char feelBuf[32];
+    snprintf(feelBuf, sizeof(feelBuf), "Влаж: %d%%  Ощ: %+.0f°", humidity, feelsLike);
+    u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
     u8g2_for_adafruit_gfx.setForegroundColor(C_YELLOW);
-    u8g2_for_adafruit_gfx.setCursor(18, 184);
+    u8g2_for_adafruit_gfx.setCursor(18, 178);
     u8g2_for_adafruit_gfx.print(feelBuf);
   }
   else if (weatherSubPage == 1) {
@@ -2181,25 +2627,27 @@ void drawWeatherPage() {
     u8g2_for_adafruit_gfx.print("МЕТЕОСТАНЦИЯ");
 
     display.fillRoundRect(10, 68, 220, 40, 8, C_DARK_CARD);
-    u8g2_for_adafruit_gfx.setForegroundColor(C_CYAN);
-    u8g2_for_adafruit_gfx.setCursor(18, 95);
-    u8g2_for_adafruit_gfx.print("Влажн.: ");
-    u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
-    u8g2_for_adafruit_gfx.print(String(weatherHumidity) + " %");
-
-    display.fillRoundRect(10, 114, 220, 40, 8, C_DARK_CARD);
     u8g2_for_adafruit_gfx.setForegroundColor(C_GREEN);
-    u8g2_for_adafruit_gfx.setCursor(18, 141);
+    u8g2_for_adafruit_gfx.setCursor(18, 95);
     u8g2_for_adafruit_gfx.print("Давл.: ");
     u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
-    u8g2_for_adafruit_gfx.print(String(weatherPressureMm) + " мм");
+    u8g2_for_adafruit_gfx.print(String(pressureMmHg) + " мм");
+
+    display.fillRoundRect(10, 114, 220, 40, 8, C_DARK_CARD);
+    u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
+    u8g2_for_adafruit_gfx.setForegroundColor(C_CYAN);
+    u8g2_for_adafruit_gfx.setCursor(18, 139);
+    if (pressureMmHg < 735)      u8g2_for_adafruit_gfx.print("Пониженное (осадки)");
+    else if (pressureMmHg > 758) u8g2_for_adafruit_gfx.print("Повышенное (ясно)");
+    else                         u8g2_for_adafruit_gfx.print("Нормальное давление");
 
     display.fillRoundRect(10, 160, 220, 40, 8, C_DARK_CARD);
+    u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
     u8g2_for_adafruit_gfx.setForegroundColor(C_ORANGE);
     u8g2_for_adafruit_gfx.setCursor(18, 187);
     u8g2_for_adafruit_gfx.print("Ветер: ");
     u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
-    u8g2_for_adafruit_gfx.print(String(weatherWindMs, 1) + " м/с");
+    u8g2_for_adafruit_gfx.print(String(windSpeedMs, 1) + " " + getWindDirText(windDirDeg));
   }
   else if (weatherSubPage == 2) {
     // 2: ПРОГНОЗ НА 3 ДНЯ
@@ -2208,26 +2656,22 @@ void drawWeatherPage() {
     u8g2_for_adafruit_gfx.setCursor(32, 58);
     u8g2_for_adafruit_gfx.print("ПРОГНОЗ 3 ДНЯ");
 
-    const char* dayLabels[3] = { "Сегод.", "Завтра", "Послез." };
     for (int i = 0; i < 3; i++) {
       int y = 68 + i * 46;
       display.fillRoundRect(10, y, 220, 40, 8, C_DARK_CARD);
-      u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
-      u8g2_for_adafruit_gfx.setForegroundColor(C_CYAN);
-      u8g2_for_adafruit_gfx.setCursor(18, y + 25);
-      u8g2_for_adafruit_gfx.print(dayLabels[i]);
-
-      const unsigned char* mb = mini_sun;
-      uint16_t mc = C_YELLOW;
-      if (forecastCode[i] >= 51) { mb = mini_rain; mc = C_BLUE; }
-      else if (forecastCode[i] > 0) { mb = mini_cloud; mc = C_LIGHT; }
-      display.drawBitmap(96, y + 12, mb, 16, 16, mc);
-
-      char rng[20];
-      snprintf(rng, sizeof(rng), "%+.0f..%+.0f°", forecastMin[i], forecastMax[i]);
       u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
+      u8g2_for_adafruit_gfx.setForegroundColor(C_CYAN);
+      u8g2_for_adafruit_gfx.setCursor(22, y + 27);
+      u8g2_for_adafruit_gfx.print(fcast[i].dayName.isEmpty() ? "..." : fcast[i].dayName);
+
+      String ic = fcast[i].iconType;
+      uint16_t mc = (ic == "Clear") ? C_YELLOW : (ic == "Rain" ? C_BLUE : C_LIGHT);
+      display.drawBitmap(98, y + 12, getMiniIcon(ic), 16, 16, mc);
+
+      char rng[16];
+      snprintf(rng, sizeof(rng), "%+d °C", fcast[i].temp);
       u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
-      u8g2_for_adafruit_gfx.setCursor(122, y + 27);
+      u8g2_for_adafruit_gfx.setCursor(136, y + 27);
       u8g2_for_adafruit_gfx.print(rng);
     }
   }
@@ -2238,59 +2682,72 @@ void drawWeatherPage() {
     u8g2_for_adafruit_gfx.setCursor(45, 58);
     u8g2_for_adafruit_gfx.print("ВОЗДУХ И УФ");
 
+    const char* aqiTxt = "Отличный";
+    if (airAqi > 80)      aqiTxt = "Грязный";
+    else if (airAqi > 60) aqiTxt = "Повышен";
+    else if (airAqi > 40) aqiTxt = "Средний";
+    else if (airAqi > 20) aqiTxt = "Хороший";
+
     display.fillRoundRect(10, 68, 220, 62, 10, C_DARK_CARD);
     u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
     u8g2_for_adafruit_gfx.setForegroundColor(C_LIGHT);
     u8g2_for_adafruit_gfx.setCursor(20, 88);
-    u8g2_for_adafruit_gfx.print("Воздух (AQI)");
+    u8g2_for_adafruit_gfx.print("PM2.5: " + String(airPm25, 1) + " мкг/м3");
     u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
-    u8g2_for_adafruit_gfx.setForegroundColor(airQualityAqi <= 50 ? C_GREEN : C_ORANGE);
+    u8g2_for_adafruit_gfx.setForegroundColor(airAqi <= 40 ? C_GREEN : C_ORANGE);
     u8g2_for_adafruit_gfx.setCursor(20, 118);
-    u8g2_for_adafruit_gfx.print(String(airQualityAqi) + (airQualityAqi <= 50 ? " — Отлично" : " — Норма"));
+    u8g2_for_adafruit_gfx.print("AQI: " + String(airAqi) + " " + String(aqiTxt));
 
+    const char* uvAdv = (uvIndexMax >= 6.0f) ? "Очки!" : ((uvIndexMax >= 3.0f) ? "Средн." : "Норма");
     display.fillRoundRect(10, 138, 220, 62, 10, C_DARK_CARD);
     u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
     u8g2_for_adafruit_gfx.setForegroundColor(C_LIGHT);
     u8g2_for_adafruit_gfx.setCursor(20, 158);
-    u8g2_for_adafruit_gfx.print("УФ-индекс (макс.)");
+    u8g2_for_adafruit_gfx.print("УФ-индекс (сейчас)");
     u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
-    u8g2_for_adafruit_gfx.setForegroundColor(uvIndexVal < 3.0f ? C_GREEN : C_YELLOW);
+    u8g2_for_adafruit_gfx.setForegroundColor(uvIndexMax < 3.0f ? C_GREEN : C_YELLOW);
     u8g2_for_adafruit_gfx.setCursor(20, 188);
-    u8g2_for_adafruit_gfx.print(String(uvIndexVal, 1) + (uvIndexVal < 3.0f ? " — Низкий" : " — Умерен."));
+    u8g2_for_adafruit_gfx.print(String(uvIndexMax, 1) + " — " + String(uvAdv));
   }
   else {
-    // 4: МАГНИТНЫЕ БУРИ
+    // 4: МАГНИТНЫЕ БУРИ (NOAA Kp)
     u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
     u8g2_for_adafruit_gfx.setForegroundColor(C_YELLOW);
     u8g2_for_adafruit_gfx.setCursor(32, 58);
     u8g2_for_adafruit_gfx.print("МАГНИТНЫЕ БУРИ");
 
-    display.fillRoundRect(10, 72, 220, 124, 12, C_DARK_CARD);
-    display.drawRoundRect(10, 72, 220, 124, 12, geomagKp >= 5.0f ? C_RED : C_GREEN);
+    int kpInt = constrain((int)round(geomagKp), 1, 9);
+    const char* kpStatus = "Спокойно";
+    if (geomagKp >= 6.0f)      kpStatus = "Буря G2+";
+    else if (geomagKp >= 5.0f) kpStatus = "Буря G1";
+    else if (geomagKp >= 4.0f) kpStatus = "Возмущ.";
+
+    display.fillRoundRect(10, 70, 220, 128, 12, C_DARK_CARD);
+    display.drawRoundRect(10, 70, 220, 128, 12, geomagKp >= 5.0f ? C_RED : C_GREEN);
 
     u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
     u8g2_for_adafruit_gfx.setForegroundColor(C_CYAN);
-    u8g2_for_adafruit_gfx.setCursor(22, 104);
-    u8g2_for_adafruit_gfx.print("Индекс Kp: ");
-    u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
-    u8g2_for_adafruit_gfx.print(String(geomagKp, 1));
+    u8g2_for_adafruit_gfx.setCursor(20, 98);
+    u8g2_for_adafruit_gfx.print("Kp: " + String(geomagKp, 1) + "/9 " + String(kpStatus));
 
-    u8g2_for_adafruit_gfx.setForegroundColor(geomagKp >= 5.0f ? C_RED : C_GREEN);
-    u8g2_for_adafruit_gfx.setCursor(22, 142);
-    u8g2_for_adafruit_gfx.print(geomagKp >= 5.0f ? "Геомагнит. буря!" : "Магнитосфера");
-    u8g2_for_adafruit_gfx.setCursor(22, 170);
-    u8g2_for_adafruit_gfx.print(geomagKp >= 5.0f ? "Берегите себя" : "спокойна");
+    for (int b = 1; b <= 9; b++) {
+      int bx = 22 + (b - 1) * 22;
+      int bh = 14 + b * 6;
+      uint16_t bCol = (b >= 6) ? C_RED : ((b >= 4) ? C_ORANGE : C_GREEN);
+      if (b <= kpInt) display.fillRoundRect(bx, 188 - bh, 16, bh, 3, bCol);
+      else            display.drawRoundRect(bx, 188 - bh, 16, bh, 3, C_GRAY);
+    }
   }
 
   u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
   u8g2_for_adafruit_gfx.setForegroundColor(C_GRAY);
   u8g2_for_adafruit_gfx.setCursor(16, 228);
-  u8g2_for_adafruit_gfx.print("Тап — след. вкладка");
+  u8g2_for_adafruit_gfx.print("1 тап — след. вкладка");
 }
 // =========================================================================
-// ПРОШИВКА KOT-BATON V7.3 — БЛОК 13 ИЗ 20: ЭКРАН 5 (КНБ) И ЭКРАН 6 (КАКТУС)
+// ПРОШИВКА KOT-BATON V7.4 — БЛОК 17 ИЗ 24: ЭКРАН 5 (КНБ) И ЭКРАН 6 (КАКТУС)
 // =========================================================================
-int rpsPlayerChoice = -1; // -1=ожидание, 0=Камень, 1=Ножницы, 2=Бумага
+int rpsPlayerChoice = -1; // -1 = ожидание нажатия после входа на экран
 int rpsBotChoice = -1;
 int rpsScoreYou = 0;
 int rpsScoreBot = 0;
@@ -2344,8 +2801,8 @@ void drawRpsPage() {
     u8g2_for_adafruit_gfx.print("БУМАГА");
     u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
     u8g2_for_adafruit_gfx.setForegroundColor(C_LIGHT);
-    u8g2_for_adafruit_gfx.setCursor(28, 168);
-    u8g2_for_adafruit_gfx.print("Тап — сыграть раунд");
+    u8g2_for_adafruit_gfx.setCursor(22, 168);
+    u8g2_for_adafruit_gfx.print("1 тап — сыграть раунд");
     return;
   }
 
@@ -2376,123 +2833,246 @@ void drawRpsPage() {
 
   u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
   u8g2_for_adafruit_gfx.setForegroundColor(C_GRAY);
-  u8g2_for_adafruit_gfx.setCursor(34, 228);
-  u8g2_for_adafruit_gfx.print("Тап — новый раунд");
+  u8g2_for_adafruit_gfx.setCursor(28, 228);
+  u8g2_for_adafruit_gfx.print("1 тап — новый раунд");
 }
 
 // ЦИФРОВОЙ КАКТУС В ГОРШКЕ
-int cactusWater = 75;
-int cactusSun = 80;
-int cactusLove = 60;
-int cactusLevel = 1;
+int cactusWater = 80;
+int cactusLight = 80;
+int cactusCare  = 85;
+int cactusXp    = 0;
 bool cactusLampOn = false;
+unsigned long lastCactusTick = 0;
+unsigned long cactusWaterAnimUntil = 0;
+unsigned long cactusLampAnimUntil  = 0;
+unsigned long cactusLevelUpUntil   = 0;
+String cactusStatusMsg = "";
+unsigned long cactusMsgUntil = 0;
 
-void careCactus(int action) {
-  if (action == 0) {
-    // Полив
-    cactusWater = min(100, cactusWater + 25);
-    cactusLove = min(100, cactusLove + 10);
-    playHappySound();
-  } else if (action == 1) {
-    // Фитолампа
-    cactusLampOn = !cactusLampOn;
-    cactusSun = min(100, cactusSun + 20);
-    playTapSound();
-  } else {
-    // Витамины
-    cactusLove = min(100, cactusLove + 30);
-    cactusWater = min(100, cactusWater + 10);
-    playLevelUpMelody();
+void loadCactus() {
+  prefs.begin("kotbaton", true);
+  cactusWater = prefs.getInt("c_wat", 80);
+  cactusLight = prefs.getInt("c_lgt", 80);
+  cactusCare  = prefs.getInt("c_car", 85);
+  cactusXp    = prefs.getInt("c_xp", 0);
+  prefs.end();
+}
+
+void saveCactus() {
+  static unsigned long lastCactusSave = 0;
+  static int sWat = -1, sLgt = -1, sCar = -1, sXp = -1;
+  if (cactusWater == sWat && cactusLight == sLgt && cactusCare == sCar && cactusXp == sXp) return;
+  if (millis() - lastCactusSave < 15000UL) return;
+
+  lastCactusSave = millis();
+  sWat = cactusWater; sLgt = cactusLight; sCar = cactusCare; sXp = cactusXp;
+
+  prefs.begin("kotbaton", false);
+  prefs.putInt("c_wat", cactusWater);
+  prefs.putInt("c_lgt", cactusLight);
+  prefs.putInt("c_car", cactusCare);
+  prefs.putInt("c_xp", cactusXp);
+  prefs.end();
+}
+
+void addCactusXp(int pts) {
+  int oldLvl = 1 + (cactusXp / 100);
+  cactusXp += pts;
+  int newLvl = 1 + (cactusXp / 100);
+  if (newLvl > oldLvl) {
+    cactusLevelUpUntil = millis() + 3000UL;
+    playSecretMelody();
   }
-  int total = cactusWater + cactusSun + cactusLove;
-  cactusLevel = constrain(total / 60 + 1, 1, 5);
+}
+
+void waterCactus() {
+  if (cactusWater >= 100) {
+    cactusStatusMsg = "Почва уже влажная!";
+    cactusMsgUntil = millis() + 2000UL;
+    playTapSound();
+    return;
+  }
+  cactusWater = min(100, cactusWater + 25);
+  cactusCare  = min(100, cactusCare + 5);
+  addCactusXp(15);
+  cactusWaterAnimUntil = millis() + 2400UL;
+  cactusStatusMsg = "+25% Свежая вода!";
+  cactusMsgUntil = millis() + 2400UL;
+  playLevelUpMelody();
+  saveCactus();
+}
+
+void boostCactusLight() {
+  cactusLampOn = !cactusLampOn;
+  cactusLight = min(100, cactusLight + 25);
+  cactusWater = max(0, cactusWater - 3);
+  addCactusXp(20);
+  cactusLampAnimUntil = millis() + 2600UL;
+  cactusStatusMsg = "Фитолампа +25%!";
+  cactusMsgUntil = millis() + 2400UL;
+  playMusicMelody();
+  saveCactus();
+}
+
+void fertilizeCactus() {
+  cactusCare  = min(100, cactusCare + 25);
+  cactusLight = min(100, cactusLight + 10);
+  addCactusXp(25);
+  cactusStatusMsg = "Витамины +25%!";
+  cactusMsgUntil = millis() + 2200UL;
+  playHappySound();
+  saveCactus();
+}
+
+void updateCactusNeeds() {
+  unsigned long now = millis();
+  if (now - lastCactusTick < 300000UL) return;
+  lastCactusTick = now;
+
+  if (isSilentNightTime()) {
+    cactusLampOn = false;
+    cactusCare = min(100, cactusCare + 4);
+  } else {
+    cactusWater = max(0, cactusWater - 2);
+    cactusLight = max(0, cactusLight - 2);
+    cactusCare  = max(0, cactusCare - 1);
+  }
+  saveCactus();
 }
 
 void drawCactusPage() {
+  unsigned long now = millis();
+  int level = 1 + (cactusXp / 100);
   display.fillScreen(C_BG);
 
-  if (cactusLampOn) {
-    display.fillTriangle(120, 8, 30, 140, 210, 140, 0x2104);
-    display.fillRoundRect(84, 6, 72, 10, 4, C_PINK);
+  if (now < cactusLampAnimUntil || cactusLampOn) {
+    display.fillTriangle(64, 42, 12, 178, 116, 178, 0x2104);
+    display.fillRoundRect(34, 40, 60, 8, 4, C_PINK);
   }
 
   display.fillRoundRect(8, 6, 224, 30, 8, C_DARK_CARD);
   u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
   u8g2_for_adafruit_gfx.setForegroundColor(C_GREEN);
   u8g2_for_adafruit_gfx.setCursor(16, 26);
-  u8g2_for_adafruit_gfx.print("КАКТУС • LVL ");
-  u8g2_for_adafruit_gfx.print(cactusLevel);
-
-  // Горшок
-  display.fillTriangle(82, 144, 158, 144, 146, 188, C_ORANGE);
-  display.fillTriangle(82, 144, 94, 188, 146, 188, C_ORANGE);
-  display.fillRoundRect(76, 136, 88, 12, 4, 0xC300);
-
-  // Стебель кактуса растёт с уровнем
-  int h = 42 + cactusLevel * 10;
-  int topY = 136 - h;
-  display.fillRoundRect(104, topY, 32, h, 14, C_GREEN);
-  if (cactusLevel >= 2) {
-    display.fillRoundRect(82, topY + 22, 22, 12, 5, C_GREEN);
-    display.fillRoundRect(82, topY + 8, 12, 24, 5, C_GREEN);
-  }
-  if (cactusLevel >= 3) {
-    display.fillRoundRect(136, topY + 28, 22, 12, 5, C_GREEN);
-    display.fillRoundRect(146, topY + 12, 12, 26, 5, C_GREEN);
-  }
-  if (cactusLevel >= 4) {
-    // Цветок на макушке
-    display.fillCircle(120, topY - 4, 8, C_PINK);
-    display.fillCircle(120, topY - 4, 3, C_YELLOW);
+  if (now < cactusLevelUpUntil) {
+    u8g2_for_adafruit_gfx.print("КАКТУС ВЫРОС! LVL "); u8g2_for_adafruit_gfx.print(level);
+  } else {
+    u8g2_for_adafruit_gfx.print("КАКТУС • LVL "); u8g2_for_adafruit_gfx.print(level);
   }
 
-  // Показатели крупно
+  int cx = 64, potY = 152;
+  display.fillTriangle(cx - 28, potY, cx + 28, potY, cx + 20, potY + 36, C_ORANGE);
+  display.fillTriangle(cx - 28, potY, cx - 20, potY + 36, cx + 20, potY + 36, C_ORANGE);
+  display.fillRoundRect(cx - 32, potY - 8, 64, 10, 4, 0xC300);
+
+  int h = constrain(42 + level * 8, 44, 82);
+  int topY = potY - 8 - h;
+  display.fillRoundRect(cx - 14, topY, 28, h, 12, C_GREEN);
+  if (level >= 2) {
+    display.fillRoundRect(cx - 32, topY + 20, 18, 10, 4, C_GREEN);
+    display.fillRoundRect(cx - 32, topY + 8, 10, 20, 4, C_GREEN);
+  }
+  if (level >= 3) {
+    display.fillRoundRect(cx + 14, topY + 26, 18, 10, 4, C_GREEN);
+    display.fillRoundRect(cx + 22, topY + 12, 10, 22, 4, C_GREEN);
+  }
+  if (level >= 4) {
+    display.fillCircle(cx, topY - 4, 7, C_PINK);
+    display.fillCircle(cx, topY - 4, 3, C_YELLOW);
+  }
+
+  if (now < cactusWaterAnimUntil) {
+    int dropOff = (now / 60) % 24;
+    display.drawBitmap(cx - 24, 52 + dropOff, bmp_tiny_drop, 8, 8, C_CYAN);
+    display.drawBitmap(cx + 16, 62 + ((dropOff + 12) % 24), bmp_tiny_drop, 8, 8, C_CYAN);
+  }
+
+  // Правая панель шкал
   u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
   u8g2_for_adafruit_gfx.setForegroundColor(C_CYAN);
-  u8g2_for_adafruit_gfx.setCursor(12, 212);
-  u8g2_for_adafruit_gfx.print("Вода:");
-  u8g2_for_adafruit_gfx.print(cactusWater);
-  u8g2_for_adafruit_gfx.print("%");
+  u8g2_for_adafruit_gfx.setCursor(126, 66); u8g2_for_adafruit_gfx.print("Вода:");
+  display.drawRect(126, 72, 102, 12, C_CYAN);
+  display.fillRect(128, 74, map(cactusWater, 0, 100, 0, 98), 8, C_CYAN);
 
   u8g2_for_adafruit_gfx.setForegroundColor(C_YELLOW);
-  u8g2_for_adafruit_gfx.setCursor(126, 212);
-  u8g2_for_adafruit_gfx.print("Свет:");
-  u8g2_for_adafruit_gfx.print(cactusSun);
-  u8g2_for_adafruit_gfx.print("%");
+  u8g2_for_adafruit_gfx.setCursor(126, 108); u8g2_for_adafruit_gfx.print("Свет:");
+  display.drawRect(126, 114, 102, 12, C_YELLOW);
+  display.fillRect(128, 116, map(cactusLight, 0, 100, 0, 98), 8, C_YELLOW);
 
-  u8g2_for_adafruit_gfx.setForegroundColor(C_GRAY);
-  u8g2_for_adafruit_gfx.setCursor(26, 232);
-  u8g2_for_adafruit_gfx.print("Тап — полить кактус");
+  u8g2_for_adafruit_gfx.setForegroundColor(C_PINK);
+  u8g2_for_adafruit_gfx.setCursor(126, 150); u8g2_for_adafruit_gfx.print("Уход:");
+  display.drawRect(126, 156, 102, 12, C_PINK);
+  display.fillRect(128, 158, map(cactusCare, 0, 100, 0, 98), 8, C_PINK);
+
+  u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
+  u8g2_for_adafruit_gfx.setCursor(12, 224);
+  if (now < cactusMsgUntil) u8g2_for_adafruit_gfx.print(cactusStatusMsg);
+  else u8g2_for_adafruit_gfx.print("1:Вода 2:Свет 3:Уход");
 }
 // =========================================================================
-// ПРОШИВКА KOT-BATON V7.3 — БЛОК 14 ИЗ 20: ЭКРАНЫ 8, 9, 10 (КУБИКИ И МОНЕТКА)
+// ПРОШИВКА KOT-BATON V7.4 — БЛОК 18 ИЗ 24: ЭКРАНЫ 8, 9, 10 (КУБИКИ И МОНЕТКА)
 // =========================================================================
 int diceD6Value = 6;
+bool diceD6Spin = false;
+unsigned long diceD6Start = 0;
+
 int coinState = 0; // 0 = ОРЁЛ, 1 = РЕШКА
+bool coinSpin = false;
+unsigned long coinStart = 0;
+
 int polyDiceSides = 20; // 12 или 20
 int polyDiceValue = 20;
+bool polyDiceSpin = false;
+unsigned long polyDiceStart = 0;
 
 bool fortuneCookieActive = false;
 String fortuneText = "Сегодня тебя ждёт приятный сюрприз!";
-int page10TapCount = 0;
-unsigned long page10FirstTap = 0;
+
+const char* const cookieFortunes[15] PROGMEM = {
+  "Сегодня тебе крупно повезёт!",
+  "Жди приятный сюрприз вечером.",
+  "Самое время выпить вкусный чай!",
+  "Твоя идея сработает на 100%.",
+  "Кот-Батон одобряет твои планы, мяу!",
+  "Сегодня день удачных покупок.",
+  "Не забудь хорошо отдохнуть!",
+  "Скоро придут отличные новости.",
+  "Звёзды говорят: пора действовать!",
+  "Удача сегодня на твоей стороне.",
+  "Тебя ждёт весёлая встреча.",
+  "Сделай паузу и улыбнись миру!",
+  "Сегодня ты найдёшь то, что искал.",
+  "Отличный день для новых побед!",
+  "Погладь Кота — и всё сложится!"
+};
 
 void rollDiceD6() {
-  for (int i = 0; i < 6; i++) {
-    diceD6Value = random(1, 7);
-    playNote(600 + i * 90, 22);
-  }
+  diceD6Spin = true;
+  diceD6Start = millis();
   diceD6Value = random(1, 7);
-  playHappySound();
 }
 
 void drawDiceD6Page() {
+  unsigned long now = millis();
   display.fillScreen(C_BG);
   display.fillRoundRect(8, 6, 224, 32, 8, C_DARK_CARD);
   u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
   u8g2_for_adafruit_gfx.setForegroundColor(C_CYAN);
   u8g2_for_adafruit_gfx.setCursor(58, 29);
   u8g2_for_adafruit_gfx.print("КУБИК D6");
+
+  int val = diceD6Value;
+  if (diceD6Spin) {
+    if (now - diceD6Start < 750) {
+      val = ((now - diceD6Start) / 80) % 6 + 1;
+      static int lastD6Tick = -1;
+      if (val != lastD6Tick) { lastD6Tick = val; playNote(500 + val * 90, 16); }
+    } else {
+      diceD6Spin = false;
+      playHappySound();
+    }
+  }
 
   int boxX = 60, boxY = 56, boxS = 120;
   display.fillRoundRect(boxX, boxY, boxS, boxS, 20, C_WHITE);
@@ -2502,17 +3082,16 @@ void drawDiceD6Page() {
   int l = 88, r = 152, t = 84, b = 148, m = 116;
   int dotR = 12;
 
-  if (diceD6Value == 1 || diceD6Value == 3 || diceD6Value == 5)
-    display.fillCircle(c, m, dotR, C_RED);
-  if (diceD6Value >= 2) {
+  if (val == 1 || val == 3 || val == 5) display.fillCircle(c, m, dotR, C_RED);
+  if (val >= 2) {
     display.fillCircle(l, t, dotR, C_BG);
     display.fillCircle(r, b, dotR, C_BG);
   }
-  if (diceD6Value >= 4) {
+  if (val >= 4) {
     display.fillCircle(r, t, dotR, C_BG);
     display.fillCircle(l, b, dotR, C_BG);
   }
-  if (diceD6Value == 6) {
+  if (val == 6) {
     display.fillCircle(l, m, dotR, C_BG);
     display.fillCircle(r, m, dotR, C_BG);
   }
@@ -2520,27 +3099,26 @@ void drawDiceD6Page() {
   u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
   u8g2_for_adafruit_gfx.setForegroundColor(C_YELLOW);
   char res[24];
-  snprintf(res, sizeof(res), "Выпало: %d", diceD6Value);
+  if (diceD6Spin) snprintf(res, sizeof(res), "Бросаю...");
+  else snprintf(res, sizeof(res), "Выпало: %d", val);
   int rw = u8g2_for_adafruit_gfx.getUTF8Width(res);
   u8g2_for_adafruit_gfx.setCursor((240 - rw) / 2, 204);
   u8g2_for_adafruit_gfx.print(res);
 
   u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
   u8g2_for_adafruit_gfx.setForegroundColor(C_GRAY);
-  u8g2_for_adafruit_gfx.setCursor(32, 228);
-  u8g2_for_adafruit_gfx.print("Тап — бросить кубик");
+  u8g2_for_adafruit_gfx.setCursor(28, 228);
+  u8g2_for_adafruit_gfx.print("1 тап — бросить D6");
 }
 
 void flipCoin() {
-  for (int i = 0; i < 6; i++) {
-    coinState = i % 2;
-    playNote(900 + i * 110, 25);
-  }
+  coinSpin = true;
+  coinStart = millis();
   coinState = random(0, 2);
-  playHappySound();
 }
 
 void drawCoinPage() {
+  unsigned long now = millis();
   display.fillScreen(C_BG);
   display.fillRoundRect(8, 6, 224, 32, 8, C_DARK_CARD);
   u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
@@ -2548,22 +3126,38 @@ void drawCoinPage() {
   u8g2_for_adafruit_gfx.setCursor(76, 29);
   u8g2_for_adafruit_gfx.print("МОНЕТКА");
 
-  uint16_t coinCol = (coinState == 0) ? C_YELLOW : C_CYAN;
-  display.fillCircle(120, 118, 62, coinCol);
-  display.drawCircle(120, 118, 54, C_BG);
-  display.drawCircle(120, 118, 52, C_BG);
+  int val = coinState;
+  if (coinSpin) {
+    if (now - coinStart < 800) {
+      val = ((now - coinStart) / 85) % 2;
+      static int lastCoinTick = -1;
+      if (val != lastCoinTick) { lastCoinTick = val; playNote(700 + val * 250, 16); }
+    } else {
+      coinSpin = false;
+      playHappySound();
+    }
+  }
 
-  u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
-  u8g2_for_adafruit_gfx.setForegroundColor(C_BG);
-  const char* label = (coinState == 0) ? "ОРЁЛ" : "РЕШКА";
-  int lw = u8g2_for_adafruit_gfx.getUTF8Width(label);
-  u8g2_for_adafruit_gfx.setCursor((240 - lw) / 2, 125);
-  u8g2_for_adafruit_gfx.print(label);
+  int rx = coinSpin ? (12 + abs((int)(sin(now / 55.0f) * 50.0f))) : 62;
+  uint16_t coinCol = (val == 0) ? C_YELLOW : C_CYAN;
+  display.fillRoundRect(120 - rx, 56, rx * 2, 124, min(rx, 60), coinCol);
+  if (rx > 24) {
+    display.drawRoundRect(120 - rx + 6, 62, (rx - 6) * 2, 112, min(rx - 6, 54), C_BG);
+  }
+
+  if (!coinSpin || rx > 32) {
+    u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
+    u8g2_for_adafruit_gfx.setForegroundColor(C_BG);
+    const char* label = (val == 0) ? "ОРЁЛ" : "РЕШКА";
+    int lw = u8g2_for_adafruit_gfx.getUTF8Width(label);
+    u8g2_for_adafruit_gfx.setCursor((240 - lw) / 2, 125);
+    u8g2_for_adafruit_gfx.print(label);
+  }
 
   u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
   u8g2_for_adafruit_gfx.setForegroundColor(C_GRAY);
-  u8g2_for_adafruit_gfx.setCursor(28, 226);
-  u8g2_for_adafruit_gfx.print("Тап — подбросить");
+  u8g2_for_adafruit_gfx.setCursor(22, 226);
+  u8g2_for_adafruit_gfx.print("1 тап — подбросить");
 }
 
 void rollDicePoly(bool toggleType) {
@@ -2571,34 +3165,19 @@ void rollDicePoly(bool toggleType) {
     polyDiceSides = (polyDiceSides == 20) ? 12 : 20;
   }
   fortuneCookieActive = false;
-  for (int i = 0; i < 6; i++) {
-    polyDiceValue = random(1, polyDiceSides + 1);
-    playNote(700 + i * 80, 22);
-  }
+  polyDiceSpin = true;
+  polyDiceStart = millis();
   polyDiceValue = random(1, polyDiceSides + 1);
-  if (polyDiceValue == polyDiceSides) playLevelUpMelody();
-  else playHappySound();
 }
 
 void triggerFortuneCookie() {
-  const char* fortunes[10] = {
-    "Удача уже стучится в твою дверь!",
-    "Сегодня отличный день для новых идей!",
-    "Тебя ждёт приятная встреча или новость.",
-    "Доверься интуиции — она не подведёт!",
-    "Маленький шаг сегодня принесёт успех.",
-    "Скоро исполнится твоё давнее желание!",
-    "Улыбнись — мир улыбнётся в ответ!",
-    "Звёзды на твоей стороне в любом деле.",
-    "Неожиданный подарок поднимет настроение!",
-    "Ты на правильном пути, продолжай!"
-  };
-  fortuneText = fortunes[random(0, 10)];
+  fortuneText = String(FPSTR(cookieFortunes[random(0, 15)]));
   fortuneCookieActive = true;
   playSecretMelody();
 }
 
 void drawPolyDicePage() {
+  unsigned long now = millis();
   display.fillScreen(C_BG);
 
   if (fortuneCookieActive) {
@@ -2617,8 +3196,21 @@ void drawPolyDicePage() {
     u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
     u8g2_for_adafruit_gfx.setForegroundColor(C_GRAY);
     u8g2_for_adafruit_gfx.setCursor(30, 226);
-    u8g2_for_adafruit_gfx.print("Тап — вернуться к D20");
+    u8g2_for_adafruit_gfx.print("1 тап — назад к D20");
     return;
+  }
+
+  int val = polyDiceValue;
+  if (polyDiceSpin) {
+    if (now - polyDiceStart < 800) {
+      val = ((now - polyDiceStart) / 65) % polyDiceSides + 1;
+      static int lastPolyTick = -1;
+      if (val != lastPolyTick) { lastPolyTick = val; playNote(550 + (val % 6) * 110, 16); }
+    } else {
+      polyDiceSpin = false;
+      if (polyDiceValue == polyDiceSides) playLevelUpMelody();
+      else playHappySound();
+    }
   }
 
   display.fillRoundRect(8, 6, 224, 32, 8, C_DARK_CARD);
@@ -2630,16 +3222,15 @@ void drawPolyDicePage() {
   u8g2_for_adafruit_gfx.setCursor((240 - tw) / 2, 29);
   u8g2_for_adafruit_gfx.print(title);
 
-  // Многоугольник D12/D20
   display.fillCircle(120, 118, 60, C_DARK_CARD);
   display.drawCircle(120, 118, 60, C_PURPLE);
   display.drawCircle(120, 118, 58, C_CYAN);
 
   char vStr[8];
-  snprintf(vStr, sizeof(vStr), "%d", polyDiceValue);
+  snprintf(vStr, sizeof(vStr), "%d", val);
   display.setFont(&FreeSansBold18pt7b);
   display.setTextSize(2);
-  display.setTextColor(polyDiceValue == polyDiceSides ? C_YELLOW : C_WHITE);
+  display.setTextColor((!polyDiceSpin && val == polyDiceSides) ? C_YELLOW : C_WHITE);
   int16_t x1, y1; uint16_t w, h;
   display.getTextBounds(vStr, 0, 0, &x1, &y1, &w, &h);
   display.setCursor((240 - w) / 2 - 4, 138);
@@ -2650,45 +3241,28 @@ void drawPolyDicePage() {
   u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
   u8g2_for_adafruit_gfx.setForegroundColor(C_GRAY);
   u8g2_for_adafruit_gfx.setCursor(16, 226);
-  u8g2_for_adafruit_gfx.print("Тап — бросок • 3x — тайна");
+  u8g2_for_adafruit_gfx.print("1:Бросок • 2:D12/D20");
 }
 // =========================================================================
-// ПРОШИВКА KOT-BATON V7.3 — БЛОК 15 ИЗ 20: ЭКРАН 11 (ВАЛЮТЫ) И ЭКРАН 12 (ЛУНА)
+// ПРОШИВКА KOT-BATON V7.4 — БЛОК 19 ИЗ 24: ЭКРАН 11 (ВАЛЮТЫ) И ЭКРАН 12 (ЛУНА)
 // =========================================================================
-float rateUsd = 82.77f;
-float rateEur = 90.06f;
-float rateCny = 12.33f;
-unsigned long lastRatesUpdate = 0;
-
-void fetchCurrencyRates() {
-  if (WiFi.status() != WL_CONNECTED) return;
-
-  WiFiClientSecure client;
-  client.setInsecure();
-  HTTPClient http;
-  http.setTimeout(10000);
-
-  String cbr1 = "https://www.cbr-";
-  String cbr2 = "xml-daily.ru/daily_json.js";
-  if (http.begin(client, cbr1 + cbr2)) {
-    if (http.GET() == 200) {
-      JSONVar doc = JSON.parse(http.getString());
-      if (JSON.typeof(doc) != "undefined") {
-        double u = (double)doc["Valute"]["USD"]["Value"];
-        double e = (double)doc["Valute"]["EUR"]["Value"];
-        double c = (double)doc["Valute"]["CNY"]["Value"];
-        int cNom = (int)doc["Valute"]["CNY"]["Nominal"];
-        if (u > 1.0) rateUsd = (float)u;
-        if (e > 1.0) rateEur = (float)e;
-        if (c > 1.0 && cNom > 0) rateCny = (float)(c / cNom);
-        lastRatesUpdate = millis();
-      }
-    }
-    http.end();
-  }
-}
-
 void drawCurrencyPage() {
+  unsigned long now = millis();
+  if (!isOfflineMode && WiFi.status() == WL_CONNECTED && (rateUsdRub <= 0.0f || now - lastRatesUpdate > 1800000UL)) {
+    display.fillScreen(C_BG);
+    display.fillRoundRect(8, 6, 224, 32, 8, C_DARK_CARD);
+    u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
+    u8g2_for_adafruit_gfx.setForegroundColor(C_YELLOW);
+    u8g2_for_adafruit_gfx.setCursor(22, 29);
+    u8g2_for_adafruit_gfx.print("ОБНОВЛЯЮ КУРСЫ...");
+    pushFrame();
+    fetchCurrencyRates();
+    if (rateUsdRub <= 0.0f && rateEurRub <= 0.0f && rateCnyRub <= 0.0f) {
+      lastRatesUpdate = now - 1770000UL;
+    }
+    lastActivity = millis();
+  }
+
   display.fillScreen(C_BG);
   display.fillRoundRect(8, 6, 224, 32, 8, C_DARK_CARD);
   u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
@@ -2696,15 +3270,22 @@ void drawCurrencyPage() {
   u8g2_for_adafruit_gfx.setCursor(32, 29);
   u8g2_for_adafruit_gfx.print("КУРСЫ ЦБ РФ");
 
+  if (isOfflineMode || WiFi.status() != WL_CONNECTED) {
+    u8g2_for_adafruit_gfx.setForegroundColor(C_ORANGE);
+    u8g2_for_adafruit_gfx.setCursor(24, 120);
+    u8g2_for_adafruit_gfx.print("Нет сети (Офлайн)");
+    return;
+  }
+
   struct CurrItem {
     const char* code;
     float val;
     uint16_t col;
   };
   CurrItem items[3] = {
-    { "USD", rateUsd, C_GREEN },
-    { "EUR", rateEur, C_CYAN },
-    { "CNY", rateCny, C_YELLOW }
+    { "$ USD", rateUsdRub, C_GREEN },
+    { "€ EUR", rateEurRub, C_CYAN },
+    { "¥ CNY", rateCnyRub, C_YELLOW }
   };
 
   for (int i = 0; i < 3; i++) {
@@ -2714,20 +3295,21 @@ void drawCurrencyPage() {
 
     u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
     u8g2_for_adafruit_gfx.setForegroundColor(items[i].col);
-    u8g2_for_adafruit_gfx.setCursor(20, y + 30);
+    u8g2_for_adafruit_gfx.setCursor(18, y + 30);
     u8g2_for_adafruit_gfx.print(items[i].code);
 
-    char valBuf[20];
-    snprintf(valBuf, sizeof(valBuf), "%.2f P", items[i].val);
+    char valBuf[24];
+    if (items[i].val > 0.0f) snprintf(valBuf, sizeof(valBuf), "%.2f ₽", items[i].val);
+    else snprintf(valBuf, sizeof(valBuf), "Нет данных");
     u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
-    u8g2_for_adafruit_gfx.setCursor(104, y + 30);
+    u8g2_for_adafruit_gfx.setCursor(108, y + 30);
     u8g2_for_adafruit_gfx.print(valBuf);
   }
 
   u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
   u8g2_for_adafruit_gfx.setForegroundColor(C_GRAY);
   u8g2_for_adafruit_gfx.setCursor(24, 228);
-  u8g2_for_adafruit_gfx.print("Тап — обновить курс");
+  u8g2_for_adafruit_gfx.print("1 тап — обновить курс");
 }
 
 void drawMoonPage() {
@@ -2739,35 +3321,50 @@ void drawMoonPage() {
   u8g2_for_adafruit_gfx.print("ФАЗЫ ЛУНЫ");
 
   time_t now = time(nullptr);
-  if (now < 1600000000) now = 1796950000;
-  double cyclePos = fmod((double)(now - 592600), 2551443.0) / 2551443.0;
-  if (cyclePos < 0) cyclePos += 1.0;
+  struct tm t;
+  int y = 2026, m = 12, d = 11;
+  if (now >= 1600000000) {
+    setenv("TZ", tzString.c_str(), 1);
+    tzset();
+    localtime_r(&now, &t);
+    y = t.tm_year + 1900;
+    m = t.tm_mon + 1;
+    d = t.tm_mday;
+  }
 
-  int lunarDay = (int)(cyclePos * 29.53) + 1;
-  if (lunarDay > 30) lunarDay = 30;
-  int illumPct = (int)((0.5 * (1.0 - cos(cyclePos * 2.0 * PI))) * 100.0 + 0.5);
+  if (m <= 2) { y -= 1; m += 12; }
+  int a = y / 100;
+  int b = 2 - a + (a / 4);
+  double jd = floor(365.25 * (y + 4716)) + floor(30.6001 * (m + 1)) + d + b - 1524.5;
+  double synodic = 29.53058867;
+  double phase = fmod(jd - 2451550.1, synodic) / synodic;
+  if (phase < 0) phase += 1.0;
 
-  const char* phaseName = "Растущая";
-  if (cyclePos < 0.04 || cyclePos >= 0.96) phaseName = "Новолуние";
-  else if (cyclePos < 0.23) phaseName = "Серп";
-  else if (cyclePos < 0.28) phaseName = "Первая четв.";
-  else if (cyclePos < 0.47) phaseName = "Растущая";
-  else if (cyclePos < 0.53) phaseName = "Полнолуние";
-  else if (cyclePos < 0.72) phaseName = "Убывающая";
-  else if (cyclePos < 0.77) phaseName = "Посл. четв.";
-  else phaseName = "Старая луна";
+  int illumPct = (int)round((1.0 - cos(phase * 2.0 * PI)) * 50.0);
+  int lunarDay = (int)round(phase * synodic);
 
-  int cx = 120, cy = 106, r = 42;
+  const char* phaseName = "Новолуние";
+  if (phase < 0.03 || phase > 0.97) phaseName = "Новолуние";
+  else if (phase < 0.22) phaseName = "Растущий серп";
+  else if (phase < 0.28) phaseName = "1-я четверть";
+  else if (phase < 0.47) phaseName = "Растущая Луна";
+  else if (phase < 0.53) phaseName = "Полнолуние";
+  else if (phase < 0.72) phaseName = "Убывающая Луна";
+  else if (phase < 0.78) phaseName = "3-я четверть";
+  else phaseName = "Старая Луна";
+
+  int cx = 120, cy = 104, r = 42;
   display.fillCircle(cx, cy, r, 0x2104);
   display.drawCircle(cx, cy, r, C_LIGHT);
 
-  double k = cos(cyclePos * 2.0 * PI);
+  double k = cos(phase * 2.0 * PI);
   for (int dy = -r; dy <= r; dy++) {
     int maxX = (int)sqrt((double)(r * r - dy * dy));
-    for (int dx = -maxX; dx <= maxX; dx++) {
-      double nx = (double)dx / (double)r;
-      bool lit = (cyclePos < 0.5) ? (nx > k) : (nx < -k);
-      if (lit) display.drawPixel(cx + dx, cy + dy, C_YELLOW);
+    int termX = (int)(maxX * k);
+    if (phase <= 0.5) {
+      if (maxX > termX) display.drawFastHLine(cx + termX, cy + dy, maxX - termX, C_YELLOW);
+    } else {
+      if (termX > -maxX) display.drawFastHLine(cx - maxX, cy + dy, termX + maxX, C_YELLOW);
     }
   }
 
@@ -2780,15 +3377,13 @@ void drawMoonPage() {
   u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
   u8g2_for_adafruit_gfx.setForegroundColor(C_CYAN);
   char infoBuf[32];
-  snprintf(infoBuf, sizeof(infoBuf), "%d лун. дн. • %d%%", lunarDay, illumPct);
+  snprintf(infoBuf, sizeof(infoBuf), "Свет: %d%% • День: %d/29", illumPct, lunarDay);
   int iw = u8g2_for_adafruit_gfx.getUTF8Width(infoBuf);
-  u8g2_for_adafruit_gfx.setCursor((240 - iw) / 2, 206);
+  u8g2_for_adafruit_gfx.setCursor((240 - iw) / 2, 208);
   u8g2_for_adafruit_gfx.print(infoBuf);
 }
-
-
-/// =========================================================================
-// ПРОШИВКА KOT-BATON V7.3 — БЛОК 16.1А: 366 ПРАЗДНИКОВ (ЯНВАРЬ — АПРЕЛЬ)
+// =========================================================================
+// ПРОШИВКА KOT-BATON V7.4 — БЛОК 20.1: 366 ПРАЗДНИКОВ (ЯНВАРЬ — ИЮНЬ)
 // =========================================================================
 int dayInfoOffset = 0;
 
@@ -2832,9 +3427,7 @@ const char* const yearEvents366[366] PROGMEM = {
   "ЧУДО|День рождения мультипликационного Микки", "ПРИРОДА|Международный день Матери-Земли", "КНИГИ|Всемирный день книг и сказок", "ПРИРОДА|День рождения заповедника «Кедровая падь»",
   "ПРИРОДА|Всемирный день пингвинов!", "СКАЗКА|День рождения Ганса Христиана Андерсена", "ИГРА|День рождения кубика и настолок", "ТЕХНИКА|День рождения воздушного змея",
   "ТАНЕЦ|Международный день танца", "ОГОНЬ|День пожарной охраны",
-// =========================================================================
-// ПРОШИВКА KOT-BATON V7.3 — БЛОК 16.1Б: 366 ПРАЗДНИКОВ (МАЙ — АВГУСТ)
-// =========================================================================
+
   // МАЙ (31 день: 121..151)
   "ПРАЗДНИК|Праздник Весны и Труда", "СКАЗКА|День рождения доктора Айболита", "КОСМОС|Всемирный день Солнца!", "КОСМОС|День «Звёздных войн» (May the 4th)",
   "МОРЕ|День водолаза и подводных приключений", "ИГРА|День рождения игрушки «Йо-Йо»", "ТЕХНИКА|День радио и связи", "ПТИЦЫ|День перелётных птиц",
@@ -2854,7 +3447,9 @@ const char* const yearEvents366[366] PROGMEM = {
   "ЖИВОТНЫЕ|День кинолога и верных собак!", "ПАМЯТЬ|День памяти и скорби", "СПОРТ|Международный Олимпийский день", "ТЕХНИКА|День рождения тепловоза",
   "ДРУЖБА|День дружбы и улыбок", "ТЕХНИКА|День рождения зубной щётки", "ПРАЗДНИК|День молодёжи", "УМНИКИ|День изобретателя и рационализатора",
   "ИГРА|День рождения фотоаппарата", "КОСМОС|Международный день астероида",
-
+// =========================================================================
+// ПРОШИВКА KOT-BATON V7.4 — БЛОК 20.2: 366 ПРАЗДНИКОВ (ИЮЛЬ — ДЕКАБРЬ)
+// =========================================================================
   // ИЮЛЬ (31 день: 182..212)
   "ЛЕТО|День рождения солнечных очков", "СПОРТ|Международный день спортивного журналиста", "ТЕХНИКА|День рождения первого трактора", "ТЕХНИКА|День рождения бумажного пакетика",
   "ПРИРОДА|День рождения розового фламинго", "ПРАЗДНИК|День рождения Кота-Батона!", "ТРАДИЦИЯ|Иван Купала (праздник лета и воды)", "ПРАЗДНИК|День семьи, любви и верности!",
@@ -2874,9 +3469,7 @@ const char* const yearEvents366[366] PROGMEM = {
   "СКАЗКА|День рождения Василисы Премудрой", "ПРАЗДНИК|День Государственного флага РФ", "ПРИРОДА|День полёта божьих коровок", "ВКУСНЯШКА|День рождения картофельных чипсов",
   "ТЕХНИКА|День рождения консервной банки", "ЧУДО|День привлечения удачи!", "КИНО|День российского кино", "ВКУСНЯШКА|Ореховый Спас",
   "ТЕХНИКА|День рождения мотоцикла", "ПРИРОДА|Международный день китовой акулы", "ЖИВОТНЫЕ|День ветеринара (доктора Айболита!)",
-// =========================================================================
-// ПРОШИВКА KOT-BATON V7.3 — БЛОК 16.1В: 366 ПРАЗДНИКОВ (СЕНТЯБРЬ — ДЕКАБРЬ)
-// =========================================================================
+
   // СЕНТЯБРЬ (30 дней: 244..273)
   "ПРАЗДНИК|День знаний (1 Сентября!)", "ТЕХНИКА|День рождения шариковой ручки", "СКАЗКА|День рождения Бременских музыкантов", "ИГРА|День рождения игры «Монополия»",
   "ДОБРОТА|Международный день благотворительности", "НЕБО|День полётов на воздушном шаре", "ИСТОРИЯ|День Бородинского сражения", "КНИГИ|Международный день грамотности",
@@ -2939,7 +3532,6 @@ void drawKindDayPage() {
   String evType = (sep > 0) ? rawEntry.substring(0, sep) : "ДЕНЬ";
   String evTitle = (sep > 0) ? rawEntry.substring(sep + 1) : rawEntry;
 
-  // Верхняя шапка: дата + категория праздника
   display.fillRoundRect(8, 6, 224, 32, 8, C_DARK_CARD);
   char headBuf[36];
   snprintf(headBuf, sizeof(headBuf), "%d %s • %s", t.tm_mday, shortMonths[t.tm_mon], evType.c_str());
@@ -2949,182 +3541,174 @@ void drawKindDayPage() {
   u8g2_for_adafruit_gfx.setCursor(max(12, (240 - hw) / 2), 27);
   u8g2_for_adafruit_gfx.print(headBuf);
 
-  // Двойная декоративная цветная рамка 240x240
   display.fillRoundRect(8, 44, 224, 156, 12, C_DARK_CARD);
   display.drawRoundRect(8, 44, 224, 156, 12, C_PINK);
   display.drawRoundRect(11, 47, 218, 150, 9, C_CYAN);
 
-  // Название праздника крупным читаемым шрифтом с переносом по словам
   u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
   u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
   drawWrappedUtf8(evTitle, 20, 76, 200, 24, 5);
 
   u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
   u8g2_for_adafruit_gfx.setForegroundColor(C_GRAY);
-  u8g2_for_adafruit_gfx.setCursor(24, 228);
-  u8g2_for_adafruit_gfx.print("Тап — завтрашний день");
+  u8g2_for_adafruit_gfx.setCursor(20, 228);
+  u8g2_for_adafruit_gfx.print("1 тап — завтрашний день");
 }
-
 // =========================================================================
-// ПРОШИВКА KOT-BATON V7.3 — БЛОК 16.2: ЭКРАН 14 «СОЛНЦЕ И ДЕНЬ» + «ФОТОЧАС»
+// ПРОШИВКА KOT-BATON V7.4 — БЛОК 21 ИЗ 24: ЭКРАН 14 (СОЛНЦЕ) И ЭКРАН 15 (СИСТЕМА)
 // =========================================================================
 int sunSubPage = 0; // 0 = Восход/Зенит/Закат, 1 = Золотой час / Сумерки
 
-void formatMinutesToHHMM(int totalMins, char* buf) {
-  while (totalMins < 0) totalMins += 1440;
-  totalMins %= 1440;
-  snprintf(buf, 8, "%02d:%02d", totalMins / 60, totalMins % 60);
+int calcSolarEventMin(int y, int m, int d, float lat, float lon, int tzMin, double zenithDeg, bool isRise) {
+  static const int dBefore[12] = { 0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334 };
+  bool leap = ((y % 4 == 0 && y % 100 != 0) || (y % 400 == 0));
+  int doy = dBefore[constrain(m - 1, 0, 11)] + d + ((leap && m > 2) ? 1 : 0);
+
+  double g = (2.0 * PI / (leap ? 366.0 : 365.0)) * (doy - 1);
+  double eqTime = 229.18 * (0.000075 + 0.001868 * cos(g) - 0.032077 * sin(g)
+                            - 0.014615 * cos(2 * g) - 0.040849 * sin(2 * g));
+  double decl = 0.006918 - 0.399912 * cos(g) + 0.070257 * sin(g)
+                - 0.006758 * cos(2 * g) + 0.000907 * sin(2 * g)
+                - 0.002697 * cos(3 * g) + 0.001480 * sin(3 * g);
+
+  double latRad = lat * PI / 180.0;
+  double cosHa = (cos(zenithDeg * PI / 180.0) / (cos(latRad) * cos(decl))) - tan(latRad) * tan(decl);
+  if (cosHa > 1.0) cosHa = 1.0;
+  if (cosHa < -1.0) cosHa = -1.0;
+  double haDeg = acos(cosHa) * 180.0 / PI;
+
+  double utcMin = isRise ? (720.0 - 4.0 * (lon + haDeg) - eqTime) : (720.0 - 4.0 * (lon - haDeg) - eqTime);
+  return ((int)round(utcMin) + tzMin + 1440) % 1440;
 }
 
 void drawSunPage() {
   display.fillScreen(C_BG);
   time_t now = time(nullptr);
   struct tm t;
-  setenv("TZ", tzString.c_str(), 1);
-  tzset();
-  localtime_r(&now, &t);
-
-  int doy = t.tm_yday + 1;
-  double latRad = cityLat * PI / 180.0;
-  double decl = 0.4091 * sin(2.0 * PI * (doy - 81) / 365.0);
-  double cosH = -tan(latRad) * tan(decl);
-  if (cosH > 1.0) cosH = 1.0;
-  if (cosH < -1.0) cosH = -1.0;
-  double halfDayHours = acos(cosH) * 180.0 / PI / 15.0;
-
-  int tzHours = 5;
-  int dashPos = tzString.indexOf('-');
-  if (dashPos >= 0) tzHours = tzString.substring(dashPos + 1).toInt();
-  else {
-    int plusPos = tzString.indexOf('+');
-    if (plusPos >= 0) tzHours = -tzString.substring(plusPos + 1).toInt();
+  int y = 2026, m = 12, d = 11, curMin = 720, tzMin = 300;
+  if (now >= 1600000000) {
+    setenv("TZ", tzString.c_str(), 1);
+    tzset();
+    localtime_r(&now, &t);
+    y = t.tm_year + 1900; m = t.tm_mon + 1; d = t.tm_mday;
+    curMin = t.tm_hour * 60 + t.tm_min;
+    struct tm utc; gmtime_r(&now, &utc);
+    tzMin = (t.tm_hour - utc.tm_hour) * 60 + (t.tm_min - utc.tm_min);
+    if (tzMin < -720) tzMin += 1440;
+    if (tzMin > 720) tzMin -= 1440;
   }
 
-  double solarNoon = 12.0 + tzHours - (cityLon / 15.0);
-  int noonMin    = (int)(solarNoon * 60.0 + 0.5);
-  int sunriseMin = (int)((solarNoon - halfDayHours) * 60.0 + 0.5);
-  int sunsetMin  = (int)((solarNoon + halfDayHours) * 60.0 + 0.5);
-  int dayLenMin  = sunsetMin - sunriseMin;
-
-  char srBuf[8], nnBuf[8], ssBuf[8];
-  formatMinutesToHHMM(sunriseMin, srBuf);
-  formatMinutesToHHMM(noonMin, nnBuf);
-  formatMinutesToHHMM(sunsetMin, ssBuf);
+  int sr = calcSolarEventMin(y, m, d, cityLat, cityLon, tzMin, 90.833, true);
+  int ss = calcSolarEventMin(y, m, d, cityLat, cityLon, tzMin, 90.833, false);
+  int sn = (sr + ((ss >= sr) ? (ss - sr) : (ss + 1440 - sr)) / 2) % 1440;
+  int lenToday = (ss >= sr) ? (ss - sr) : (ss + 1440 - sr);
 
   display.fillRoundRect(8, 6, 224, 32, 8, C_DARK_CARD);
   u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
   u8g2_for_adafruit_gfx.setForegroundColor(C_ORANGE);
-  u8g2_for_adafruit_gfx.setCursor(24, 29);
+  u8g2_for_adafruit_gfx.setCursor(22, 29);
   u8g2_for_adafruit_gfx.print(sunSubPage == 0 ? "СОЛНЦЕ И ДЕНЬ" : "ФОТОЧАС");
 
   if (sunSubPage == 0) {
+    char bSr[8], bSn[8], bSs[8];
+    sprintf(bSr, "%02d:%02d", sr / 60, sr % 60);
+    sprintf(bSn, "%02d:%02d", sn / 60, sn % 60);
+    sprintf(bSs, "%02d:%02d", ss / 60, ss % 60);
+
     display.fillRoundRect(10, 46, 220, 44, 8, C_DARK_CARD);
     u8g2_for_adafruit_gfx.setForegroundColor(C_YELLOW);
-    u8g2_for_adafruit_gfx.setCursor(18, 75);
-    u8g2_for_adafruit_gfx.print("Восход:");
+    u8g2_for_adafruit_gfx.setCursor(18, 75); u8g2_for_adafruit_gfx.print("Восход:");
     u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
-    u8g2_for_adafruit_gfx.setCursor(148, 75);
-    u8g2_for_adafruit_gfx.print(srBuf);
+    u8g2_for_adafruit_gfx.setCursor(148, 75); u8g2_for_adafruit_gfx.print(bSr);
 
     display.fillRoundRect(10, 96, 220, 44, 8, C_DARK_CARD);
     u8g2_for_adafruit_gfx.setForegroundColor(C_ORANGE);
-    u8g2_for_adafruit_gfx.setCursor(18, 125);
-    u8g2_for_adafruit_gfx.print("Зенит:");
+    u8g2_for_adafruit_gfx.setCursor(18, 125); u8g2_for_adafruit_gfx.print("Зенит:");
     u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
-    u8g2_for_adafruit_gfx.setCursor(148, 125);
-    u8g2_for_adafruit_gfx.print(nnBuf);
+    u8g2_for_adafruit_gfx.setCursor(148, 125); u8g2_for_adafruit_gfx.print(bSn);
 
     display.fillRoundRect(10, 146, 220, 44, 8, C_DARK_CARD);
     u8g2_for_adafruit_gfx.setForegroundColor(C_PINK);
-    u8g2_for_adafruit_gfx.setCursor(18, 175);
-    u8g2_for_adafruit_gfx.print("Закат:");
+    u8g2_for_adafruit_gfx.setCursor(18, 175); u8g2_for_adafruit_gfx.print("Закат:");
     u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
-    u8g2_for_adafruit_gfx.setCursor(148, 175);
-    u8g2_for_adafruit_gfx.print(ssBuf);
+    u8g2_for_adafruit_gfx.setCursor(148, 175); u8g2_for_adafruit_gfx.print(bSs);
 
     char lenStr[28];
-    snprintf(lenStr, sizeof(lenStr), "День: %d ч %02d м", dayLenMin / 60, dayLenMin % 60);
+    snprintf(lenStr, sizeof(lenStr), "День: %d ч %02d м", lenToday / 60, lenToday % 60);
     u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
     u8g2_for_adafruit_gfx.setForegroundColor(C_CYAN);
     u8g2_for_adafruit_gfx.setCursor(44, 210);
     u8g2_for_adafruit_gfx.print(lenStr);
   } else {
-    char ghMorn[8], ghEve[8], bhEve[8];
-    formatMinutesToHHMM(sunriseMin + 45, ghMorn);
-    formatMinutesToHHMM(sunsetMin - 45, ghEve);
-    formatMinutesToHHMM(sunsetMin + 30, bhEve);
+    int dawn = calcSolarEventMin(y, m, d, cityLat, cityLon, tzMin, 96.0, true);
+    int dusk = calcSolarEventMin(y, m, d, cityLat, cityLon, tzMin, 96.0, false);
+    int ghAm = calcSolarEventMin(y, m, d, cityLat, cityLon, tzMin, 84.0, true);
+    int ghPm = calcSolarEventMin(y, m, d, cityLat, cityLon, tzMin, 84.0, false);
+    char buf[32];
 
     display.fillRoundRect(10, 46, 220, 46, 8, C_DARK_CARD);
     u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
     u8g2_for_adafruit_gfx.setForegroundColor(C_YELLOW);
-    u8g2_for_adafruit_gfx.setCursor(18, 66);
-    u8g2_for_adafruit_gfx.print("Утр. золотой час");
+    u8g2_for_adafruit_gfx.setCursor(18, 66); u8g2_for_adafruit_gfx.print("Утр. золотой час");
     u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
     u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
-    u8g2_for_adafruit_gfx.setCursor(18, 86);
-    u8g2_for_adafruit_gfx.print(String(srBuf) + " - " + String(ghMorn));
+    sprintf(buf, "%02d:%02d - %02d:%02d", sr / 60, sr % 60, ghAm / 60, ghAm % 60);
+    u8g2_for_adafruit_gfx.setCursor(18, 86); u8g2_for_adafruit_gfx.print(buf);
 
     display.fillRoundRect(10, 98, 220, 46, 8, C_DARK_CARD);
     u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
     u8g2_for_adafruit_gfx.setForegroundColor(C_ORANGE);
-    u8g2_for_adafruit_gfx.setCursor(18, 118);
-    u8g2_for_adafruit_gfx.print("Веч. золотой час");
+    u8g2_for_adafruit_gfx.setCursor(18, 118); u8g2_for_adafruit_gfx.print("Веч. золотой час");
     u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
     u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
-    u8g2_for_adafruit_gfx.setCursor(18, 138);
-    u8g2_for_adafruit_gfx.print(String(ghEve) + " - " + String(ssBuf));
+    sprintf(buf, "%02d:%02d - %02d:%02d", ghPm / 60, ghPm % 60, ss / 60, ss % 60);
+    u8g2_for_adafruit_gfx.setCursor(18, 138); u8g2_for_adafruit_gfx.print(buf);
 
     display.fillRoundRect(10, 150, 220, 46, 8, C_DARK_CARD);
     u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
     u8g2_for_adafruit_gfx.setForegroundColor(C_CYAN);
-    u8g2_for_adafruit_gfx.setCursor(18, 170);
-    u8g2_for_adafruit_gfx.print("Синий час (сумерки)");
+    u8g2_for_adafruit_gfx.setCursor(18, 170); u8g2_for_adafruit_gfx.print("Сумерки (гражд.)");
     u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
     u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
-    u8g2_for_adafruit_gfx.setCursor(18, 190);
-    u8g2_for_adafruit_gfx.print(String(ssBuf) + " - " + String(bhEve));
+    sprintf(buf, "%02d:%02d - %02d:%02d", dawn / 60, dawn % 60, dusk / 60, dusk % 60);
+    u8g2_for_adafruit_gfx.setCursor(18, 190); u8g2_for_adafruit_gfx.print(buf);
   }
 
   u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
   u8g2_for_adafruit_gfx.setForegroundColor(C_GRAY);
-  u8g2_for_adafruit_gfx.setCursor(28, 230);
-  u8g2_for_adafruit_gfx.print("Тап — сменить режим");
+  u8g2_for_adafruit_gfx.setCursor(22, 230);
+  u8g2_for_adafruit_gfx.print("1 тап — сменить режим");
 }
-// =========================================================================
-// ПРОШИВКА KOT-BATON V7.3 — БЛОК 17 ИЗ 20: ЭКРАН 15 (СИСТЕМА) И ВЕБ-АДРЕС
-// =========================================================================
+
 void drawSystemPage() {
   display.fillScreen(C_BG);
   display.fillRoundRect(8, 6, 224, 32, 8, C_DARK_CARD);
   u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
   u8g2_for_adafruit_gfx.setForegroundColor(C_CYAN);
   u8g2_for_adafruit_gfx.setCursor(32, 29);
-  u8g2_for_adafruit_gfx.print("СИСТЕМА V7.3");
+  u8g2_for_adafruit_gfx.print("СИСТЕМА V7.4");
 
-  // 1. Сеть и IP
   display.fillRoundRect(10, 44, 220, 46, 8, C_DARK_CARD);
   u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
   u8g2_for_adafruit_gfx.setForegroundColor(C_GREEN);
   u8g2_for_adafruit_gfx.setCursor(18, 63);
-  if (WiFi.status() == WL_CONNECTED) {
+  if (!isOfflineMode && WiFi.status() == WL_CONNECTED) {
     String ssid = WiFi.SSID();
-    if (ssid.length() > 16) ssid = ssid.substring(0, 16);
+    if (ssid.length() > 14) ssid = ssid.substring(0, 14);
     u8g2_for_adafruit_gfx.print("Wi-Fi: " + ssid);
     u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
     u8g2_for_adafruit_gfx.setCursor(18, 83);
     u8g2_for_adafruit_gfx.print(WiFi.localIP().toString());
   } else {
     u8g2_for_adafruit_gfx.setForegroundColor(C_ORANGE);
-    u8g2_for_adafruit_gfx.print("Точка доступа (AP)");
+    u8g2_for_adafruit_gfx.print("Режим: Офлайн");
     u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
     u8g2_for_adafruit_gfx.setCursor(18, 83);
-    u8g2_for_adafruit_gfx.print(WiFi.softAPIP().toString());
+    u8g2_for_adafruit_gfx.print("192.168.4.1");
   }
 
-  // 2. Температура CPU и RAM
   float cpuTemp = temperatureRead();
   uint32_t freeKb = ESP.getFreeHeap() / 1024;
-
   display.fillRoundRect(10, 96, 220, 44, 8, C_DARK_CARD);
   u8g2_for_adafruit_gfx.setForegroundColor(C_YELLOW);
   u8g2_for_adafruit_gfx.setCursor(18, 123);
@@ -3132,61 +3716,20 @@ void drawSystemPage() {
   snprintf(hwBuf, sizeof(hwBuf), "CPU: %.0f°C  RAM: %luK", cpuTemp, (unsigned long)freeKb);
   u8g2_for_adafruit_gfx.print(hwBuf);
 
-  // 3. Аптайм
-  unsigned long upSec = millis() / 1000;
-  unsigned long upH = upSec / 3600;
-  unsigned long upM = (upSec % 3600) / 60;
-
+  unsigned long upSec = millis() / 1000UL;
   display.fillRoundRect(10, 146, 220, 44, 8, C_DARK_CARD);
   u8g2_for_adafruit_gfx.setForegroundColor(C_CYAN);
   u8g2_for_adafruit_gfx.setCursor(18, 173);
   char upBuf[32];
-  snprintf(upBuf, sizeof(upBuf), "Работает: %luч %02luм", upH, upM);
+  snprintf(upBuf, sizeof(upBuf), "Работает: %luч %02luм", upSec / 3600UL, (upSec % 3600UL) / 60UL);
   u8g2_for_adafruit_gfx.print(upBuf);
 
-  // 4. Подсказка веб-пульта
   u8g2_for_adafruit_gfx.setForegroundColor(C_LIGHT);
   u8g2_for_adafruit_gfx.setCursor(24, 214);
   u8g2_for_adafruit_gfx.print("http://kotbaton.local");
 }
-
-void showWebAppAddressScreen() {
-  display.fillScreen(C_BG);
-  display.fillRoundRect(8, 12, 224, 36, 10, C_DARK_CARD);
-  u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
-  u8g2_for_adafruit_gfx.setForegroundColor(C_CYAN);
-  u8g2_for_adafruit_gfx.setCursor(32, 37);
-  u8g2_for_adafruit_gfx.print("ВЕБ-ПУЛЬТ КОТА");
-
-  display.fillRoundRect(10, 62, 220, 114, 12, C_DARK_CARD);
-  display.drawRoundRect(10, 62, 220, 114, 12, C_YELLOW);
-
-  u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
-  u8g2_for_adafruit_gfx.setForegroundColor(C_LIGHT);
-  u8g2_for_adafruit_gfx.setCursor(22, 88);
-  u8g2_for_adafruit_gfx.print("Открой в браузере:");
-
-  u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
-  u8g2_for_adafruit_gfx.setForegroundColor(C_YELLOW);
-  u8g2_for_adafruit_gfx.setCursor(22, 118);
-  u8g2_for_adafruit_gfx.print("kotbaton.local");
-
-  u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
-  u8g2_for_adafruit_gfx.setCursor(22, 152);
-  if (WiFi.status() == WL_CONNECTED) {
-    u8g2_for_adafruit_gfx.print(WiFi.localIP().toString());
-  } else {
-    u8g2_for_adafruit_gfx.print(WiFi.softAPIP().toString());
-  }
-
-  u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
-  u8g2_for_adafruit_gfx.setForegroundColor(C_GRAY);
-  u8g2_for_adafruit_gfx.setCursor(28, 214);
-  u8g2_for_adafruit_gfx.print("Тап — закрыть окно");
-  pushFrame();
-}
 // =========================================================================
-// ПРОШИВКА KOT-BATON V7.3 — БЛОК 18.1: ПРАЗДНИЧНЫЕ СКРИНСЕЙВЕРЫ (240x240)
+// ПРОШИВКА KOT-BATON V7.4 — БЛОК 22.1: ПРАЗДНИЧНЫЕ СКРИНСЕЙВЕРЫ (240x240)
 // =========================================================================
 int activeSaverId = 0;
 int lastSaverId = -1;
@@ -3302,7 +3845,7 @@ void drawHolidayScreensaver(int hCode) {
   u8g2_for_adafruit_gfx.print(title);
 }
 // =========================================================================
-// ПРОШИВКА KOT-BATON V7.3 — БЛОК 18.2: ЦВЕТНЫЕ АРКАНОИД, INVADERS И ЗМЕЙКА
+// ПРОШИВКА KOT-BATON V7.4 — БЛОК 22.2: ЦВЕТНЫЕ АРКАНОИД, INVADERS И ЗМЕЙКА
 // =========================================================================
 // 8. Цветной умный Арканоид (240x240)
 void runColorSaverArkanoid() {
@@ -3598,18 +4141,16 @@ void runColorSaverSnake() {
     sy[0] = ny;
   }
 
-  // Красное яблоко с зелёным листочком
   display.fillCircle(ax * 8 + 4, ay * 8 + 4, 4, C_RED);
   display.fillRect(ax * 8 + 4, ay * 8 - 1, 3, 2, C_GREEN);
 
-  // Зелёная змейка с жёлтой головой
   for (int i = 0; i < len; i++) {
     if (i == 0) display.fillRoundRect(sx[i] * 8, sy[i] * 8, 8, 8, 3, C_YELLOW);
     else display.fillRoundRect(sx[i] * 8 + 1, sy[i] * 8 + 1, 6, 6, 2, C_GREEN);
   }
 }
 // =========================================================================
-// ПРОШИВКА KOT-BATON V7.3 — БЛОК 18.3А: ЦВЕТНЫЕ ДИНОЗАВР И ТЕТРИС (240x240)
+// ПРОШИВКА KOT-BATON V7.4 — БЛОК 22.3: ЦВЕТНЫЕ ДИНОЗАВР И ТЕТРИС (240x240)
 // =========================================================================
 // 11. Цветной Умный Динозаврик (Dino Runner AI, 240x240)
 void runColorSaverDino() {
@@ -3840,7 +4381,7 @@ void runColorSaverTetris() {
   }
 }
 // =========================================================================
-// ПРОШИВКА KOT-BATON V7.3 — БЛОК 18.3Б: ПОНГ, 3D-КУБ И ДИСПЕТЧЕР 14 ЗАСТАВОК
+// ПРОШИВКА KOT-BATON V7.4 — БЛОК 22.4: ПОНГ, 3D-КУБ И ДИСПЕТЧЕР 15 ЗАСТАВОК
 // =========================================================================
 // 13. Неоновый Понг двух ИИ (прогноз отскоков от бортов + угловые удары, 240x240)
 void runColorSaverPong() {
@@ -3957,7 +4498,6 @@ void drawScreensaverFrame() {
   display.fillScreen(C_BG);
 
   if (activeSaverId == 0) {
-    // 0: Спящий Кот-Батон со снами
     Eye sl = leftEye;
     Eye sr = rightEye;
     sl.shape = EYE_SLEEP;
@@ -3978,7 +4518,6 @@ void drawScreensaverFrame() {
     else display.drawBitmap(178, 52, bmp_note, 16, 16, C_CYAN);
   }
   else if (activeSaverId == 1) {
-    // 1: 3D-Звёздный полёт (Warp Speed)
     if (!starsInit) {
       for (int i = 0; i < 45; i++) {
         stars3d[i].x = random(-120, 120);
@@ -4005,7 +4544,6 @@ void drawScreensaverFrame() {
     }
   }
   else if (activeSaverId == 2) {
-    // 2: Кошачий Аквариум
     uint16_t fishCols[3] = { C_ORANGE, C_CYAN, C_YELLOW };
     for (int f = 0; f < 3; f++) {
       int dir = (f % 2 == 0) ? 1 : -1;
@@ -4024,7 +4562,6 @@ void drawScreensaverFrame() {
     }
   }
   else if (activeSaverId == 3) {
-    // 3: Цифровая Матрица
     display.setTextSize(2);
     for (int col = 0; col < 12; col++) {
       int x = 8 + col * 19;
@@ -4041,7 +4578,6 @@ void drawScreensaverFrame() {
     display.setTextSize(1);
   }
   else if (activeSaverId == 4) {
-    // 4: Блуждающие ночные часы
     if (now > 1600000000) {
       struct tm tmNow;
       setenv("TZ", tzString.c_str(), 1);
@@ -4058,7 +4594,6 @@ void drawScreensaverFrame() {
     }
   }
   else if (activeSaverId == 5) {
-    // 5: Неоновый Радар / Пульсар
     display.drawCircle(120, 130, 35, 0x0320);
     display.drawCircle(120, 130, 70, 0x0320);
     display.drawCircle(120, 130, 98, 0x0320);
@@ -4069,7 +4604,6 @@ void drawScreensaverFrame() {
     display.fillCircle(120 + (int)(cos(ang - 0.6f) * 62.0f), 130 + (int)(sin(ang - 0.6f) * 62.0f), 3, C_YELLOW);
   }
   else if (activeSaverId == 6) {
-    // 6: Ночной дождь с брызгами
     for (int i = 0; i < 24; i++) {
       int dx = (i * 29 + 11) % 236;
       int dy = 26 + (((t / 8) + i * 37) % 209);
@@ -4078,7 +4612,6 @@ void drawScreensaverFrame() {
     }
   }
   else if (activeSaverId == 7) {
-    // 7: Зимний снегопад и месяц
     display.fillCircle(190, 56, 18, C_YELLOW);
     display.fillCircle(198, 52, 16, C_BG);
     for (int i = 0; i < 28; i++) {
@@ -4095,7 +4628,6 @@ void drawScreensaverFrame() {
   else if (activeSaverId == 13) runColorSaverPong();
   else                          runColorSaver3DCube();
 
-  // Верхняя строка времени и даты поверх любого скринсейвера
   if (now > 1600000000) {
     struct tm tmTop;
     setenv("TZ", tzString.c_str(), 1);
@@ -4113,374 +4645,387 @@ void drawScreensaverFrame() {
     u8g2_for_adafruit_gfx.print(topBuf);
   }
 }
-
 // =========================================================================
-// ПРОШИВКА KOT-BATON V7.3 — БЛОК 19 (ЧАСТЬ 1/2): HTML ВЕБ-ПУЛЬТ (PROGMEM)
+// ПРОШИВКА KOT-BATON V7.4 — БЛОК 23.1: ВЕБ-ПУЛЬТ В PROGMEM (1/2)
 // =========================================================================
-const char INDEX_HTML[] PROGMEM = R"rawliteral(
-<!DOCTYPE html>
-<html lang="ru">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>Кот-Батон V7.3</title>
-<style>
-  body{background:#0b0f19;color:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,sans-serif;margin:0;padding:12px}
-  h1{font-size:20px;text-align:center;color:#38bdf8;margin:4px 0 12px}
-  .card{background:#151c2c;border:1px solid #26324d;border-radius:14px;padding:12px;margin-bottom:12px}
-  .title{font-size:13px;font-weight:700;color:#94a3b8;text-transform:uppercase;margin-bottom:8px}
-  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-  .grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}
-  .grid5{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
-  button{background:#1e293b;color:#f8fafc;border:1px solid #334155;border-radius:10px;padding:10px 6px;font-size:13px;font-weight:600;cursor:pointer}
-  button:active{background:#0284c7;border-color:#38bdf8}
-  .accent{background:#0369a1;border-color:#0ea5e9}
-  .pink{background:#831843;border-color:#ec4899}
-  .green{background:#14532d;border-color:#22c55e}
-  input,select{width:100%;box-sizing:border-box;background:#0f172a;color:#fff;border:1px solid #334155;border-radius:10px;padding:10px;font-size:14px;margin-bottom:8px}
-  .st{font-size:12px;color:#38bdf8;text-align:center;margin-top:6px}
-</style>
-</head>
-<body>
-<h1>🐱 Кот-Батон V7.3</h1>
+const char WEB_HEAD[] PROGMEM = R"rawliteral(<!DOCTYPE html><html lang='ru'><head>
+<meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no'>
+<title>Кот-Батон V7.4 App</title><style>
+body{font-family:sans-serif;background:#0f172a;color:#f8fafc;margin:0;padding:12px;max-width:480px;margin:auto}
+h2{text-align:center;color:#38bdf8;margin:4px 0 12px}
+.card{background:#1e293b;border-radius:12px;padding:12px;margin-bottom:10px}
+.title{font-size:11px;text-transform:uppercase;color:#94a3b8;margin-bottom:8px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+button{background:#334155;color:#fff;border:none;padding:11px 6px;border-radius:9px;font-size:13px;font-weight:bold;cursor:pointer}
+button:active{background:#0284c7}
+.accent{background:#0284c7}.tama{background:#059669}.mute{background:#b45309}.danger{background:#be123c}
+.row{display:flex;gap:8px;margin-bottom:8px}
+input,select,textarea{flex:1;padding:10px;border-radius:9px;border:1px solid #475569;background:#0f172a;color:#fff;font-size:14px;width:100%;box-sizing:border-box}
+textarea{min-height:56px;resize:vertical}
+.send-btn{width:100%;padding:12px;font-size:15px;margin-top:6px}
+#reply{margin-top:8px;padding:10px;border-radius:9px;background:#0f172a;border:1px solid #334155;font-size:14px;color:#e0f2fe;min-height:42px;white-space:pre-wrap;word-wrap:break-word}
+.err-box{margin-top:8px;padding:9px;border-radius:9px;background:#450a0a;border:1px solid #ef4444;color:#fecaca;font-size:13px;display:none}
+.st-txt{margin-top:6px;font-size:13px;color:#38bdf8}
+</style></head><body><h2>Кот-Батон V7.4</h2>
+<div class='card'><div class='title'>Чат с Котом-Батоном</div>
+<textarea id='msg' placeholder='Напишите вопрос для Кота-Батона...' onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendChat();}"></textarea>
+<button class='accent send-btn' onclick='sendChat()'>Отправить сообщение</button>
+<div id='reply'>)rawliteral";
 
-<div class="card">
-  <div class="title">1. Характеры (7 ролей)</div>
-  <div class="grid2">
-    <button onclick="cmd('/api/pers?id=0')">🐱 Кот-Батон</button>
-    <button onclick="cmd('/api/pers?id=1')">🤓 Учёный</button>
-    <button onclick="cmd('/api/pers?id=2')">😈 Хулиган</button>
-    <button onclick="cmd('/api/pers?id=3')">✨ Мечтатель</button>
-    <button onclick="cmd('/api/pers?id=4')">🤖 Робот</button>
-    <button onclick="cmd('/api/pers?id=5')">👑 Принцесса</button>
-    <button onclick="cmd('/api/pers?id=6')">🥷 Ниндзя-Кот</button>
-    <button class="accent" onclick="cmd('/api/autoMood')">🎲 Авто-эмоции</button>
-  </div>
-  <div class="title" style="margin-top:10px">2. Выбор глаза (1–10 в характере)</div>
-  <div class="grid5">
-    <button onclick="cmd('/api/mood?id=0')">1</button>
-    <button onclick="cmd('/api/mood?id=1')">2</button>
-    <button onclick="cmd('/api/mood?id=2')">3</button>
-    <button onclick="cmd('/api/mood?id=3')">4</button>
-    <button onclick="cmd('/api/mood?id=4')">5</button>
-    <button onclick="cmd('/api/mood?id=5')">6</button>
-    <button onclick="cmd('/api/mood?id=6')">7</button>
-    <button onclick="cmd('/api/mood?id=7')">8</button>
-    <button onclick="cmd('/api/mood?id=8')">9</button>
-    <button onclick="cmd('/api/mood?id=9')">10</button>
-  </div>
-</div>
-
-<div class="card">
-  <div class="title">3. Экраны (16 режимов)</div>
-  <div class="grid2">
-    <button class="accent" onclick="cmd('/api/page?id=0')">👀 0. Глаза</button>
-    <button onclick="cmd('/api/page?id=1')">⏰ 1. Часы</button>
-    <button onclick="cmd('/api/page?id=2')">🌤 2. Погода</button>
-    <button onclick="cmd('/api/page?id=3')">💬 3. Мысли ИИ</button>
-    <button onclick="cmd('/api/page?id=4')">🎨 4. Пиксель-арт</button>
-    <button onclick="cmd('/api/page?id=5')">✌️ 5. Игра КНБ</button>
-    <button onclick="cmd('/api/page?id=6')">🌵 6. Кактус</button>
-    <button onclick="cmd('/api/page?id=7')">📅 7. Календарь</button>
-    <button onclick="cmd('/api/page?id=8')">🎲 8. Кубик D6</button>
-    <button onclick="cmd('/api/page?id=9')">🪙 9. Монетка</button>
-    <button onclick="cmd('/api/page?id=10')">🔮 10. Кубик D20</button>
-    <button onclick="cmd('/api/page?id=11')">💱 11. Валюты ЦБ</button>
-    <button onclick="cmd('/api/page?id=12')">🌙 12. Фазы Луны</button>
-    <button onclick="cmd('/api/page?id=13')">🎉 13. Какой день</button>
-    <button onclick="cmd('/api/page?id=14')">☀️ 14. Солнце</button>
-    <button onclick="cmd('/api/page?id=15')">⚙️ 15. Система</button>
-  </div>
-</div>
-
-<div class="card">
-  <div class="title">4. ИИ-Чат и Пиксель-арт</div>
-  <input id="aiq" placeholder="Спроси Кота или задай тему арта...">
-  <div class="grid2">
-    <button class="accent" onclick="askAi()">💬 Спросить ИИ</button>
-    <button class="pink" onclick="genArt()">🎨 Нарисовать арт</button>
-  </div>
-</div>
-
-<div class="card">
-  <div class="title">5. Действия, Игры, Звук и Сон</div>
-  <div class="grid3">
-    <button onclick="cmd('/api/secret?id=1')">🥳 Туса</button>
-    <button onclick="cmd('/api/secret?id=2')">❤️ Погладить</button>
-    <button onclick="cmd('/api/secret?id=3')">📟 Матрица</button>
-    <button class="green" onclick="cmd('/api/cactus?act=0')">💧 Полить</button>
-    <button class="pink" onclick="cmd('/api/cactus?act=1')">💡 Лампа</button>
-    <button onclick="cmd('/api/cactus?act=2')">💊 Витамин</button>
-    <button onclick="cmd('/api/melody')">🎵 Мелодия</button>
-    <button onclick="cmd('/api/mute')">🔇 Звук</button>
-    <button onclick="cmd('/api/sleep')">💤 Сон</button>
-    <button onclick="cmd('/api/theme')">🎨 Цвет глаз</button>
-    <button onclick="cmd('/api/autoScr')">🔄 Авто-экран</button>
-    <button onclick="cmd('/api/lock')">🔒 Блок</button>
-  </div>
-</div>
-
-<div class="card">
-  <div class="title">6. Город и Wi-Fi</div>
-  <input id="city" placeholder="Город (например: Магнитогорск)">
-  <input id="lat" placeholder="Широта (например: 53.4071)">
-  <input id="lon" placeholder="Долгота (например: 58.9791)">
-  <input id="tz" placeholder="Часовой пояс POSIX (YEKT-5 или MSK-3)">
-  <button class="green" style="width:100%;margin-bottom:10px" onclick="saveCity()">💾 Сохранить город</button>
-
-  <input id="ssid" placeholder="Имя Wi-Fi сети (SSID)">
-  <input id="pass" type="password" placeholder="Пароль Wi-Fi">
-  <button class="accent" style="width:100%" onclick="saveWifi()">📡 Подключить Wi-Fi</button>
-  <div class="st" id="status">Готов к работе</div>
-</div>
-
+const char WEB_MID[] PROGMEM = R"rawliteral(</div><div id='aiErrBox' class='err-box'></div></div>
+<div class='card'><div class='title'>Цифровой Кактус (Экран 6)</div><div class='grid3'>
+<button class='accent' onclick="cmd('c_wat=1')">Полить (Вода)</button>
+<button class='tama' onclick="cmd('c_lgt=1')">Фитолампа</button>
+<button class='tama' onclick="cmd('c_car=1')">Витамины</button>
+</div></div>
+<div class='card'><div class='title'>API-ключ нейросети (ИИ)</div><div class='row'><select id='prov' onchange='loadProvKey()'>
+<option value='0'>Z.ai GLM-4.5-Flash (Бесплатно)</option>
+<option value='3'>GigaChat (Сбер)</option>
+<option value='1'>DeepSeek</option>
+<option value='2'>Alibaba Qwen</option>
+</select></div><div class='row'><input id='apikey' type='text' placeholder='Вставьте API-ключ...'>
+<button class='tama' style='width:auto;padding:0 14px' onclick='saveKey()'>Сохранить</button></div><div id='keyStatus' class='st-txt'></div></div>
+<div class='card'><div class='title'>Глаза, бузер, яркость и тач</div><div class='grid'>
+<button class='accent' onclick="cmd('mood=1')">Сменить глаза</button>
+<button class='accent' onclick="cmd('sound=1')">Мелодия (15 шт)</button>
+<button class='accent' onclick="cmd('bright=1')">Яркость экрана</button>
+<button id='muteBtn' class='tama' onclick='toggleMute()'>Звук: ВКЛ/ВЫКЛ</button>
+<button id='touchBtn' class='tama' style='grid-column:span 2' onclick='toggleTouch()'>Тач-кнопка: ВКЛ/ВЫКЛ</button>
+</div></div>)rawliteral";
+// =========================================================================
+// ПРОШИВКА KOT-BATON V7.4 — БЛОК 23.2: ВЕБ-ПУЛЬТ В PROGMEM (2/2)
+// =========================================================================
+const char WEB_TAIL[] PROGMEM = R"rawliteral(<div class='card'><div class='title'>Все 16 экранов (без автостарта) и заставки</div><div class='grid3'>
+<button onclick="cmd('page=0')">0. Глаза</button>
+<button onclick="cmd('page=1')">1. Часы</button>
+<button onclick="cmd('page=2')">2. Погода (5)</button>
+<button onclick="cmd('page=3')">3. Чат ИИ</button>
+<button onclick="cmd('page=4')">4. Пиксель-арт</button>
+<button onclick="cmd('page=5')">5. Игра К-Н-Б</button>
+<button class='tama' onclick="cmd('page=6')">6. Кактус</button>
+<button onclick="cmd('page=7')">7. Календарь</button>
+<button onclick="cmd('page=8')">8. Кубик D6</button>
+<button onclick="cmd('page=9')">9. Монетка</button>
+<button onclick="cmd('page=10')">10. D12 / D20</button>
+<button onclick="cmd('page=11')">11. Валюты</button>
+<button onclick="cmd('page=12')">12. Фазы Луны</button>
+<button onclick="cmd('page=13')">13. Какой день</button>
+<button onclick="cmd('page=14')">14. Солнце</button>
+<button class='tama' onclick="cmd('page=15')">15. Система</button>
+<button class='tama' style='grid-column:span 2' onclick="cmd('saver=1')">Умная заставка (15 шт)</button>
+</div></div>
+<div class='card'><div class='title'>Запуск действия (ИИ, игры и кубики)</div><div class='grid3'>
+<button class='accent' onclick="cmd('joke=1')">Новая шутка</button>
+<button class='accent' onclick="cmd('cat=1')">Новый арт</button>
+<button class='accent' onclick="cmd('rps=1')">Играть К-Н-Б</button>
+<button class='tama' onclick="cmd('d6=1')">Бросить D6</button>
+<button class='tama' onclick="cmd('coin=1')">Монетка</button>
+<button class='tama' onclick="cmd('dpoly=1')">Бросить D20</button>
+</div></div>
+<div class='card'><div class='title'>Свой рисунок для ИИ</div>
+<div class='row'><input id='artPromptIn' placeholder='Что нарисовать? (сова, меч, череп)'></div>
+<button class='accent' style='width:100%' onclick='genCustomArt()'>Нарисовать на экране</button></div>
+<div class='card'><div class='title'>Характер Кота-Батона (7 ролей)</div><div class='grid3'>
+<button class='tama' onclick="cmd('char=0')">Кот-Батон</button>
+<button class='tama' onclick="cmd('char=1')">Учёный</button>
+<button class='tama' onclick="cmd('char=2')">Хулиган</button>
+<button class='tama' onclick="cmd('char=3')">Мечтатель</button>
+<button class='tama' onclick="cmd('char=4')">Робот</button>
+<button class='tama' onclick="cmd('char=5')">Принцесса</button>
+</div><div style='margin-top:8px'>
+<button class='tama' style='width:100%' onclick="cmd('char=6')">Ниндзя-Кот (10 уникальных глаз)</button>
+</div></div>
+<div class='card'><div class='title'>Город и погода</div>
+<div class='row'><select id='cityPreset' onchange='pickPreset()'>
+<option value=''>-- Быстрый выбор города --</option>
+<option value='Magnitogorsk|YEKT-5'>Магнитогорск (UTC+5)</option>
+<option value='Chelyabinsk|YEKT-5'>Челябинск (UTC+5)</option>
+<option value='Yekaterinburg|YEKT-5'>Екатеринбург (UTC+5)</option>
+<option value='Ufa|YEKT-5'>Уфа (UTC+5)</option>
+<option value='Moscow|MSK-3'>Москва (UTC+3)</option>
+<option value='Saint Petersburg|MSK-3'>Санкт-Петербург (UTC+3)</option>
+<option value='Kazan|MSK-3'>Казань (UTC+3)</option>
+<option value='Samara|SAMT-4'>Самара (UTC+4)</option>
+<option value='Novosibirsk|NOVT-7'>Новосибирск (UTC+7)</option>
+</select></div>
+<div class='row'><input id='cityIn' placeholder='Город'><input id='tzIn' style='max-width:100px' placeholder='TZ'></div>
+<button class='tama' style='width:100%' onclick='saveCity()'>Применить город</button>
+<div id='cityStatus' class='st-txt'></div></div>
+<div class='card'><div class='title'>Настройка Wi-Fi</div>
+<div class='row'><input id='wifiSsidIn' placeholder='Имя сети Wi-Fi'></div>
+<div class='row'><input id='wifiPassIn' type='text' placeholder='Пароль от Wi-Fi'></div>
+<button class='accent' style='width:100%' onclick='saveWifi()'>Сохранить Wi-Fi и перезагрузить</button>
+<div id='wifiStatus' class='st-txt'></div>
+<button class='danger' style='width:100%;margin-top:8px' onclick='resetWifi()'>Сбросить Wi-Fi</button></div>
 <script>
-function cmd(u){
-  fetch(u).then(r=>r.text()).then(t=>{document.getElementById('status').innerText=t;}).catch(()=>{});
+let isWaitingChat=false;
+function cmd(q){if(q==='joke=1')document.getElementById('reply').innerText='Генерирую шутку...';fetch('/cmd?'+q+'&t='+Date.now(),{cache:'no-store'}).catch(()=>{});}
+async function genCustomArt(){let p=document.getElementById('artPromptIn').value.trim();if(!p)return;document.getElementById('artPromptIn').value='';await fetch('/customart?prompt='+encodeURIComponent(p),{cache:'no-store'});}
+function pickPreset(){let v=document.getElementById('cityPreset').value;if(!v)return;let p=v.split('|');document.getElementById('cityIn').value=p[0];document.getElementById('tzIn').value=p[1];}
+async function saveCity(){let c=document.getElementById('cityIn').value.trim();let z=document.getElementById('tzIn').value.trim();if(!c)return;document.getElementById('cityStatus').innerText='Обновляю...';let r=await fetch('/savecity?city='+encodeURIComponent(c)+'&tz='+encodeURIComponent(z),{cache:'no-store'});document.getElementById('cityStatus').innerText=await r.text();}
+async function toggleMute(){let r=await(await fetch('/cmd?mute=1&t='+Date.now(),{cache:'no-store'})).text();let b=document.getElementById('muteBtn');b.innerText=(r==='MUTED')?'Звук: ВЫКЛ':'Звук: ВКЛ';b.className=(r==='MUTED')?'mute':'tama';}
+async function toggleTouch(){let r=await(await fetch('/cmd?touch=1&t='+Date.now(),{cache:'no-store'})).text();let b=document.getElementById('touchBtn');b.innerText=(r==='LOCKED')?'Тач-кнопка: ВЫКЛ (Блок)':'Тач-кнопка: ВКЛ';b.className=(r==='LOCKED')?'mute':'tama';}
+function updateAiUi(d){let rep=document.getElementById('reply');let eb=document.getElementById('aiErrBox');if(d.text&&rep.innerText!==d.text)rep.innerText=d.text;if(d.error&&d.error.length>0){eb.style.display='block';eb.innerText='Ошибка ИИ: '+d.error;}else{eb.style.display='none';eb.innerText='';}}
+async function sendChat(){let m=document.getElementById('msg').value.trim();if(!m)return;let rep=document.getElementById('reply');let eb=document.getElementById('aiErrBox');isWaitingChat=true;rep.innerText='Кот-Батон думает...';eb.style.display='none';document.getElementById('msg').value='';await fetch('/chat?text='+encodeURIComponent(m),{cache:'no-store'});for(let i=0;i<15;i++){await new Promise(r=>setTimeout(r,1000));let d=await(await fetch('/status?t='+Date.now(),{cache:'no-store'})).json();if(!d.busy){updateAiUi(d);break;}}isWaitingChat=false;}
+async function loadProvKey(){let p=document.getElementById('prov').value;document.getElementById('keyStatus').innerText='Загружаю...';let k=await(await fetch('/getkey?prov='+p,{cache:'no-store'})).text();document.getElementById('apikey').value=k;document.getElementById('keyStatus').innerText=k?'Ключ загружен':'Ключ не задан';}
+async function saveKey(){let k=document.getElementById('apikey').value.trim();let p=document.getElementById('prov').value;document.getElementById('keyStatus').innerText='Сохраняю...';let r=await fetch('/savekey?prov='+p+'&key='+encodeURIComponent(k),{cache:'no-store'});document.getElementById('keyStatus').innerText=await r.text();}
+async function saveWifi(){let s=document.getElementById('wifiSsidIn').value.trim();let p=document.getElementById('wifiPassIn').value;if(!s)return;document.getElementById('wifiStatus').innerText='Сохранено! Перезагрузка...';try{await fetch('/savewifi?ssid='+encodeURIComponent(s)+'&pass='+encodeURIComponent(p),{cache:'no-store'});}catch(e){}}
+function resetWifi(){if(confirm('Сбросить Wi-Fi?'))fetch('/cmd?resetwifi=1',{cache:'no-store'});}
+window.onload=async()=>{document.getElementById('prov').value=')rawliteral";
+
+void handleAppPage() {
+  String thoughtEsc = htmlEscape(aiThought);
+  String provStr = String(aiProvider);
+  const char* tailEnd = "';loadProvKey();};setInterval(async()=>{if(isWaitingChat)return;try{let d=await(await fetch('/status?t='+Date.now(),{cache:'no-store'})).json();if(!d.busy)updateAiUi(d);}catch(e){}},3500);</script></body></html>";
+
+  size_t totalLen = strlen_P(WEB_HEAD) + thoughtEsc.length() + strlen_P(WEB_MID) +
+                    strlen_P(WEB_TAIL) + provStr.length() + strlen(tailEnd);
+
+  server.sendHeader("Cache-Control", "no-store");
+  server.sendHeader("Connection", "close");
+  server.setContentLength(totalLen);
+  server.send(200, "text/html; charset=utf-8", "");
+
+  server.sendContent_P(WEB_HEAD);
+  server.sendContent(thoughtEsc);
+  server.sendContent_P(WEB_MID);
+  server.sendContent_P(WEB_TAIL);
+  server.sendContent(provStr);
+  server.sendContent(tailEnd);
 }
-function askAi(){
-  let q=encodeURIComponent(document.getElementById('aiq').value||'Расскажи короткую шутку');
-  document.getElementById('status').innerText='Кот думает...';
-  cmd('/api/ai?q='+q);
-}
-function genArt(){
-  let q=encodeURIComponent(document.getElementById('aiq').value||'');
-  document.getElementById('status').innerText='Кот рисует...';
-  cmd('/api/art?q='+q);
-}
-function saveCity(){
-  let c=encodeURIComponent(document.getElementById('city').value);
-  let la=encodeURIComponent(document.getElementById('lat').value);
-  let lo=encodeURIComponent(document.getElementById('lon').value);
-  let tz=encodeURIComponent(document.getElementById('tz').value);
-  cmd('/api/city?c='+c+'&lat='+la+'&lon='+lo+'&tz='+tz);
-}
-function saveWifi(){
-  let s=encodeURIComponent(document.getElementById('ssid').value);
-  let p=encodeURIComponent(document.getElementById('pass').value);
-  cmd('/api/wifi?ssid='+s+'&pass='+p);
-}
-</script>
-</body>
-</html>
-)rawliteral";
 // =========================================================================
-// ПРОШИВКА KOT-BATON V7.3 — БЛОК 19 (ЧАСТЬ 2/2): API-МАРШРУТЫ ВЕБ-ПУЛЬТА
+// ПРОШИВКА KOT-BATON V7.4 — БЛОК 23.3: API-ОБРАБОТЧИКИ ВЕБ-ПУЛЬТА
 // =========================================================================
-void setupWebServerRoutes() {
-  server.on("/", HTTP_GET, []() {
-    server.send_P(200, "text/html", INDEX_HTML);
-  });
+bool pendingJokeRequest = false;
+bool pendingCatArtRequest = false;
+bool touchLocked = false;
+unsigned long lastUserInteraction = 0;
 
-  server.on("/api/pers", HTTP_GET, []() {
-    int id = server.arg("id").toInt();
+void handleWebCmd() {
+  unsigned long now = millis();
+  lastUserInteraction = now;
+  lastActivity = now;
+  isAsleep = false;
+  server.sendHeader("Connection", "close");
+
+  if (server.hasArg("page")) {
+    int p = server.arg("page").toInt();
+    if (p >= 0 && p < 16) {
+      if (currentPage == 1 && p == 1) clockSubMode = (clockSubMode + 1) % 2;
+      else if (currentPage == 2 && p == 2) weatherSubPage = (weatherSubPage + 1) % 5;
+      else if (currentPage == 7 && p == 7) calMonthOffset = (calMonthOffset + 1) % 12;
+      else if (currentPage == 11 && p == 11) rateUsdRub = 0.0f;
+      else if (currentPage == 13 && p == 13) dayInfoOffset++;
+      else if (currentPage == 14 && p == 14) sunSubPage = (sunSubPage + 1) % 2;
+      else {
+        currentPage = p;
+        clockSubMode = 0;
+        weatherSubPage = 0;
+        calMonthOffset = 0;
+        dayInfoOffset = 0;
+        sunSubPage = 0;
+        if (p == 3) aiPageOpenedTime = now;
+        if (p == 5) rpsPlayerChoice = -1;
+        if (p == 8) diceD6Spin = false;
+        if (p == 9) coinSpin = false;
+        if (p == 10) { polyDiceSpin = false; fortuneCookieActive = false; }
+      }
+      playTapSound();
+    }
+  }
+  if (server.hasArg("mood")) {
     currentPage = 0;
-    isAsleep = false;
-    lastActivity = millis();
-    applyMood(id, 0);
+    int nextSub = (currentSubMood + 1) % 10;
+    applyMood(currentPersonality, nextSub);
+    affectionLevel = min(100, affectionLevel + 5);
     savePreferences();
     playTapSound();
-    server.send(200, "text/plain", String("Характер: ") + personalityNames[currentPersonality]);
-  });
-
-  server.on("/api/mood", HTTP_GET, []() {
-    int id = server.arg("id").toInt();
+  }
+  if (server.hasArg("char")) {
     currentPage = 0;
-    isAsleep = false;
-    lastActivity = millis();
-    applyMood(currentPersonality, id);
+    int cId = constrain(server.arg("char").toInt(), 0, 6);
+    applyMood(cId, 0);
     savePreferences();
-    playTapSound();
-    server.send(200, "text/plain", "Глаз #" + String(id + 1));
-  });
-
-  server.on("/api/autoMood", HTTP_GET, []() {
-    autoMoodEnabled = !autoMoodEnabled;
-    savePreferences();
-    playTapSound();
-    server.send(200, "text/plain", autoMoodEnabled ? "Авто-эмоции: ВКЛ" : "Авто-эмоции: ВЫКЛ");
-  });
-
-  server.on("/api/page", HTTP_GET, []() {
-    int id = constrain(server.arg("id").toInt(), 0, 15);
-    currentPage = id;
-    isAsleep = false;
-    lastActivity = millis();
-    if (id == 3) aiPageOpenedTime = millis();
-    playTapSound();
-    server.send(200, "text/plain", "Экран #" + String(id));
-  });
-
-  server.on("/api/ai", HTTP_GET, []() {
-    String q = server.arg("q");
-    if (q.length() == 0) q = "Придумай короткую шутку";
-    isAsleep = false;
-    lastActivity = millis();
-    currentPage = 3;
-    aiPageOpenedTime = millis();
-    fetchAiThought(q);
     playHappySound();
-    server.send(200, "text/plain", aiThought);
-  });
-
-  server.on("/api/art", HTTP_GET, []() {
-    String q = server.arg("q");
-    isAsleep = false;
-    lastActivity = millis();
-    currentPage = 4;
-    fetchAiCatArt(q);
-    playLevelUpMelody();
-    server.send(200, "text/plain", "Арт готов: " + lastAiArtPrompt);
-  });
-
-  server.on("/api/secret", HTTP_GET, []() {
-    int id = server.arg("id").toInt();
-    currentPage = 0;
-    triggerSecretAnimation(id);
-    server.send(200, "text/plain", "Пасхалка #" + String(id));
-  });
-
-  server.on("/api/cactus", HTTP_GET, []() {
-    int act = server.arg("act").toInt();
-    currentPage = 6;
-    isAsleep = false;
-    lastActivity = millis();
-    careCactus(act);
-    server.send(200, "text/plain", "Кактус LVL " + String(cactusLevel));
-  });
-
-  server.on("/api/melody", HTTP_GET, []() {
+  }
+  if (server.hasArg("sound")) {
     playRandomMelody();
-    server.send(200, "text/plain", "Играет мелодия!");
-  });
-
-  server.on("/api/mute", HTTP_GET, []() {
+  }
+  if (server.hasArg("bright")) {
+    setScreenBrightness(!highBrightness);
+    playTapSound();
+  }
+  if (server.hasArg("mute")) {
     soundMuted = !soundMuted;
     savePreferences();
     if (!soundMuted) playTapSound();
-    server.send(200, "text/plain", soundMuted ? "Звук: ВЫКЛ" : "Звук: ВКЛ");
-  });
-
-  server.on("/api/sleep", HTTP_GET, []() {
-    isAsleep = !isAsleep;
-    lastActivity = millis();
-    if (isAsleep) activeSaverId = getNextUniqueSaver(15);
+    server.send(200, "text/plain", soundMuted ? "MUTED" : "UNMUTED");
+    return;
+  }
+  if (server.hasArg("touch")) {
+    touchLocked = !touchLocked;
     playTapSound();
-    server.send(200, "text/plain", isAsleep ? "Кот уснул" : "Кот проснулся!");
-  });
+    server.send(200, "text/plain", touchLocked ? "LOCKED" : "UNLOCKED");
+    return;
+  }
+  if (server.hasArg("c_wat")) { currentPage = 6; waterCactus(); }
+  if (server.hasArg("c_lgt")) { currentPage = 6; boostCactusLight(); }
+  if (server.hasArg("c_car")) { currentPage = 6; fertilizeCactus(); }
 
-  server.on("/api/theme", HTTP_GET, []() {
-    if (eyeThemeAuto) {
-      eyeThemeAuto = false;
-      currentThemeIndex = 0;
-    } else {
-      currentThemeIndex++;
-      if (currentThemeIndex > 8) {
-        eyeThemeAuto = true;
-        currentThemeIndex = 0;
-      }
-    }
-    applyMood(currentPersonality, currentSubMood);
-    savePreferences();
+  if (server.hasArg("joke"))  { currentPage = 3; aiPageOpenedTime = now; pendingJokeRequest = true; aiThought = "Генерирую шутку..."; playTapSound(); }
+  if (server.hasArg("cat"))   { currentPage = 4; pendingCustomArtPrompt = ""; pendingCatArtRequest = true; playTapSound(); }
+  if (server.hasArg("rps"))   { currentPage = 5; startRpsGame(); }
+  if (server.hasArg("d6"))    { currentPage = 8; rollDiceD6(); }
+  if (server.hasArg("coin"))  { currentPage = 9; flipCoin(); }
+  if (server.hasArg("dpoly")) { currentPage = 10; rollDicePoly(false); }
+  if (server.hasArg("dpoly_sw")) { currentPage = 10; rollDicePoly(true); }
+  if (server.hasArg("saver")) {
+    isAsleep = true;
+    lastSaverSwitchTime = now;
+    activeSaverId = getNextUniqueSaver(15);
     playTapSound();
-    server.send(200, "text/plain", eyeThemeAuto ? "Цвет: Авто по роли" : "Цвет #" + String(currentThemeIndex + 1));
-  });
-
-  server.on("/api/autoScr", HTTP_GET, []() {
-    autoScreenEnabled = !autoScreenEnabled;
-    lastAutoScreenTime = millis();
-    savePreferences();
-    playTapSound();
-    server.send(200, "text/plain", autoScreenEnabled ? "Авто-экраны: ВКЛ" : "Авто-экраны: ВЫКЛ");
-  });
-
-  server.on("/api/lock", HTTP_GET, []() {
-    isLocked = !isLocked;
-    playTapSound();
-    server.send(200, "text/plain", isLocked ? "Экран заблокирован" : "Экран разблокирован");
-  });
-
-  server.on("/api/city", HTTP_GET, []() {
-    String c = server.arg("c");
-    String la = server.arg("lat");
-    String lo = server.arg("lon");
-    String tz = server.arg("tz");
+  }
+  if (server.hasArg("resetwifi")) {
     prefs.begin("kotbaton", false);
-    if (c.length() > 0) { cityName = c; prefs.putString("city", c); }
-    if (la.length() > 0) { cityLat = la.toFloat(); prefs.putFloat("lat", cityLat); }
-    if (lo.length() > 0) { cityLon = lo.toFloat(); prefs.putFloat("lon", cityLon); }
-    if (tz.length() > 0) { tzString = tz; prefs.putString("tz", tz); }
+    prefs.remove("wifi_ssid");
+    prefs.remove("wifi_pass");
     prefs.end();
-    fetchWeatherData();
-    playHappySound();
-    server.send(200, "text/plain", "Город сохранён: " + cityName);
-  });
+    server.send(200, "text/plain", "OK");
+    delay(500);
+    ESP.restart();
+    return;
+  }
+  server.send(200, "text/plain", "OK");
+}
 
-  server.on("/api/wifi", HTTP_GET, []() {
-    String s = server.arg("ssid");
-    String p = server.arg("pass");
-    if (s.length() > 0) {
-      prefs.begin("kotbaton", false);
-      prefs.putString("wifi_ssid", s);
-      prefs.putString("wifi_pass", p);
-      prefs.end();
-      server.send(200, "text/plain", "Сохранено! Перезагрузка...");
-      delay(600);
-      ESP.restart();
-    } else {
-      server.send(400, "text/plain", "Укажи имя сети!");
+void handleWebChat() {
+  lastUserInteraction = millis();
+  lastActivity = millis();
+  isAsleep = false;
+  server.sendHeader("Connection", "close");
+  if (server.hasArg("text")) {
+    pendingChatText = server.arg("text");
+    pendingChatText.trim();
+    if (pendingChatText.length() > 0) {
+      pendingChatRequest = true;
+      currentPage = 3;
+      aiPageOpenedTime = millis();
+      aiThought = "Думаю над ответом...";
     }
-  });
+  }
+  server.send(200, "text/plain", "OK");
+}
 
+void handleWebStatus() {
+  server.sendHeader("Connection", "close");
+  bool busy = pendingChatRequest || pendingJokeRequest || pendingCatArtRequest;
+  JSONVar obj;
+  obj["busy"] = busy;
+  obj["text"] = aiThought;
+  obj["error"] = lastAiError;
+  server.send(200, "application/json", JSON.stringify(obj));
+}
+
+void handleCustomArt() {
+  lastUserInteraction = millis();
+  lastActivity = millis();
+  isAsleep = false;
+  server.sendHeader("Connection", "close");
+  if (server.hasArg("prompt")) {
+    pendingCustomArtPrompt = server.arg("prompt");
+    pendingCustomArtPrompt.trim();
+    currentPage = 4;
+    pendingCatArtRequest = true;
+  }
+  server.send(200, "text/plain", "OK");
+}
+
+void handleGetKey() {
+  server.sendHeader("Connection", "close");
+  int prov = server.hasArg("prov") ? server.arg("prov").toInt() : 0;
+  prefs.begin("kotbaton", true);
+  String k = prefs.getString(("key_" + String(prov)).c_str(), "");
+  prefs.end();
+  server.send(200, "text/plain", k);
+}
+
+void handleSaveKey() {
+  server.sendHeader("Connection", "close");
+  int prov = server.hasArg("prov") ? server.arg("prov").toInt() : 0;
+  String k = server.hasArg("key") ? server.arg("key") : "";
+  k.trim();
+  aiProvider = prov;
+  aiApiKey = k;
+  gigaAccessToken = "";
+  prefs.begin("kotbaton", false);
+  prefs.putInt("ai_prov", aiProvider);
+  prefs.putString(("key_" + String(aiProvider)).c_str(), aiApiKey);
+  prefs.putString("ai_key", aiApiKey);
+  prefs.end();
+  playHappySound();
+  server.send(200, "text/plain; charset=utf-8", aiApiKey.isEmpty() ? "Ключ очищен" : "Ключ сохранён!");
+}
+
+void handleSaveCity() {
+  server.sendHeader("Connection", "close");
+  String newCity = server.hasArg("city") ? server.arg("city") : "";
+  String newTz = server.hasArg("tz") ? server.arg("tz") : "";
+  newCity.trim();
+  newTz.trim();
+  if (newCity.length() > 0) {
+    cityName = newCity;
+    if (newTz.length() > 0) tzString = newTz;
+    cachedCoordsCity = "";
+    prefs.begin("kotbaton", false);
+    prefs.putString("city", cityName);
+    prefs.putString("tz", tzString);
+    prefs.end();
+    setenv("TZ", tzString.c_str(), 1); tzset();
+    getWeatherAndForecast();
+    lastWeatherUpdate = millis();
+    currentPage = 2; weatherSubPage = 0; isAsleep = false; lastUserInteraction = millis(); lastActivity = millis();
+    playHappySound();
+    server.send(200, "text/plain; charset=utf-8", "Город: " + cityName + " (" + tzString + ")");
+  } else {
+    server.send(400, "text/plain; charset=utf-8", "Пустой город");
+  }
+}
+
+void handleSaveWifi() {
+  server.sendHeader("Connection", "close");
+  String s = server.hasArg("ssid") ? server.arg("ssid") : "";
+  String p = server.hasArg("pass") ? server.arg("pass") : "";
+  s.trim();
+  if (s.length() > 0) {
+    prefs.begin("kotbaton", false);
+    prefs.putString("wifi_ssid", s);
+    prefs.putString("wifi_pass", p);
+    prefs.end();
+    playHappySound();
+    server.send(200, "text/plain; charset=utf-8", "OK");
+    delay(800);
+    ESP.restart();
+  } else {
+    server.send(400, "text/plain; charset=utf-8", "Empty SSID");
+  }
+}
+
+void setupWebServerRoutes() {
+  server.on("/", HTTP_GET, handleAppPage);
+  server.on("/cmd", HTTP_GET, handleWebCmd);
+  server.on("/chat", HTTP_GET, handleWebChat);
+  server.on("/status", HTTP_GET, handleWebStatus);
+  server.on("/customart", HTTP_GET, handleCustomArt);
+  server.on("/getkey", HTTP_GET, handleGetKey);
+  server.on("/savekey", HTTP_GET, handleSaveKey);
+  server.on("/savecity", HTTP_GET, handleSaveCity);
+  server.on("/savewifi", HTTP_GET, handleSaveWifi);
   server.begin();
 }
-
 // =========================================================================
-// ПРОШИВКА KOT-BATON V7.3 — БЛОК 20 ИЗ 20: WI-FI, КНОПКА, SETUP() И LOOP()
+// ПРОШИВКА KOT-BATON V7.4 — БЛОК 24.1: СЕНСОР И SETUP()
 // =========================================================================
-bool smartConnectWiFi(bool silentBackground) {
-  prefs.begin("kotbaton", true);
-  String savedSsid = prefs.getString("wifi_ssid", "");
-  String savedPass = prefs.getString("wifi_pass", "");
-  cityName = prefs.getString("city", "Магнитогорск");
-  cityLat  = prefs.getFloat("lat", 53.4071f);
-  cityLon  = prefs.getFloat("lon", 58.9791f);
-  tzString = prefs.getString("tz", "YEKT-5");
-  prefs.end();
-
-  WiFi.disconnect(true);
-  delay(100);
-  WiFi.setSleep(false);
-
-  if (savedSsid.length() > 0) {
-    WiFi.mode(WIFI_STA);
-    WiFi.setTxPower(WIFI_POWER_8_5dBm);
-    WiFi.begin(savedSsid.c_str(), savedPass.c_str());
-    unsigned long startAttempt = millis();
-    while (WiFi.status() != WL_CONNECTED && millis() - startAttempt < 12000) {
-      delay(250);
-    }
-    if (WiFi.status() == WL_CONNECTED) {
-      isOfflineMode = false;
-      MDNS.begin("kotbaton");
-      configTime(0, 0, "pool.ntp.org", "time.nist.gov", "ru.pool.ntp.org");
-      setenv("TZ", tzString.c_str(), 1);
-      tzset();
-      return true;
-    }
-    WiFi.disconnect(true);
-    delay(150);
-  }
-
-  isOfflineMode = true;
-  WiFi.mode(WIFI_AP);
-  WiFi.setTxPower(WIFI_POWER_8_5dBm);
-  WiFi.softAP("KotBaton-AP");
-  delay(200);
-  MDNS.begin("kotbaton");
-  return false;
-}
-
 void updateEyePhysics() {
   unsigned long now = millis();
 
@@ -4535,129 +5080,180 @@ unsigned long lastTapReleaseTime = 0;
 int tapCount = 0;
 bool longPressHandled = false;
 bool showingWebAddress = false;
+int lastChimeHour = -1;
+
+void handleSingleTapAction() {
+  if (showingWebAddress) {
+    showingWebAddress = false;
+    playTapSound();
+    return;
+  }
+  if (currentPage == 0) {
+    int nextSub = (currentSubMood + 1) % 10;
+    applyMood(currentPersonality, nextSub);
+    savePreferences();
+    playTapSound();
+  } else if (currentPage == 1)  { clockSubMode = (clockSubMode + 1) % 2; playTapSound(); }
+  else if (currentPage == 2)    { weatherSubPage = (weatherSubPage + 1) % 5; playTapSound(); }
+  else if (currentPage == 3)    { aiPageOpenedTime = millis(); pendingJokeRequest = true; playTapSound(); }
+  else if (currentPage == 4)    { pendingCustomArtPrompt = ""; pendingCatArtRequest = true; playTapSound(); }
+  else if (currentPage == 5)    { startRpsGame(); }
+  else if (currentPage == 6)    { waterCactus(); }
+  else if (currentPage == 7)    { calMonthOffset = (calMonthOffset + 1) % 12; playTapSound(); }
+  else if (currentPage == 8)    { rollDiceD6(); }
+  else if (currentPage == 9)    { flipCoin(); }
+  else if (currentPage == 10)   { rollDicePoly(false); }
+  else if (currentPage == 11)   { rateUsdRub = 0.0f; lastRatesUpdate = 0; playTapSound(); }
+  else if (currentPage == 13)   { dayInfoOffset++; playTapSound(); }
+  else if (currentPage == 14)   { sunSubPage = (sunSubPage + 1) % 2; playTapSound(); }
+  else playTapSound();
+}
+
+void handleDoubleTapAction() {
+  if (currentPage == 6) {
+    boostCactusLight();
+  } else if (currentPage == 10) {
+    rollDicePoly(true);
+  } else {
+    setScreenBrightness(!highBrightness);
+    playTapSound();
+  }
+}
+
+void handleTripleTapAction() {
+  if (currentPage == 6) {
+    fertilizeCactus();
+  } else if (currentPage == 10) {
+    triggerFortuneCookie();
+  } else {
+    currentPage = 0;
+    int nextPers = (currentPersonality + 1) % 7;
+    applyMood(nextPers, 0);
+    savePreferences();
+    playHappySound();
+  }
+}
 
 void handleTouchButton() {
-  bool pressed = (digitalRead(TOUCH_PIN) == HIGH);
-  unsigned long now = millis();
+  if (touchLocked) { tapCount = 0; return; }
 
-  if (pressed && !lastTouchState) {
+  unsigned long now = millis();
+  static bool idleLevelKnown = false;
+  static int idleLevel = LOW;
+  static unsigned long lastDebounceTime = 0;
+  static bool prevStableState = false;
+  static bool isSuperLongHandled = false;
+
+  int rawRead = digitalRead(TOUCH_PIN);
+  if (!idleLevelKnown) { idleLevel = rawRead; idleLevelKnown = true; }
+
+  bool rawPressed = (rawRead != idleLevel);
+  if (rawPressed != lastTouchState) {
+    lastDebounceTime = now;
+    lastTouchState = rawPressed;
+  }
+  if ((now - lastDebounceTime) < 45) return;
+
+  bool pinState = rawPressed;
+  if (pinState && !prevStableState) {
     touchDownTime = now;
     longPressHandled = false;
+    isSuperLongHandled = false;
   }
 
-  if (pressed && !longPressHandled && (now - touchDownTime > 1500)) {
+  // Удержание 4.0 сек: экран адреса веб-пульта
+  if (pinState && !isSuperLongHandled && (now - touchDownTime >= 4000UL)) {
+    isSuperLongHandled = true;
+    tapCount = 0;
+    lastActivity = now;
+    lastUserInteraction = now;
+    isAsleep = false;
+    showingWebAddress = true;
+    showWebAppAddressScreen();
+  }
+
+  // Удержание 0.8 сек: переключение 16 экранов по кругу (БЕЗ автостарта игр/кубиков/ИИ)
+  if (pinState && !longPressHandled && (now - touchDownTime >= 800UL)) {
     longPressHandled = true;
     tapCount = 0;
     lastActivity = now;
-    if (showingWebAddress) {
-      showingWebAddress = false;
-      playTapSound();
-    } else {
-      showingWebAddress = true;
-      playHappySound();
-      showWebAppAddressScreen();
-    }
-  }
-
-  if (!pressed && lastTouchState) {
-    if (!longPressHandled && (now - touchDownTime > 30)) {
-      tapCount++;
-      lastTapReleaseTime = now;
-    }
-  }
-  lastTouchState = pressed;
-
-  if (tapCount > 0 && (now - lastTapReleaseTime > 260)) {
-    int clicks = tapCount;
-    tapCount = 0;
-    lastActivity = now;
+    lastUserInteraction = now;
 
     if (showingWebAddress) {
       showingWebAddress = false;
       playTapSound();
+      prevStableState = pinState;
       return;
     }
 
     if (isAsleep) {
       isAsleep = false;
-      playHappySound();
-      return;
-    }
-
-    if (isLocked) {
-      if (clicks >= 3) {
-        isLocked = false;
-        playHappySound();
-      }
-      return;
-    }
-
-    if (clicks == 2) {
-      currentPage = (currentPage + 1) % 16;
-      if (currentPage == 3) aiPageOpenedTime = now;
-      playTapSound();
-      return;
-    }
-
-    if (clicks >= 3) {
-      if (currentPage == 10) {
-        triggerFortuneCookie();
-      } else {
-        playRandomMelody();
-      }
-      return;
-    }
-
-    playTapSound();
-    if (currentPage == 0) {
-      int nextSub = (currentSubMood + 1) % 10;
-      applyMood(currentPersonality, nextSub);
-      savePreferences();
-    } else if (currentPage == 1) {
-      clockSubMode = (clockSubMode + 1) % 2;
-    } else if (currentPage == 2) {
-      weatherSubPage = (weatherSubPage + 1) % 5;
-    } else if (currentPage == 3) {
-      aiPageOpenedTime = now;
-      fetchAiThought("Скажи что-нибудь смешное или мудрое");
-    } else if (currentPage == 4) {
-      hasCustomAiArt = false;
-      builtinArtIndex = (builtinArtIndex + 1) % 8;
-      aiArtCounter++;
-    } else if (currentPage == 5) {
-      startRpsGame();
-    } else if (currentPage == 6) {
-      careCactus(0);
-    } else if (currentPage == 7) {
-      calMonthOffset++;
-    } else if (currentPage == 8) {
-      rollDiceD6();
-    } else if (currentPage == 9) {
-      flipCoin();
-    } else if (currentPage == 10) {
-      rollDicePoly(false);
-    } else if (currentPage == 11) {
-      fetchCurrencyRates();
-    } else if (currentPage == 12) {
-      currentPage = 13;
-    } else if (currentPage == 13) {
-      dayInfoOffset++;
-    } else if (currentPage == 14) {
-      sunSubPage = (sunSubPage + 1) % 2;
-    } else if (currentPage == 15) {
       currentPage = 0;
+      playHappySound();
+      prevStableState = pinState;
+      return;
+    }
+
+    currentPage = (currentPage + 1) % 16;
+    if (currentPage == 1)      clockSubMode = 0;
+    else if (currentPage == 2) weatherSubPage = 0;
+    else if (currentPage == 3) aiPageOpenedTime = now;
+    else if (currentPage == 5) rpsPlayerChoice = -1;
+    else if (currentPage == 7) calMonthOffset = 0;
+    else if (currentPage == 8) diceD6Spin = false;
+    else if (currentPage == 9) coinSpin = false;
+    else if (currentPage == 10) { polyDiceSpin = false; fortuneCookieActive = false; }
+    else if (currentPage == 13) dayInfoOffset = 0;
+    else if (currentPage == 14) sunSubPage = 0;
+    playTapSound();
+  }
+
+  if (!pinState && prevStableState) {
+    bool wasTap = !longPressHandled && !isSuperLongHandled && (now - touchDownTime >= 45);
+    if (isAsleep) {
+      if (wasTap) {
+        isAsleep = false;
+        lastActivity = now;
+        lastUserInteraction = now;
+        playTapSound();
+      }
+    } else if (wasTap) {
+      tapCount++;
+      lastTapReleaseTime = now;
+      lastActivity = now;
+      lastUserInteraction = now;
     }
   }
+
+  if (tapCount > 0 && !pinState && (now - lastTapReleaseTime > 320UL)) {
+    int count = tapCount;
+    tapCount = 0;
+    if (count >= 5 && currentPage == 0) {
+      triggerSecretAnimation(1);
+      playBatmanMelody();
+    } else if (count == 1) {
+      handleSingleTapAction();
+    } else if (count == 2) {
+      handleDoubleTapAction();
+    } else {
+      handleTripleTapAction();
+    }
+  }
+  prevStableState = pinState;
 }
 
 void setup() {
   Serial.begin(115200);
+  randomSeed(esp_random());
   pinMode(TOUCH_PIN, INPUT);
-  pinMode(TFT_BLK, OUTPUT);
-  digitalWrite(TFT_BLK, HIGH);
 
   ledcSetup(1, 2000, 8);
   ledcAttachPin(BUZZER_PIN, 1);
+  ledcWriteTone(1, 0);
+
+  ledcSetup(2, 5000, 8);
+  ledcAttachPin(TFT_BLK, 2);
+  setScreenBrightness(true);
 
   SPI.begin(TFT_SCLK, -1, TFT_MOSI, TFT_CS);
   tft.init(240, 240, SPI_MODE3);
@@ -4667,6 +5263,7 @@ void setup() {
   u8g2_for_adafruit_gfx.setFontMode(1);
 
   loadPreferences();
+  loadCactus();
 
   leftEye.x = 120 - EYE_SPACING;
   rightEye.x = 120 + EYE_SPACING;
@@ -4679,54 +5276,145 @@ void setup() {
 
   applyMood(currentPersonality, currentSubMood);
 
-  display.fillScreen(C_BG);
-  u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
-  u8g2_for_adafruit_gfx.setForegroundColor(C_CYAN);
-  u8g2_for_adafruit_gfx.setCursor(46, 108);
-  u8g2_for_adafruit_gfx.print("КОТ-БАТОН V7.3");
-  u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
-  u8g2_for_adafruit_gfx.setForegroundColor(C_LIGHT);
-  u8g2_for_adafruit_gfx.setCursor(44, 138);
-  u8g2_for_adafruit_gfx.print("Подключение Wi-Fi...");
-  pushFrame();
-
-  bool wifiOk = smartConnectWiFi(false);
-  setupWebServerRoutes();
-
-  if (wifiOk) {
-    fetchWeatherData();
-    fetchCurrencyRates();
+  if (smartConnectWiFi(false)) {
+    configTime(0, 0, "ntp1.vniiftri.ru", "ntp.msk-ix.ru", "ru.pool.ntp.org");
+    setenv("TZ", tzString.isEmpty() ? "YEKT-5" : tzString.c_str(), 1);
+    tzset();
+    MDNS.begin("kotbaton");
+    setupWebServerRoutes();
+    showWebAppAddressScreen();
+    getWeatherAndForecast();
+    lastWeatherUpdate = millis();
+  } else if (isOfflineMode) {
+    aiThought = String(FPSTR(offlineThoughtsList[getNextUniqueThoughtIdx()]));
   }
 
-  playHappySound();
   lastActivity = millis();
+  lastUserInteraction = millis();
   lastAutoScreenTime = millis();
 }
-
+// =========================================================================
+// ПРОШИВКА KOT-BATON V7.4 — БЛОК 24.2: ГЛАВНЫЙ ЦИКЛ LOOP()
+// =========================================================================
 void loop() {
-  server.handleClient();
+  unsigned long now = millis();
+
+  // Фоновая попытка переподключения к сохранённому Wi-Fi раз в 10 минут
+  static unsigned long lastWifiRetry = 0;
+  if (!inConfigMode && isOfflineMode && !wifiSsid.isEmpty() && (now - lastWifiRetry > 600000UL)) {
+    lastWifiRetry = now;
+    if (smartConnectWiFi(true)) {
+      isOfflineMode = false;
+      configTime(0, 0, "ntp1.vniiftri.ru", "ntp.msk-ix.ru", "ru.pool.ntp.org");
+      setenv("TZ", tzString.isEmpty() ? "YEKT-5" : tzString.c_str(), 1);
+      tzset();
+      MDNS.begin("kotbaton");
+      setupWebServerRoutes();
+      getWeatherAndForecast();
+      lastWeatherUpdate = millis();
+    }
+  }
+
+  if (inConfigMode || (!isOfflineMode && WiFi.status() == WL_CONNECTED)) {
+    server.handleClient();
+  }
+  if (inConfigMode) {
+    delay(5);
+    return;
+  }
+
   handleTouchButton();
+  updateCactusNeeds();
 
   if (showingWebAddress) {
     delay(15);
     return;
   }
 
-  unsigned long now = millis();
-
-  if (autoScreenEnabled && !isAsleep && (now - lastAutoScreenTime > (unsigned long)autoScreenIntervalSec * 1000UL)) {
-    lastAutoScreenTime = now;
-    currentPage = (currentPage + 1) % 16;
-    if (currentPage == 3) aiPageOpenedTime = now;
+  // Ночное приглушение яркости подсветки (21:30 - 06:30)
+  static int lastNightState = -1;
+  int currentNightState = isSilentNightTime() ? 1 : 0;
+  if (currentNightState != lastNightState) {
+    lastNightState = currentNightState;
+    setScreenBrightness(currentNightState == 0);
   }
 
-  if (!isAsleep && (now - lastActivity > 240000UL)) {
+  // Обработка фоновых запросов к нейросети (строго по запросу из чата или по 1 тапу)
+  if (pendingChatRequest) {
+    String q = pendingChatText;
+    pendingChatText = "";
+    String prompt = "Ты милый и остроумный настольный робот Кот-Батон. Ответь коротко (1-2 предложения, без смайлов и разметки) на сообщение: " + q;
+    String ans = askAiAssistant(prompt, 10000, true, 260, false);
+    if (ans.length() > 0) {
+      aiThought = ans;
+      currentPage = 3;
+      aiPageOpenedTime = millis();
+      playHappySound();
+    } else if (lastAiError.length() > 0) {
+      aiThought = "Ошибка ИИ: " + lastAiError;
+    }
+    pendingChatRequest = false;
+    lastActivity = millis();
+    lastUserInteraction = millis();
+  }
+
+  if (pendingJokeRequest) {
+    fetchAiThought();
+    pendingJokeRequest = false;
+    lastActivity = millis();
+    lastUserInteraction = millis();
+  }
+
+  if (pendingCatArtRequest) {
+    String subj = pendingCustomArtPrompt;
+    pendingCustomArtPrompt = "";
+    fetchAiCatArt(subj);
+    pendingCatArtRequest = false;
+    lastActivity = millis();
+    lastUserInteraction = millis();
+  }
+
+  // Автообновление погоды каждые 30 минут
+  if (!isOfflineMode && WiFi.status() == WL_CONNECTED && (now - lastWeatherUpdate > 1800000UL)) {
+    lastWeatherUpdate = now;
+    getWeatherAndForecast();
+  }
+
+  // Почасовой мелодичный сигнал днём (в новогодние дни играет «Ёлочка»)
+  time_t nowSec = time(nullptr);
+  if (nowSec >= 1600000000) {
+    struct tm tNow;
+    setenv("TZ", tzString.c_str(), 1);
+    tzset();
+    localtime_r(&nowSec, &tNow);
+    if (tNow.tm_min == 0 && tNow.tm_sec < 3 && tNow.tm_hour != lastChimeHour) {
+      lastChimeHour = tNow.tm_hour;
+      int hCode = getTodayHolidayCode(tNow.tm_mon + 1, tNow.tm_mday);
+      if (hCode == 1) playYolochka();
+      else playHourlyMelody();
+    }
+  }
+
+  now = millis();
+  unsigned long idleElapsed = (now >= lastUserInteraction) ? (now - lastUserInteraction) : 0;
+
+  // Автовозврат с любых экранов на глаза через 35 сек бездействия
+  if (!isAsleep && idleElapsed > 35000UL) {
+    if (currentPage != 0 || clockSubMode != 0 || weatherSubPage != 0 || calMonthOffset != 0 || sunSubPage != 0 || dayInfoOffset != 0) {
+      currentPage = 0;
+      clockSubMode = 0;
+      weatherSubPage = 0;
+      calMonthOffset = 0;
+      sunSubPage = 0;
+      dayInfoOffset = 0;
+    }
+  }
+
+  // Переход в умный скринсейвер после 90 сек бездействия
+  if (!isAsleep && idleElapsed > 90000UL) {
     isAsleep = true;
+    lastSaverSwitchTime = now;
     activeSaverId = getNextUniqueSaver(15);
-  }
-
-  if (WiFi.status() == WL_CONNECTED && (now - lastWeatherUpdate > 1800000UL)) {
-    fetchWeatherData();
   }
 
   if (isAsleep) {
