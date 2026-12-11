@@ -121,10 +121,10 @@ void rollDiceD6();
 void flipCoin();
 void rollDicePoly(bool toggleType);
 void showWebAppAddressScreen();
-void fetchAiCatArt(String customSubject = "");
+void fetchAiCatArt(String customSubject);
 void setupWebServerRoutes();
 int getNextUniqueSaver(int totalSavers);
-bool smartConnectWiFi(bool silentBackground = false);
+bool smartConnectWiFi(bool silentBackground);
 
 // =========================================================================
 // ПРОШИВКА KOT-BATON V4.1 ULTRA MERGE — ЧАСТЬ 2 ИЗ 16: БИТОВЫЕ ИКОНКИ
