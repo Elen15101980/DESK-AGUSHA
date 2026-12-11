@@ -3514,10 +3514,10 @@ int getNextUniqueSaver(int totalSavers) {
   return lastShownSaver;
 }
 
-// 0. Авто-Арканоид (Breakout AI для 240x240)
+// 0. Авто-Арканоид (Breakout AI с ускоренным мячом для 240x240)
 void runSaverArkanoid() {
   static uint8_t bricks[5][8];
-  static float bx = 120, by = 180, vx = 2.8, vy = -3.1, padX = 96;
+  static float bx = 120, by = 180, vx = 4.1, vy = -4.5, padX = 96;
   static bool init = false;
   const uint16_t rowCols[5] = { C_RED, C_ORANGE, C_YELLOW, C_GREEN, C_CYAN };
 
@@ -3527,24 +3527,24 @@ void runSaverArkanoid() {
 
   if (!init || left == 0) {
     memset(bricks, 1, sizeof(bricks));
-    bx = 120; by = 180; vx = (random(0, 2) ? 2.8 : -2.8); vy = -3.1;
+    bx = 120; by = 180; vx = (random(0, 2) ? 4.1 : -4.1); vy = -4.5;
     init = true;
   }
 
-  float targetPad = bx - 24 + sin(millis() / 400.0) * 10.0;
-  padX += (targetPad - padX) * 0.25;
+  float targetPad = bx - 24 + sin(millis() / 350.0) * 9.0;
+  padX += (targetPad - padX) * 0.34;
   padX = constrain(padX, 6, 186);
 
   bx += vx; by += vy;
   if (bx <= 5 || bx >= 234) vx = -vx;
   if (by <= 24) vy = -vy;
 
-  if (by >= 216 && by <= 224 && bx >= padX - 4 && bx <= padX + 52 && vy > 0) {
+  if (by >= 215 && by <= 225 && bx >= padX - 4 && bx <= padX + 52 && vy > 0) {
     vy = -fabs(vy);
-    vx = ((bx - (padX + 24)) / 24.0) * 3.8;
-    if (fabs(vx) < 1.2) vx = (vx >= 0 ? 1.4 : -1.4);
+    vx = ((bx - (padX + 24)) / 24.0) * 5.2;
+    if (fabs(vx) < 1.8) vx = (vx >= 0 ? 2.1 : -2.1);
   }
-  if (by > 238) { bx = padX + 24; by = 200; vy = -3.1; }
+  if (by > 238) { bx = padX + 24; by = 200; vy = -4.5; }
 
   for (int r = 0; r < 5; r++) {
     for (int c = 0; c < 8; c++) {
@@ -3562,85 +3562,118 @@ void runSaverArkanoid() {
   display.fillCircle((int)bx, (int)by, 4, C_YELLOW);
 }
 
-// 1. Битва в Шахматы (AI vs AI на доске 8x8 для 240x240)
+// 1. Космический бой (Space Invaders AI для цветного M130T 240x240)
 void runSaverChess() {
-  static int8_t board[8][8];
-  static bool init = false, whiteTurn = true;
-  static unsigned long lastMove = 0;
-  static int fx = -1, fy = -1, tx = -1, ty = -1, moveCnt = 0;
+  static uint8_t aliens[3][6];
+  static float shipX = 110, fleetX = 18, fleetY = 34, fleetDir = 1.1;
+  static float bulletX = -1, bulletY = -1, eBulletX = -1, eBulletY = -1;
+  static int boomX = -1, boomY = -1, boomTimer = 0;
+  static bool init = false;
+  const uint16_t rowCols[3] = { C_PINK, C_YELLOW, C_GREEN };
 
-  if (!init || moveCnt > 50) {
-    const int8_t back[8] = { 4, 2, 3, 5, 6, 3, 2, 4 };
-    memset(board, 0, sizeof(board));
-    for (int c = 0; c < 8; c++) {
-      board[0][c] = -back[c]; board[1][c] = -1;
-      board[6][c] = 1;        board[7][c] = back[c];
-    }
-    whiteTurn = true; fx = -1; moveCnt = 0; init = true;
+  int alive = 0;
+  for (int r = 0; r < 3; r++)
+    for (int c = 0; c < 6; c++) alive += aliens[r][c];
+
+  if (!init || alive == 0) {
+    memset(aliens, 1, sizeof(aliens));
+    fleetX = 18; fleetY = 34; fleetDir = 1.1;
+    bulletY = -1; eBulletY = -1; boomTimer = 0;
+    init = true;
   }
 
-  if (millis() - lastMove > 800) {
-    lastMove = millis();
-    int bestScore = -999, bfx = -1, bfy = -1, btx = -1, bty = -1;
-    for (int r = 0; r < 8; r++) {
-      for (int c = 0; c < 8; c++) {
-        int p = board[r][c];
-        if ((whiteTurn && p <= 0) || (!whiteTurn && p >= 0)) continue;
-        int ap = abs(p);
-        for (int dr = -2; dr <= 2; dr++) {
-          for (int dc = -2; dc <= 2; dc++) {
-            if (dr == 0 && dc == 0) continue;
-            int nr = r + dr, nc = c + dc;
-            if (nr < 0 || nr > 7 || nc < 0 || nc > 7) continue;
-            int dest = board[nr][nc];
-            if ((whiteTurn && dest > 0) || (!whiteTurn && dest < 0)) continue;
-            bool valid = false;
-            if (ap == 1) {
-              int dir = whiteTurn ? -1 : 1;
-              if (dc == 0 && dr == dir && dest == 0) valid = true;
-              if (abs(dc) == 1 && dr == dir && dest != 0) valid = true;
-            } else if (ap == 2) {
-              if ((abs(dr) == 2 && abs(dc) == 1) || (abs(dr) == 1 && abs(dc) == 2)) valid = true;
-            } else if (ap == 3) {
-              if (abs(dr) == abs(dc)) valid = true;
-            } else if (ap == 4) {
-              if (dr == 0 || dc == 0) valid = true;
-            } else if (ap == 5 || ap == 6) {
-              if (abs(dr) <= 1 && abs(dc) <= 1) valid = true;
-            }
-            if (valid) {
-              int sc = abs(dest) * 10 + random(0, 8);
-              if (sc > bestScore) { bestScore = sc; bfx = c; bfy = r; btx = nc; bty = nr; }
-            }
-          }
-        }
-      }
-    }
-    if (bfx >= 0) {
-      board[bty][btx] = board[bfy][bfx];
-      if (abs(board[bty][btx]) == 1 && (bty == 0 || bty == 7)) board[bty][btx] = whiteTurn ? 5 : -5;
-      board[bfy][bfx] = 0;
-      fx = bfx; fy = bfy; tx = btx; ty = bty;
-      whiteTurn = !whiteTurn; moveCnt++;
-    } else moveCnt = 99;
+  fleetX += fleetDir;
+  if (fleetX > 46 || fleetX < 8) {
+    fleetDir = -fleetDir;
+    fleetY += 5;
+    if (fleetY > 115) fleetY = 34;
   }
 
-  int ox = 20, oy = 26, cell = 25;
-  display.drawRect(ox - 2, oy - 2, 204, 204, C_CYAN);
-  for (int r = 0; r < 8; r++) {
-    for (int c = 0; c < 8; c++) {
-      int x = ox + c * cell, y = oy + r * cell;
-      uint16_t sq = ((r + c) % 2 == 0) ? 0x2965 : 0x1082;
-      if ((c == fx && r == fy) || (c == tx && r == ty)) sq = 0x4200;
-      display.fillRect(x, y, cell, cell, sq);
-      int p = board[r][c];
-      if (p != 0) {
-        uint16_t pc = (p > 0) ? C_WHITE : C_ORANGE;
-        display.fillCircle(x + 12, y + 12, 8, pc);
-        display.drawCircle(x + 12, y + 12, 8, C_BG);
+  float targetX = shipX;
+  int bestRow = -1, bestCol = -1;
+  for (int r = 2; r >= 0; r--) {
+    for (int c = 0; c < 6; c++) {
+      if (aliens[r][c]) { bestRow = r; bestCol = c; break; }
+    }
+    if (bestRow >= 0) break;
+  }
+  if (bestCol >= 0) {
+    targetX = fleetX + bestCol * 32 + 10 - 12;
+  }
+  if (eBulletY > 110 && fabs(eBulletX - (shipX + 12)) < 26) {
+    targetX = (shipX > 110) ? (shipX - 42) : (shipX + 42);
+  }
+  shipX += (constrain(targetX, 8, 208) - shipX) * 0.18;
+
+  if (bulletY < 0 && fabs((shipX + 12) - (targetX + 12)) < 14) {
+    bulletX = shipX + 12;
+    bulletY = 204;
+  }
+  if (bulletY >= 0) {
+    bulletY -= 7.5;
+    display.fillRect((int)bulletX - 1, (int)bulletY, 3, 10, C_CYAN);
+    if (bulletY < 22) bulletY = -1;
+  }
+
+  if (eBulletY < 0 && alive > 0 && random(0, 28) == 0) {
+    int rc = random(0, 6);
+    for (int r = 2; r >= 0; r--) {
+      if (aliens[r][rc]) {
+        eBulletX = fleetX + rc * 32 + 10;
+        eBulletY = fleetY + r * 24 + 16;
+        break;
       }
     }
   }
+  if (eBulletY >= 0) {
+    eBulletY += 4.2;
+    display.fillRect((int)eBulletX - 1, (int)eBulletY, 3, 8, C_RED);
+    if (eBulletY > 236) eBulletY = -1;
+  }
+
+  bool animStep = ((millis() / 320) % 2 == 0);
+  for (int r = 0; r < 3; r++) {
+    for (int c = 0; c < 6; c++) {
+      if (!aliens[r][c]) continue;
+      int ax = (int)fleetX + c * 32;
+      int ay = (int)fleetY + r * 24;
+
+      if (bulletY >= 0 && bulletX >= ax && bulletX <= ax + 20 && bulletY >= ay && bulletY <= ay + 15) {
+        aliens[r][c] = 0;
+        bulletY = -1;
+        boomX = ax + 10; boomY = ay + 7; boomTimer = 6;
+        continue;
+      }
+
+      uint16_t col = rowCols[r];
+      display.fillRoundRect(ax + 3, ay + 2, 14, 9, 3, col);
+      display.fillRect(ax + 5, ay, 2, 3, col);
+      display.fillRect(ax + 13, ay, 2, 3, col);
+      display.fillRect(ax + 6, ay + 5, 3, 3, C_BG);
+      display.fillRect(ax + 11, ay + 5, 3, 3, C_BG);
+      if (animStep) {
+        display.fillRect(ax + 1, ay + 10, 3, 4, col);
+        display.fillRect(ax + 16, ay + 10, 3, 4, col);
+      } else {
+        display.fillRect(ax + 4, ay + 11, 3, 4, col);
+        display.fillRect(ax + 13, ay + 11, 3, 4, col);
+      }
+    }
+  }
+
+  if (boomTimer > 0) {
+    int rad = (7 - boomTimer) * 3;
+    display.drawCircle(boomX, boomY, rad, C_ORANGE);
+    display.drawLine(boomX - rad, boomY - rad, boomX + rad, boomY + rad, C_YELLOW);
+    display.drawLine(boomX + rad, boomY - rad, boomX - rad, boomY + rad, C_YELLOW);
+    boomTimer--;
+  }
+
+  int sx = (int)shipX, sy = 212;
+  display.fillTriangle(sx + 12, sy, sx + 2, sy + 15, sx + 22, sy + 15, C_WHITE);
+  display.fillRect(sx + 10, sy + 5, 4, 7, C_CYAN);
+  display.fillRect(sx, sy + 10, 3, 6, C_RED);
+  display.fillRect(sx + 21, sy + 10, 3, 6, C_RED);
 }
 
 // 2. Победный салют карт (Косынка / Solitaire Cascade)
@@ -3707,6 +3740,7 @@ void runSaverSnake() {
     display.fillRoundRect(sx[i] * 10 + 1, sy[i] * 10 + 1, 8, 8, 2, i == 0 ? C_YELLOW : C_GREEN);
   }
 }
+
 // =========================================================================
 // ПРОШИВКА KOT-BATON V7.1 — БЛОК 15Б ИЗ 20: СКРИНСЕЙВЕРЫ (2/2, 240x240)
 // =========================================================================
