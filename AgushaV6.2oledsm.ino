@@ -1,38 +1,20 @@
 /*
  * =========================================================================
- * ПРОЕКТ: Умный настольный робот-помощник «Agusha» (V6.2 OLED Family)
+ * ПРОЕКТ: Умный настольный робот-помощник «Agusha» (V6.3 OLED Family)
  * =========================================================================
  * ПЛАТА:   ESP32-C3 SuperMini + плата расширения (с разъёмом АКБ)
  * ЭКРАН:   OLED 0.96" 128x64, драйвер SSD1306 (I2C, 400 кГц)
  *          Пины I2C: SDA=8, SCL=9, VCC=3.3V, GND=GND (адрес 0x3C)
  * ЗВУК:    Пьезоизлучатель / бузер (ШИМ ledcWriteTone, канал 0, 15 мелодий)
- *          Пины: (+) = GPIO 3, (-) = GND
+ *          Пины: (+) = GPIO 4, (-) = GND
  * УПРАВЛЕНИЕ: Сенсорная кнопка TTP223 (GPIO 7) + Веб-пульт (agusha.local)
  * БИБЛИОТЕКИ: Adafruit_GFX, Adafruit_SSD1306, U8g2_for_Adafruit_GFX,
  *             Arduino_JSON
- *
- * 16 ЭКРАНОВ ПРОШИВКИ (АДАПТИРОВАНЫ ПОД 128x64 OLED):
- *  0. Глаза и эмоции (7 характеров, 70 графических анимаций + пасхалки)
- *  1. Часы и дата + Мировое время (Москва / Токио)
- *  2. Погода (5 подэкранов: Сейчас, Метеостанция, 3 дня, Воздух/УФ, Магнитные бури)
- *  3. Чат и шутки от ИИ (крупная бегущая строка без каши + 30 офлайн-шуток)
- *  4. Пиксель-арт ИИ (рассуждения ИИ + чистый арт по тапу + 16 рисунков)
- *  5. Игра «Камень — Ножницы — Бумага» (ручной запуск по тапу)
- *  6. Цифровой Кактус в горшке (рост LVL, полив, фитолампа, витамины)
- *  7. Календарь на любой месяц с праздниками РФ (ДР Agusha — 6 июля)
- *  8. Игральный кубик D6 (1–6, бросок только по тапу)
- *  9. Монетка (Орёл / Решка, бросок только по тапу)
- * 10. Кубики D12 / D20 (бросок по тапу) + пасхалка «Печенька судьбы» (3 тапа)
- * 11. Курсы валют ЦБ РФ (USD, EUR, CNY)
- * 12. Фазы Луны (графический диск, освещённость, лунный день)
- * 13. «Какой сегодня день» (366 добрых детских и семейных дат в красивой рамке)
- * 14. «Солнце и день» (восход, зенит, закат) + «Сумерки и фоточас»
- * 15. Системный монитор (Wi-Fi, IP, CPU °C, RAM, аптайм)
  * =========================================================================
  */
 
 // =========================================================================
-// ПРОШИВКА AGUSHA V6.2 — БЛОК 1 ИЗ 20: БИБЛИОТЕКИ, ПИНЫ И ПРОТОТИПЫ
+// ПРОШИВКА AGUSHA V6.3 — БЛОК 1 ИЗ 20: БИБЛИОТЕКИ, ПИНЫ И ПРОТОТИПЫ
 // =========================================================================
 #include <WiFi.h>
 #include <WebServer.h>
@@ -52,18 +34,15 @@
 #include <Fonts/FreeSansBold9pt7b.h>
 #include <Fonts/FreeSans9pt7b.h>
 
-// Разрешение монохромного OLED-экрана 0.96"
 #define SCREEN_WIDTH  128
 #define SCREEN_HEIGHT 64
 
-// Распиновка для ESP32-C3 SuperMini + плата расширения
 #define OLED_SDA   8   // Линия данных I2C (SDA)
 #define OLED_SCL   9   // Линия тактирования I2C (SCL)
 #define OLED_ADDR  0x3C
-#define BUZZER_PIN 3   // Пьезобузер (+)
+#define BUZZER_PIN 4   // Пьезобузер (+) перенесён на GPIO 4
 #define TOUCH_PIN  7   // Сенсорная кнопка TTP223
 
-// Монохромная палитра (сохраняем имена констант для совместимости логики)
 #define C_BG        SSD1306_BLACK
 #define C_WHITE     SSD1306_WHITE
 #define C_CYAN      SSD1306_WHITE
@@ -80,24 +59,20 @@
 #define C_GRAY      SSD1306_WHITE
 #define C_LIGHT     SSD1306_WHITE
 
-// Объекты дисплея SSD1306 (1 КБ RAM) и веб-сервера
 Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, -1);
 U8G2_FOR_ADAFRUIT_GFX u8g2_for_adafruit_gfx;
 WebServer server(80);
 
-// Вывод готового кадра на OLED-дисплей
 void pushFrame() {
   display.display();
 }
 
-// Глобальные переменные состояния ИИ и сети
 String aiThought = "Привет! Я Agusha, заряд 100%!";
 String lastAiError = "";
 unsigned long lastAiCallTime = 0;
 bool isOfflineMode = false;
 extern String tzString;
 
-// Предварительные объявления функций (прототипы без дублей default-значений)
 struct Eye;
 void drawUltraProEye(Eye& e, bool isLeft);
 void startRpsGame();
@@ -110,6 +85,7 @@ void fetchAiCatArt(String customSubject);
 void setupWebServerRoutes();
 int getNextUniqueSaver(int totalSavers);
 bool smartConnectWiFi(bool silentBackground);
+
 // =========================================================================
 // ПРОШИВКА AGUSHA V6.2 — БЛОК 2 ИЗ 20: БИТОВЫЕ ИКОНКИ (PROGMEM)
 // =========================================================================
@@ -3195,7 +3171,7 @@ void drawSystemMonitorPage() {
   u8g2_for_adafruit_gfx.print(buf);
 }
 // =========================================================================
-// ПРОШИВКА AGUSHA V6.2 — БЛОК 15А ИЗ 20: СКРИНСЕЙВЕРЫ (1/2, OLED 128x64)
+// ПРОШИВКА AGUSHA V6.3 — БЛОК 15А (ЧАСТЬ 1/2): УМНЫЙ АРКАНОИД И SPACE INVADERS
 // =========================================================================
 int getHolidayScreenCode() {
   struct tm t;
@@ -3237,36 +3213,70 @@ int getNextUniqueSaver(int totalSavers) {
   return lastShownSaver;
 }
 
-// 0. Авто-Арканоид (Breakout AI с ускоренным мячом для 128x64)
+// 0. Умный Арканоид (прогноз траектории с учётом стен + прицельное добивание)
 void runSaverArkanoid() {
   static uint8_t bricks[3][8];
-  static float bx = 64, by = 48, vx = 2.3, vy = -2.5, padX = 52;
+  static float bx = 64, by = 48, vx = 2.2f, vy = -2.4f, padX = 52;
+  static float aimOffset = 0.0f;
   static bool init = false;
 
   int left = 0;
-  for (int r = 0; r < 3; r++)
-    for (int c = 0; c < 8; c++) left += bricks[r][c];
+  int lastBrickX = 64;
+  for (int r = 0; r < 3; r++) {
+    for (int c = 0; c < 8; c++) {
+      if (bricks[r][c]) {
+        left++;
+        lastBrickX = 3 + c * 15 + 6;
+      }
+    }
+  }
 
   if (!init || left == 0) {
     memset(bricks, 1, sizeof(bricks));
-    bx = 64; by = 48; vx = (random(0, 2) ? 2.3 : -2.3); vy = -2.5;
+    bx = 64; by = 48;
+    vx = (random(0, 2) ? 2.2f : -2.2f);
+    vy = -2.4f;
+    aimOffset = 0.0f;
     init = true;
   }
 
-  float targetPad = bx - 12 + sin(millis() / 350.0) * 4.5;
-  padX += (targetPad - padX) * 0.34;
-  padX = constrain(padX, 2, 102);
+  // Прогноз точки прилёта мяча на уровень ракетки (Y = 58)
+  float targetCenter = 64.0f;
+  if (vy > 0.0f) {
+    float simX = bx;
+    float simY = by;
+    float simVx = vx;
+    while (simY < 58.0f) {
+      simX += simVx;
+      simY += vy;
+      if (simX <= 2.0f) { simX = 2.0f; simVx = -simVx; }
+      if (simX >= 125.0f) { simX = 125.0f; simVx = -simVx; }
+    }
+    targetCenter = simX + aimOffset;
+  } else {
+    targetCenter = bx * 0.65f + 64.0f * 0.35f;
+  }
+
+  float desiredPadX = constrain(targetCenter - 12.0f, 2.0f, 102.0f);
+  float diff = desiredPadX - padX;
+  float maxSpeed = 4.2f;
+  if (fabs(diff) > maxSpeed) padX += (diff > 0 ? maxSpeed : -maxSpeed);
+  else padX = desiredPadX;
 
   bx += vx; by += vy;
-  if (bx <= 2 || bx >= 125) vx = -vx;
-  if (by <= 11) vy = -vy;
+  if (bx <= 2.0f) { bx = 2.0f; vx = fabs(vx); }
+  if (bx >= 125.0f) { bx = 125.0f; vx = -fabs(vx); }
+  if (by <= 11.0f) { by = 11.0f; vy = fabs(vy); }
 
-  if (by >= 56 && by <= 61 && bx >= padX - 2 && bx <= padX + 26 && vy > 0) {
+  if (by >= 56.0f && by <= 61.0f && bx >= padX - 2.0f && bx <= padX + 26.0f && vy > 0.0f) {
     vy = -fabs(vy);
-    vx = ((bx - (padX + 12)) / 12.0) * 2.9;
-    if (fabs(vx) < 1.1) vx = (vx >= 0 ? 1.3 : -1.3);
+    float hitNorm = (bx - (padX + 12.0f)) / 12.0f;
+    vx = hitNorm * 2.8f;
+    if (fabs(vx) < 1.1f) vx = (vx >= 0 ? 1.2f : -1.2f);
+    // Выбираем смещение для следующего отскока в сторону оставшихся кирпичей
+    aimOffset = (lastBrickX > bx) ? -5.5f : 5.5f;
   }
-  if (by > 63) { bx = padX + 12; by = 52; vy = -2.5; }
+  if (by > 63.0f) { bx = padX + 12.0f; by = 52.0f; vy = -2.4f; }
 
   for (int r = 0; r < 3; r++) {
     for (int c = 0; c < 8; c++) {
@@ -3284,10 +3294,10 @@ void runSaverArkanoid() {
   display.fillCircle((int)bx, (int)by, 2, C_WHITE);
 }
 
-// 1. Космический бой (Space Invaders AI для OLED 128x64)
+// 1. Умный космический бой (прицельная стрельба + уклонение от вражеских пуль)
 void runSaverChess() {
   static uint8_t aliens[2][6];
-  static float shipX = 56, fleetX = 10, fleetY = 14, fleetDir = 0.65;
+  static float shipX = 56, fleetX = 10, fleetY = 14, fleetDir = 0.6f;
   static float bulletX = -1, bulletY = -1, eBulletX = -1, eBulletY = -1;
   static int boomX = -1, boomY = -1, boomTimer = 0;
   static bool init = false;
@@ -3298,7 +3308,7 @@ void runSaverChess() {
 
   if (!init || alive == 0) {
     memset(aliens, 1, sizeof(aliens));
-    fleetX = 10; fleetY = 14; fleetDir = 0.65;
+    fleetX = 10; fleetY = 14; fleetDir = 0.6f;
     bulletY = -1; eBulletY = -1; boomTimer = 0;
     init = true;
   }
@@ -3310,33 +3320,47 @@ void runSaverChess() {
     if (fleetY > 26) fleetY = 14;
   }
 
+  // Находим ближайшего по дистанции живого пришельца
   float targetX = shipX;
-  int bestRow = -1, bestCol = -1;
+  float bestDist = 999.0f;
   for (int r = 1; r >= 0; r--) {
     for (int c = 0; c < 6; c++) {
-      if (aliens[r][c]) { bestRow = r; bestCol = c; break; }
+      if (aliens[r][c]) {
+        float axCenter = fleetX + c * 16 + 5.0f;
+        float dist = fabs(axCenter - (shipX + 6.0f)) + (1 - r) * 18.0f;
+        if (dist < bestDist) {
+          bestDist = dist;
+          targetX = axCenter - 6.0f;
+        }
+      }
     }
-    if (bestRow >= 0) break;
   }
-  if (bestCol >= 0) {
-    targetX = fleetX + bestCol * 16 + 5 - 6;
-  }
-  if (eBulletY > 34 && fabs(eBulletX - (shipX + 6)) < 14) {
-    targetX = (shipX > 58) ? (shipX - 22) : (shipX + 22);
-  }
-  shipX += (constrain(targetX, 4, 112) - shipX) * 0.22;
 
-  if (bulletY < 0 && fabs((shipX + 6) - (targetX + 6)) < 8) {
-    bulletX = shipX + 6;
-    bulletY = 53;
+  // Приоритет: уклонение от вражеского снаряда
+  bool dodging = false;
+  if (eBulletY > 26 && fabs(eBulletX - (shipX + 6.0f)) < 15.0f) {
+    dodging = true;
+    if (shipX > 64) targetX = max(4.0f, eBulletX - 24.0f);
+    else targetX = min(112.0f, eBulletX + 12.0f);
+  }
+
+  float desiredX = constrain(targetX, 4.0f, 112.0f);
+  float stepX = desiredX - shipX;
+  float speed = dodging ? 3.2f : 2.1f;
+  if (fabs(stepX) > speed) shipX += (stepX > 0 ? speed : -speed);
+  else shipX = desiredX;
+
+  if (!dodging && bulletY < 0 && fabs((shipX + 6.0f) - (desiredX + 6.0f)) < 4.5f) {
+    bulletX = shipX + 6.0f;
+    bulletY = 53.0f;
   }
   if (bulletY >= 0) {
-    bulletY -= 3.2;
+    bulletY -= 3.5f;
     display.drawFastVLine((int)bulletX, (int)bulletY, 4, C_WHITE);
     if (bulletY < 11) bulletY = -1;
   }
 
-  if (eBulletY < 0 && alive > 0 && random(0, 26) == 0) {
+  if (eBulletY < 0 && alive > 0 && random(0, 24) == 0) {
     int rc = random(0, 6);
     for (int r = 1; r >= 0; r--) {
       if (aliens[r][rc]) {
@@ -3347,12 +3371,12 @@ void runSaverChess() {
     }
   }
   if (eBulletY >= 0) {
-    eBulletY += 1.8;
+    eBulletY += 1.9f;
     display.drawFastVLine((int)eBulletX, (int)eBulletY, 3, C_WHITE);
     if (eBulletY > 62) eBulletY = -1;
   }
 
-  bool animStep = ((millis() / 320) % 2 == 0);
+  bool animStep = ((millis() / 300) % 2 == 0);
   for (int r = 0; r < 2; r++) {
     for (int c = 0; c < 6; c++) {
       if (!aliens[r][c]) continue;
@@ -3382,8 +3406,7 @@ void runSaverChess() {
   }
 
   if (boomTimer > 0) {
-    int rad = 6 - boomTimer;
-    display.drawCircle(boomX, boomY, rad, C_WHITE);
+    display.drawCircle(boomX, boomY, 6 - boomTimer, C_WHITE);
     boomTimer--;
   }
 
@@ -3391,33 +3414,89 @@ void runSaverChess() {
   display.fillTriangle(sx + 6, sy, sx + 1, sy + 6, sx + 11, sy + 6, C_WHITE);
   display.drawFastVLine(sx + 6, sy + 2, 3, C_BG);
 }
-
-// 2. Победный салют карт (Косынка / Solitaire Cascade)
+// =========================================================================
+// ПРОШИВКА AGUSHA V6.3 — БЛОК 15А (ЧАСТЬ 2/2): 3D-ЗВЁЗДЫ И УМНАЯ ЗМЕЙКА
+// =========================================================================
+// 2. 3D-Звёздный полёт сквозь галактику (Warp Starfield для OLED 128x64)
 void runSaverSolitaire() {
-  static float cx = 50, cy = 12, vx = 1.8, vy = 0;
-  static int suit = 0;
-  const char* sSym[4] = { "A", "K", "Q", "J" };
+  static float sx[36], sy[36], sz[36];
+  static bool init = false;
 
-  vy += 0.25;
-  cx += vx; cy += vy;
-  if (cy >= 44) { cy = 44; vy = -vy * 0.85; if (fabs(vy) < 1.2) vy = -4.2; }
-  if (cx < -16 || cx > 130) {
-    cx = random(15, 95); cy = 11;
-    vx = (random(0, 2) ? 1.8 : -1.8); vy = 0;
-    suit = (suit + 1) % 4;
+  if (!init) {
+    for (int i = 0; i < 36; i++) {
+      sx[i] = random(-64, 64);
+      sy[i] = random(-32, 32);
+      sz[i] = random(4, 64);
+    }
+    init = true;
   }
-  display.fillRect((int)cx, (int)cy, 15, 19, C_BG);
-  display.drawRoundRect((int)cx, (int)cy, 15, 19, 2, C_WHITE);
-  display.setFont(NULL);
-  display.setTextSize(1);
-  display.setTextColor(C_WHITE);
-  display.setCursor((int)cx + 5, (int)cy + 6);
-  display.print(sSym[suit]);
+
+  float speed = 1.6f + sin(millis() / 2500.0f) * 0.5f;
+  for (int i = 0; i < 36; i++) {
+    float oldZ = sz[i];
+    sz[i] -= speed;
+    if (sz[i] <= 1.5f) {
+      sx[i] = random(-64, 64);
+      sy[i] = random(-32, 32);
+      sz[i] = 64.0f;
+      oldZ = 64.0f;
+    }
+
+    int x1 = 64 + (int)((sx[i] / sz[i]) * 42.0f);
+    int y1 = 36 + (int)((sy[i] / sz[i]) * 42.0f);
+    int x0 = 64 + (int)((sx[i] / oldZ) * 42.0f);
+    int y0 = 36 + (int)((sy[i] / oldZ) * 42.0f);
+
+    if (x1 >= 0 && x1 < 128 && y1 >= 11 && y1 < 64) {
+      display.drawLine(x0, y0, x1, y1, C_WHITE);
+      if (sz[i] < 18.0f) {
+        display.fillCircle(x1, y1, 1, C_WHITE);
+      }
+    }
+  }
 }
 
-// 3. Змейка с автопилотом (Smart Snake AI)
+// Вспомогательная проверка клетки для умной змейки
+bool isSnakeCellBlocked(int x, int y, const int8_t* sx, const int8_t* sy, int len) {
+  if (x < 1 || x > 30 || y < 3 || y > 14) return true;
+  for (int i = 0; i < len - 1; i++) {
+    if (sx[i] == x && sy[i] == y) return true;
+  }
+  return false;
+}
+
+// Подсчёт глубины свободного пространства через волновой обход (BFS)
+int countSnakeFreeSpace(int startX, int startY, const int8_t* sx, const int8_t* sy, int len) {
+  uint8_t visited[32][16] = {0};
+  int8_t qx[32], qy[32];
+  int head = 0, tail = 0;
+  qx[tail] = startX; qy[tail] = startY; tail++;
+  visited[startX][startY] = 1;
+  int count = 0;
+  const int dx[4] = { 1, -1, 0, 0 };
+  const int dy[4] = { 0, 0, 1, -1 };
+
+  while (head < tail && count < 28) {
+    int cx = qx[head], cy = qy[head];
+    head++;
+    count++;
+    for (int d = 0; d < 4; d++) {
+      int nx = cx + dx[d], ny = cy + dy[d];
+      if (nx < 1 || nx > 30 || ny < 3 || ny > 14) continue;
+      if (visited[nx][ny]) continue;
+      if (isSnakeCellBlocked(nx, ny, sx, sy, len)) continue;
+      visited[nx][ny] = 1;
+      if (tail < 32) {
+        qx[tail] = nx; qy[tail] = ny; tail++;
+      }
+    }
+  }
+  return count;
+}
+
+// 3. Умная Змейка с обходом тупиков (BFS Space Evaluation)
 void runSaverSnake() {
-  static int8_t sx[32], sy[32];
+  static int8_t sx[40], sy[40];
   static int len = 5, ax = 16, ay = 8;
   static bool init = false;
   static unsigned long lastStep = 0;
@@ -3425,85 +3504,133 @@ void runSaverSnake() {
   if (!init) {
     len = 5;
     for (int i = 0; i < len; i++) { sx[i] = 10 - i; sy[i] = 8; }
-    ax = random(2, 29); ay = random(3, 14);
+    ax = random(2, 29); ay = random(4, 14);
     init = true;
   }
-  if (millis() - lastStep > 80) {
+
+  if (millis() - lastStep > 75) {
     lastStep = millis();
-    int dx[4] = { 1, -1, 0, 0 }, dy[4] = { 0, 0, 1, -1 };
-    int bestD = -1, bestDist = 9999;
+    const int dx[4] = { 1, -1, 0, 0 };
+    const int dy[4] = { 0, 0, 1, -1 };
+
+    int bestD = -1;
+    int bestScore = -99999;
+
     for (int d = 0; d < 4; d++) {
-      int nx = sx[0] + dx[d], ny = sy[0] + dy[d];
-      if (nx < 1 || nx > 30 || ny < 3 || ny > 14) continue;
-      bool hit = false;
-      for (int i = 0; i < len; i++) if (sx[i] == nx && sy[i] == ny) hit = true;
-      if (hit) continue;
-      int dist = abs(nx - ax) + abs(ny - ay);
-      if (dist < bestDist) { bestDist = dist; bestD = d; }
+      int nx = sx[0] + dx[d];
+      int ny = sy[0] + dy[d];
+      if (isSnakeCellBlocked(nx, ny, sx, sy, len)) continue;
+
+      int freeCells = countSnakeFreeSpace(nx, ny, sx, sy, len);
+      int distToApple = abs(nx - ax) + abs(ny - ay);
+
+      int score = (freeCells >= len) ? (1000 - distToApple * 10 + freeCells) : (freeCells * 20 - distToApple);
+      if (score > bestScore) {
+        bestScore = score;
+        bestD = d;
+      }
     }
+
     if (bestD < 0) { init = false; return; }
-    int nx = sx[0] + dx[bestD], ny = sy[0] + dy[bestD];
+
+    int nx = sx[0] + dx[bestD];
+    int ny = sy[0] + dy[bestD];
+
     if (nx == ax && ny == ay) {
-      if (len < 30) len++;
-      ax = random(2, 29); ay = random(3, 14);
+      if (len < 36) len++;
+      for (int attempt = 0; attempt < 25; attempt++) {
+        int tx = random(2, 29), ty = random(4, 14);
+        if (!isSnakeCellBlocked(tx, ty, sx, sy, len)) {
+          ax = tx; ay = ty;
+          break;
+        }
+      }
     }
-    for (int i = len - 1; i > 0; i--) { sx[i] = sx[i - 1]; sy[i] = sy[i - 1]; }
-    sx[0] = nx; sy[0] = ny;
+
+    for (int i = len - 1; i > 0; i--) {
+      sx[i] = sx[i - 1];
+      sy[i] = sy[i - 1];
+    }
+    sx[0] = nx;
+    sy[0] = ny;
   }
+
   display.fillCircle(ax * 4 + 2, ay * 4 + 2, 2, C_WHITE);
+  display.drawPixel(ax * 4 + 2, ay * 4 - 1, C_WHITE);
+
   for (int i = 0; i < len; i++) {
-    display.fillRect(sx[i] * 4, sy[i] * 4, 3, 3, C_WHITE);
+    if (i == 0) display.fillRoundRect(sx[i] * 4, sy[i] * 4, 4, 4, 1, C_WHITE);
+    else display.fillRect(sx[i] * 4, sy[i] * 4, 3, 3, C_WHITE);
   }
 }
 
 // =========================================================================
-// ПРОШИВКА AGUSHA V6.2 — БЛОК 15Б ИЗ 20: СКРИНСЕЙВЕРЫ (2/2, OLED 128x64)
+// ПРОШИВКА AGUSHA V6.3 — БЛОК 15Б (ЧАСТЬ 1/2): УМНЫЙ ДИНОЗАВР И ТЕТРИС
 // =========================================================================
-// 4. Динозаврик Google (Dino Runner AI для OLED 128x64)
+// 4. Умный Динозаврик Google (Dino Runner AI с расчётом скорости и птеродактилями)
 void runSaverGameOfLife() {
-  static float dinoY = 44, vy = 0;
-  static float cacX = 128;
-  static int cacW = 6, cacH = 12, score = 0;
+  static float dinoY = 44.0f, vy = 0.0f;
+  static float obsX = 128.0f;
+  static int obsW = 6, obsH = 12, obsType = 0, score = 0;
   const int groundY = 58;
 
-  // Автопилот: прыжок перед приближающимся кактусом
-  if (dinoY >= groundY - 14 && cacX > 18 && cacX < 46) {
-    vy = -5.6;
+  float speed = 2.4f + min(1.4f, (float)score * 0.03f);
+  // Расчёт безопасной дистанции прыжка под текущую скорость и ширину препятствия
+  float jumpTriggerDist = 18.0f + speed * 8.5f + obsW * 0.6f;
+
+  if (dinoY >= groundY - 14 && obsType == 0 && obsX > 18.0f && obsX < jumpTriggerDist) {
+    vy = -5.7f;
   }
 
-  vy += 0.42;
+  vy += 0.44f;
   dinoY += vy;
   if (dinoY >= groundY - 14) {
     dinoY = groundY - 14;
-    vy = 0;
+    vy = 0.0f;
   }
 
-  cacX -= 2.3;
-  if (cacX < -12) {
-    cacX = 128 + random(10, 45);
-    cacW = random(5, 9);
-    cacH = random(10, 16);
+  obsX -= speed;
+  if (obsX < -14.0f) {
+    obsX = 128.0f + random(12, 42);
+    obsType = (score > 4 && random(0, 4) == 0) ? 1 : 0; // Иногда летит высокий птеродактиль
+    if (obsType == 0) {
+      obsW = random(5, 11);
+      obsH = random(9, 15);
+    } else {
+      obsW = 10;
+      obsH = 6;
+    }
     score = (score + 1) % 999;
   }
 
-  // Линия земли
+  // Линия земли и бегущая пыль
   display.drawFastHLine(2, groundY, 124, C_WHITE);
-  int dustX = 128 - ((millis() / 10) % 128);
-  display.drawFastHLine(dustX, groundY + 2, 4, C_WHITE);
+  int dustX = 128 - ((millis() / 9) % 128);
+  display.drawFastHLine(dustX, groundY + 2, 5, C_WHITE);
 
-  // Кактус
-  int cx = (int)cacX;
-  display.fillRect(cx, groundY - cacH, cacW, cacH, C_WHITE);
-  display.fillRect(cx - 2, groundY - cacH + 3, 2, 5, C_WHITE);
-  display.fillRect(cx + cacW, groundY - cacH + 5, 2, 4, C_WHITE);
+  int cx = (int)obsX;
+  if (obsType == 0) {
+    // Кактус
+    display.fillRect(cx, groundY - obsH, obsW, obsH, C_WHITE);
+    display.fillRect(cx - 2, groundY - obsH + 3, 2, 5, C_WHITE);
+    display.fillRect(cx + obsW, groundY - obsH + 5, 2, 4, C_WHITE);
+  } else {
+    // Птеродактиль сверху (динозавр пробегает под ним)
+    int py = 32;
+    bool wingUp = ((millis() / 140) % 2 == 0);
+    display.fillRect(cx + 2, py + 2, 7, 3, C_WHITE);
+    display.drawPixel(cx, py + 3, C_WHITE);
+    if (wingUp) display.fillTriangle(cx + 3, py + 2, cx + 7, py + 2, cx + 5, py - 3, C_WHITE);
+    else        display.fillTriangle(cx + 3, py + 5, cx + 7, py + 5, cx + 5, py + 9, C_WHITE);
+  }
 
   // Динозаврик (14x14)
   int dx = 16, dy = (int)dinoY;
-  display.fillRect(dx + 4, dy, 8, 6, C_WHITE);       // Голова
-  display.drawPixel(dx + 9, dy + 1, C_BG);           // Глаз
-  display.fillRect(dx + 2, dy + 5, 7, 7, C_WHITE);   // Туловище
-  display.drawLine(dx - 1, dy + 7, dx + 2, dy + 10, C_WHITE); // Хвост
-  bool step = ((millis() / 110) % 2 == 0);
+  display.fillRect(dx + 4, dy, 8, 6, C_WHITE);
+  display.drawPixel(dx + 9, dy + 1, C_BG);
+  display.fillRect(dx + 2, dy + 5, 7, 7, C_WHITE);
+  display.drawLine(dx - 1, dy + 7, dx + 2, dy + 10, C_WHITE);
+  bool step = ((millis() / 100) % 2 == 0);
   if (dinoY < groundY - 15 || step) {
     display.drawFastVLine(dx + 3, dy + 12, 3, C_WHITE);
     display.drawFastVLine(dx + 7, dy + 12, 2, C_WHITE);
@@ -3519,23 +3646,120 @@ void runSaverGameOfLife() {
   display.print(score);
 }
 
-// 5. Авто-Тетрис (Auto Tetris Bot для 128x64)
+// 5. Умный Тетрис (7 фигур, повороты и оценка лучшей позиции)
+const uint16_t TETRIS_SHAPES[7][4] = {
+  { 0x0F00, 0x2222, 0x00F0, 0x4444 }, // I
+  { 0x6600, 0x6600, 0x6600, 0x6600 }, // O
+  { 0x0E40, 0x4C40, 0x4E00, 0x4640 }, // T
+  { 0x0E80, 0xC440, 0x2E00, 0x4460 }, // L
+  { 0x0E20, 0x44C0, 0x8E00, 0x6440 }, // J
+  { 0x06C0, 0x8C40, 0x06C0, 0x8C40 }, // S
+  { 0x0C60, 0x4C80, 0x0C60, 0x4C80 }  // Z
+};
+
+bool tetrisCollides(const uint8_t well[12][10], int piece, int rot, int px, int py) {
+  uint16_t mask = TETRIS_SHAPES[piece][rot & 3];
+  for (int r = 0; r < 4; r++) {
+    for (int c = 0; c < 4; c++) {
+      if (mask & (0x8000 >> (r * 4 + c))) {
+        int wx = px + c;
+        int wy = py + r;
+        if (wx < 0 || wx >= 10 || wy >= 12) return true;
+        if (wy >= 0 && well[wy][wx]) return true;
+      }
+    }
+  }
+  return false;
+}
+
 void runSaverTetris() {
   static uint8_t well[12][10];
-  static int curX = 4, curY = 0, targetX = 4;
-  static unsigned long lastDrop = 0;
+  static int curPiece = 0, curRot = 0, curX = 3, curY = 0;
+  static int targetRot = 0, targetX = 3;
+  static bool needNewPiece = true;
+  static unsigned long lastStep = 0;
 
-  if (millis() - lastDrop > 80) {
-    lastDrop = millis();
-    if (curX < targetX) curX++;
-    else if (curX > targetX) curX--;
+  if (needNewPiece) {
+    curPiece = random(0, 7);
+    curRot = 0;
+    curX = 3;
+    curY = 0;
+    needNewPiece = false;
 
-    if (curY + 2 >= 12 || well[curY + 2][curX] || well[curY + 2][min(9, curX + 1)]) {
-      well[curY][curX] = 1;
-      well[curY][min(9, curX + 1)] = 1;
-      well[curY + 1][curX] = 1;
-      well[curY + 1][min(9, curX + 1)] = 1;
+    // Перебираем все 4 поворота и все горизонтальные позиции
+    int bestScore = -999999;
+    targetRot = 0;
+    targetX = 3;
 
+    for (int rot = 0; rot < 4; rot++) {
+      for (int x = -2; x < 10; x++) {
+        if (tetrisCollides(well, curPiece, rot, x, 0)) continue;
+        int y = 0;
+        while (!tetrisCollides(well, curPiece, rot, x, y + 1)) y++;
+
+        uint8_t temp[12][10];
+        memcpy(temp, well, sizeof(temp));
+        uint16_t mask = TETRIS_SHAPES[curPiece][rot];
+        for (int r = 0; r < 4; r++) {
+          for (int c = 0; c < 4; c++) {
+            if (mask & (0x8000 >> (r * 4 + c))) {
+              int wy = y + r, wx = x + c;
+              if (wy >= 0 && wy < 12 && wx >= 0 && wx < 10) temp[wy][wx] = 1;
+            }
+          }
+        }
+
+        int linesCleared = 0;
+        for (int r = 0; r < 12; r++) {
+          bool full = true;
+          for (int c = 0; c < 10; c++) if (!temp[r][c]) full = false;
+          if (full) linesCleared++;
+        }
+
+        int holes = 0, aggHeight = 0;
+        for (int c = 0; c < 10; c++) {
+          bool blockFound = false;
+          for (int r = 0; r < 12; r++) {
+            if (temp[r][c]) {
+              if (!blockFound) { aggHeight += (12 - r); blockFound = true; }
+            } else if (blockFound) {
+              holes++;
+            }
+          }
+        }
+
+        int score = linesCleared * 120 - aggHeight * 4 - holes * 28 + y * 3;
+        if (score > bestScore) {
+          bestScore = score;
+          targetRot = rot;
+          targetX = x;
+        }
+      }
+    }
+  }
+
+  if (millis() - lastStep > 70) {
+    lastStep = millis();
+    if (curRot != targetRot) {
+      int nextRot = (curRot + 1) & 3;
+      if (!tetrisCollides(well, curPiece, nextRot, curX, curY)) curRot = nextRot;
+    }
+    if (curX < targetX && !tetrisCollides(well, curPiece, curRot, curX + 1, curY)) curX++;
+    else if (curX > targetX && !tetrisCollides(well, curPiece, curRot, curX - 1, curY)) curX--;
+
+    if (!tetrisCollides(well, curPiece, curRot, curX, curY + 1)) {
+      curY++;
+    } else {
+      uint16_t mask = TETRIS_SHAPES[curPiece][curRot];
+      for (int r = 0; r < 4; r++) {
+        for (int c = 0; c < 4; c++) {
+          if (mask & (0x8000 >> (r * 4 + c))) {
+            int wy = curY + r, wx = curX + c;
+            if (wy >= 0 && wy < 12 && wx >= 0 && wx < 10) well[wy][wx] = 1;
+          }
+        }
+      }
+      // Удаляем заполненные линии
       for (int r = 11; r >= 0; r--) {
         bool full = true;
         for (int c = 0; c < 10; c++) if (!well[r][c]) full = false;
@@ -3545,20 +3769,11 @@ void runSaverTetris() {
           r++;
         }
       }
-      bool topFull = false;
-      for (int c = 0; c < 10; c++) if (well[2][c]) topFull = true;
-      if (topFull) memset(well, 0, sizeof(well));
-
-      curY = 0; curX = 4;
-      int bestCol = 0, lowestRow = -1;
-      for (int c = 0; c < 9; c++) {
-        int rFree = 0;
-        while (rFree < 11 && !well[rFree + 1][c] && !well[rFree + 1][c + 1]) rFree++;
-        if (rFree > lowestRow) { lowestRow = rFree; bestCol = c; }
+      // Очистка при достижении верха
+      for (int c = 0; c < 10; c++) {
+        if (well[1][c]) { memset(well, 0, sizeof(well)); break; }
       }
-      targetX = bestCol;
-    } else {
-      curY++;
+      needNewPiece = true;
     }
   }
 
@@ -3569,24 +3784,82 @@ void runSaverTetris() {
       if (well[r][c]) display.fillRect(ox + c * 4, oy + r * 4, 3, 3, C_WHITE);
     }
   }
-  display.fillRect(ox + curX * 4, oy + curY * 4, 7, 7, C_WHITE);
+  uint16_t mask = TETRIS_SHAPES[curPiece][curRot];
+  for (int r = 0; r < 4; r++) {
+    for (int c = 0; c < 4; c++) {
+      if (mask & (0x8000 >> (r * 4 + c))) {
+        int wy = curY + r, wx = curX + c;
+        if (wy >= 0 && wy < 12 && wx >= 0 && wx < 10) {
+          display.fillRect(ox + wx * 4, oy + wy * 4, 3, 3, C_WHITE);
+        }
+      }
+    }
+  }
 }
-
-// 6. Понг двух ИИ (Cyber Pong для 128x64)
+// =========================================================================
+// ПРОШИВКА AGUSHA V6.3 — БЛОК 15Б (ЧАСТЬ 2/2): УМНЫЙ ПОНГ, 3D-КУБ И ДИСПЕТЧЕР
+// =========================================================================
+// 6. Умный Понг двух ИИ (прогноз отскоков от бортов + угловые удары)
 void runSaverPong() {
-  static float bx = 64, by = 36, vx = 1.9, vy = 1.2, p1 = 30, p2 = 30;
+  static float bx = 64.0f, by = 36.0f, vx = 2.1f, vy = 1.3f;
+  static float p1 = 30.0f, p2 = 30.0f;
+  static float aimOff1 = 0.0f, aimOff2 = 0.0f;
   static int s1 = 0, s2 = 0;
 
-  if (vx < 0) p1 += (by - 7 - p1) * 0.16;
-  else        p2 += (by - 7 - p2) * 0.16;
-  p1 = constrain(p1, 12, 48); p2 = constrain(p2, 12, 48);
+  // Прогнозируем точку прилёта мяча по оси Y для левой или правой ракетки
+  float targetY1 = 30.0f;
+  float targetY2 = 30.0f;
 
-  bx += vx; by += vy;
-  if (by <= 12 || by >= 61) vy = -vy;
-  if (bx <= 8 && by >= p1 - 2 && by <= p1 + 16 && vx < 0) { vx = -vx; vy += random(-10, 11) * 0.08; }
-  if (bx >= 120 && by >= p2 - 2 && by <= p2 + 16 && vx > 0) { vx = -vx; vy += random(-10, 11) * 0.08; }
-  if (bx < 2) { s2++; bx = 64; by = 36; vx = 1.9; }
-  if (bx > 126) { s1++; bx = 64; by = 36; vx = -1.9; }
+  if (vx < 0.0f) {
+    float sx = bx, sy = by, svy = vy;
+    while (sx > 8.0f) {
+      sx += vx;
+      sy += svy;
+      if (sy <= 12.0f) { sy = 12.0f; svy = -svy; }
+      if (sy >= 61.0f) { sy = 61.0f; svy = -svy; }
+    }
+    targetY1 = sy - 7.0f + aimOff1;
+    targetY2 = 30.0f;
+  } else {
+    float sx = bx, sy = by, svy = vy;
+    while (sx < 120.0f) {
+      sx += vx;
+      sy += svy;
+      if (sy <= 12.0f) { sy = 12.0f; svy = -svy; }
+      if (sy >= 61.0f) { sy = 61.0f; svy = -svy; }
+    }
+    targetY2 = sy - 7.0f + aimOff2;
+    targetY1 = 30.0f;
+  }
+
+  float d1 = constrain(targetY1, 12.0f, 48.0f) - p1;
+  float d2 = constrain(targetY2, 12.0f, 48.0f) - p2;
+  float maxPadSpd = 2.6f;
+  p1 += constrain(d1, -maxPadSpd, maxPadSpd);
+  p2 += constrain(d2, -maxPadSpd, maxPadSpd);
+
+  bx += vx;
+  by += vy;
+  if (by <= 12.0f) { by = 12.0f; vy = fabs(vy); }
+  if (by >= 61.0f) { by = 61.0f; vy = -fabs(vy); }
+
+  if (bx <= 8.0f && by >= p1 - 2.0f && by <= p1 + 16.0f && vx < 0.0f) {
+    vx = fabs(vx);
+    float hitNorm = (by - (p1 + 7.0f)) / 7.0f;
+    vy = hitNorm * 2.1f;
+    if (fabs(vy) < 0.6f) vy = (vy >= 0 ? 0.7f : -0.7f);
+    aimOff1 = random(-4, 5);
+  }
+  if (bx >= 120.0f && by >= p2 - 2.0f && by <= p2 + 16.0f && vx > 0.0f) {
+    vx = -fabs(vx);
+    float hitNorm = (by - (p2 + 7.0f)) / 7.0f;
+    vy = hitNorm * 2.1f;
+    if (fabs(vy) < 0.6f) vy = (vy >= 0 ? 0.7f : -0.7f);
+    aimOff2 = random(-4, 5);
+  }
+
+  if (bx < 2.0f)  { s2++; bx = 64.0f; by = 36.0f; vx = 2.1f; vy = (random(0, 2) ? 1.2f : -1.2f); }
+  if (bx > 126.0f){ s1++; bx = 64.0f; by = 36.0f; vx = -2.1f; vy = (random(0, 2) ? 1.2f : -1.2f); }
   if (s1 > 9 || s2 > 9) { s1 = 0; s2 = 0; }
 
   for (int y = 12; y < 63; y += 6) display.drawFastVLine(64, y, 3, C_WHITE);
@@ -3600,8 +3873,8 @@ void runSaverPong() {
 
 // 7. 3D-Куб в пространстве (Wireframe 3D Cube для 128x64)
 void runSaver3DCube() {
-  float a = millis() / 700.0;
-  float b = millis() / 1100.0;
+  float a = millis() / 700.0f;
+  float b = millis() / 1100.0f;
   float v[8][3] = {
     {-1,-1,-1},{1,-1,-1},{1,1,-1},{-1,1,-1},
     {-1,-1, 1},{1,-1, 1},{1,1, 1},{-1,1, 1}
@@ -3612,9 +3885,9 @@ void runSaver3DCube() {
     float x1 = x * cos(a) - z * sin(a);
     float z1 = x * sin(a) + z * cos(a);
     float y2 = y * cos(b) - z1 * sin(b);
-    float z2 = y * sin(b) + z1 * cos(b) + 3.4;
-    px[i] = 64 + (int)((x1 * 64.0) / z2);
-    py[i] = 36 + (int)((y2 * 64.0) / z2);
+    float z2 = y * sin(b) + z1 * cos(b) + 3.4f;
+    px[i] = 64 + (int)((x1 * 64.0f) / z2);
+    py[i] = 36 + (int)((y2 * 64.0f) / z2);
   }
   const int e[12][2] = {{0,1},{1,2},{2,3},{3,0},{4,5},{5,6},{6,7},{7,4},{0,4},{1,5},{2,6},{3,7}};
   for (int i = 0; i < 12; i++) {
@@ -3630,7 +3903,6 @@ void drawScreensaverMode() {
   if (screensaverType >= totalSavers || screensaverType < 0) {
     screensaverType = getNextUniqueSaver(totalSavers);
   }
-  // Смена умного скринсейвера раз в 2 минуты (120000 мс) без повторов
   if (now - lastScreensaverSwitch > 120000UL) {
     lastScreensaverSwitch = now;
     screensaverType = getNextUniqueSaver(totalSavers);
@@ -3645,7 +3917,6 @@ void drawScreensaverMode() {
   else if (screensaverType == 6) runSaverPong();
   else if (screensaverType == 7) runSaver3DCube();
   else {
-    // 9-й праздничный экран в государственные праздники и день рождения Agusha (06.07)
     u8g2_for_adafruit_gfx.setFont(u8g2_font_6x12_t_cyrillic);
     u8g2_for_adafruit_gfx.setFontMode(1);
     u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
@@ -3662,7 +3933,7 @@ void drawScreensaverMode() {
     for (int b = 0; b < 3; b++) {
       int fx = 24 + b * 40, fy = 22 + (b % 2) * 5;
       for (int a = 0; a < 8; a++) {
-        float ang = a * 0.785;
+        float ang = a * 0.785f;
         display.drawPixel(fx + (int)(cos(ang) * fwPhase), fy + (int)(sin(ang) * fwPhase), C_WHITE);
       }
     }
@@ -3684,6 +3955,7 @@ void drawScreensaverMode() {
     u8g2_for_adafruit_gfx.setCursor(66, 9); u8g2_for_adafruit_gfx.print(saverDateStr);
   }
 }
+
 
 // =========================================================================
 // ПРОШИВКА AGUSHA V6.2 — БЛОК 16.1 ИЗ 20: ВЕБ-ПУЛЬТ В PROGMEM (1/2)
