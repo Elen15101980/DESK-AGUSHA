@@ -3459,43 +3459,64 @@ void runSaverSnake() {
 // =========================================================================
 // ПРОШИВКА AGUSHA V6.2 — БЛОК 15Б ИЗ 20: СКРИНСЕЙВЕРЫ (2/2, OLED 128x64)
 // =========================================================================
-// 4. Игра «Жизнь» Конвея (Conway's Game of Life для 128x64)
+// 4. Динозаврик Google (Dino Runner AI для OLED 128x64)
 void runSaverGameOfLife() {
-  static uint8_t grid[13][32];
-  static bool init = false;
-  static unsigned long lastGen = 0;
-  static int genCnt = 0;
+  static float dinoY = 44, vy = 0;
+  static float cacX = 128;
+  static int cacW = 6, cacH = 12, score = 0;
+  const int groundY = 58;
 
-  if (!init || genCnt > 150) {
-    for (int r = 0; r < 13; r++)
-      for (int c = 0; c < 32; c++) grid[r][c] = (random(0, 100) < 28) ? 1 : 0;
-    genCnt = 0; init = true;
+  // Автопилот: прыжок перед приближающимся кактусом
+  if (dinoY >= groundY - 14 && cacX > 18 && cacX < 46) {
+    vy = -5.6;
   }
-  if (millis() - lastGen > 140) {
-    lastGen = millis();
-    uint8_t nextG[13][32];
-    int alive = 0;
-    for (int r = 0; r < 13; r++) {
-      for (int c = 0; c < 32; c++) {
-        int n = 0;
-        for (int dr = -1; dr <= 1; dr++) {
-          for (int dc = -1; dc <= 1; dc++) {
-            if (dr == 0 && dc == 0) continue;
-            int rr = (r + dr + 13) % 13, cc = (c + dc + 32) % 32;
-            n += grid[rr][cc];
-          }
-        }
-        nextG[r][c] = (grid[r][c] ? (n == 2 || n == 3) : (n == 3)) ? 1 : 0;
-        alive += nextG[r][c];
-      }
-    }
-    memcpy(grid, nextG, sizeof(grid));
-    genCnt++;
-    if (alive < 8) genCnt = 999;
+
+  vy += 0.42;
+  dinoY += vy;
+  if (dinoY >= groundY - 14) {
+    dinoY = groundY - 14;
+    vy = 0;
   }
-  for (int r = 0; r < 13; r++)
-    for (int c = 0; c < 32; c++)
-      if (grid[r][c]) display.fillRect(c * 4, 11 + r * 4, 3, 3, C_WHITE);
+
+  cacX -= 2.3;
+  if (cacX < -12) {
+    cacX = 128 + random(10, 45);
+    cacW = random(5, 9);
+    cacH = random(10, 16);
+    score = (score + 1) % 999;
+  }
+
+  // Линия земли
+  display.drawFastHLine(2, groundY, 124, C_WHITE);
+  int dustX = 128 - ((millis() / 10) % 128);
+  display.drawFastHLine(dustX, groundY + 2, 4, C_WHITE);
+
+  // Кактус
+  int cx = (int)cacX;
+  display.fillRect(cx, groundY - cacH, cacW, cacH, C_WHITE);
+  display.fillRect(cx - 2, groundY - cacH + 3, 2, 5, C_WHITE);
+  display.fillRect(cx + cacW, groundY - cacH + 5, 2, 4, C_WHITE);
+
+  // Динозаврик (14x14)
+  int dx = 16, dy = (int)dinoY;
+  display.fillRect(dx + 4, dy, 8, 6, C_WHITE);       // Голова
+  display.drawPixel(dx + 9, dy + 1, C_BG);           // Глаз
+  display.fillRect(dx + 2, dy + 5, 7, 7, C_WHITE);   // Туловище
+  display.drawLine(dx - 1, dy + 7, dx + 2, dy + 10, C_WHITE); // Хвост
+  bool step = ((millis() / 110) % 2 == 0);
+  if (dinoY < groundY - 15 || step) {
+    display.drawFastVLine(dx + 3, dy + 12, 3, C_WHITE);
+    display.drawFastVLine(dx + 7, dy + 12, 2, C_WHITE);
+  } else {
+    display.drawFastVLine(dx + 3, dy + 12, 2, C_WHITE);
+    display.drawFastVLine(dx + 7, dy + 12, 3, C_WHITE);
+  }
+
+  display.setFont(NULL);
+  display.setTextSize(1);
+  display.setTextColor(C_WHITE);
+  display.setCursor(104, 14);
+  display.print(score);
 }
 
 // 5. Авто-Тетрис (Auto Tetris Bot для 128x64)
