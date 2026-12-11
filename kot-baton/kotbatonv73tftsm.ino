@@ -2744,94 +2744,80 @@ void drawWeatherPage() {
 // =========================================================================
 // ПРОШИВКА KOT-BATON V7.4 — БЛОК 17 ИЗ 24: ЭКРАН 5 (КНБ) И ЭКРАН 6 (КАКТУС)
 // =========================================================================
-int rpsPlayerChoice = -1; // -1 = ожидание нажатия после входа на экран
-int rpsBotChoice = -1;
-int rpsScoreYou = 0;
-int rpsScoreBot = 0;
-String rpsResultText = "Нажми для игры!";
+int rpsChoice = -1; // -1 = ожидание нажатия после перехода на экран
+bool rpsSpinning = false;
+unsigned long rpsSpinStart = 0;
 
 void startRpsGame() {
-  rpsPlayerChoice = random(0, 3);
-  rpsBotChoice = random(0, 3);
-  if (rpsPlayerChoice == rpsBotChoice) {
-    rpsResultText = "Ничья!";
-    playTapSound();
-  } else if ((rpsPlayerChoice == 0 && rpsBotChoice == 1) ||
-             (rpsPlayerChoice == 1 && rpsBotChoice == 2) ||
-             (rpsPlayerChoice == 2 && rpsBotChoice == 0)) {
-    rpsScoreYou++;
-    rpsResultText = "Ты победил!";
-    playHappySound();
-  } else {
-    rpsScoreBot++;
-    rpsResultText = "Кот выиграл!";
-    playNote(330, 140);
-  }
-}
-
-void drawRpsIcon(int choice, int cx, int cy, uint16_t col) {
-  display.drawCircle(cx, cy, 34, col);
-  display.drawCircle(cx, cy, 32, col);
-  const unsigned char* bmp = bmp_rock;
-  if (choice == 1) bmp = bmp_scissors;
-  else if (choice == 2) bmp = bmp_paper;
-  display.drawBitmap(cx - 12, cy - 12, bmp, 24, 24, col);
+  rpsSpinning = true;
+  rpsSpinStart = millis();
+  rpsChoice = random(0, 3);
 }
 
 void drawRpsPage() {
+  unsigned long now = millis();
   display.fillScreen(C_BG);
-  display.fillRoundRect(8, 6, 224, 32, 8, C_DARK_CARD);
-  u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
-  u8g2_for_adafruit_gfx.setForegroundColor(C_YELLOW);
-  char scBuf[32];
-  snprintf(scBuf, sizeof(scBuf), "СЧЁТ: ТЫ %d : %d КОТ", rpsScoreYou, rpsScoreBot);
-  int sw = u8g2_for_adafruit_gfx.getUTF8Width(scBuf);
-  u8g2_for_adafruit_gfx.setCursor((240 - sw) / 2, 27);
-  u8g2_for_adafruit_gfx.print(scBuf);
 
-  if (rpsPlayerChoice < 0) {
+  display.fillRoundRect(8, 6, 224, 34, 8, C_DARK_CARD);
+  u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
+  u8g2_for_adafruit_gfx.setForegroundColor(C_YELLOW);
+  u8g2_for_adafruit_gfx.setCursor(32, 30);
+  u8g2_for_adafruit_gfx.print("КАМЕНЬ-НОЖНИЦЫ");
+
+  if (rpsChoice < 0) {
+    display.drawCircle(120, 114, 46, C_CYAN);
+    display.drawCircle(120, 114, 44, C_CYAN);
+    display.drawBitmap(108, 102, bmp_rock, 24, 24, C_CYAN);
+
     u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
-    u8g2_for_adafruit_gfx.setForegroundColor(C_CYAN);
-    u8g2_for_adafruit_gfx.setCursor(36, 98);
-    u8g2_for_adafruit_gfx.print("КАМЕНЬ-НОЖН.");
-    u8g2_for_adafruit_gfx.setCursor(78, 124);
-    u8g2_for_adafruit_gfx.print("БУМАГА");
+    u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
+    u8g2_for_adafruit_gfx.setCursor(44, 188);
+    u8g2_for_adafruit_gfx.print("Готов к игре!");
+
     u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
-    u8g2_for_adafruit_gfx.setForegroundColor(C_LIGHT);
-    u8g2_for_adafruit_gfx.setCursor(22, 168);
-    u8g2_for_adafruit_gfx.print("1 тап — сыграть раунд");
+    u8g2_for_adafruit_gfx.setForegroundColor(C_GRAY);
+    u8g2_for_adafruit_gfx.setCursor(22, 226);
+    u8g2_for_adafruit_gfx.print("1 тап — начать раунд");
     return;
   }
 
-  const char* names[3] = { "Камень", "Ножн.", "Бумага" };
-  u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
-  u8g2_for_adafruit_gfx.setForegroundColor(C_CYAN);
-  u8g2_for_adafruit_gfx.setCursor(44, 58);
-  u8g2_for_adafruit_gfx.print("ТЫ");
-  u8g2_for_adafruit_gfx.setForegroundColor(C_PINK);
-  u8g2_for_adafruit_gfx.setCursor(164, 58);
-  u8g2_for_adafruit_gfx.print("КОТ");
+  int displayItem = rpsChoice;
+  if (rpsSpinning) {
+    unsigned long elapsed = now - rpsSpinStart;
+    if (elapsed < 1000UL) {
+      displayItem = (elapsed / 120) % 3;
+      static int lastRpsTick = -1;
+      if (displayItem != lastRpsTick) {
+        lastRpsTick = displayItem;
+        playNote(600 + displayItem * 200, 20);
+      }
+    } else {
+      rpsSpinning = false;
+      playHappySound();
+    }
+  }
 
-  drawRpsIcon(rpsPlayerChoice, 62, 102, C_CYAN);
-  drawRpsIcon(rpsBotChoice, 178, 102, C_PINK);
+  const unsigned char* bmp = (displayItem == 1) ? bmp_scissors : (displayItem == 2 ? bmp_paper : bmp_rock);
+  uint16_t itemCol = (displayItem == 1) ? C_PINK : (displayItem == 2 ? C_GREEN : C_CYAN);
+  String label = (displayItem == 1) ? "НОЖНИЦЫ" : (displayItem == 2 ? "БУМАГА" : "КАМЕНЬ");
 
-  u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
-  u8g2_for_adafruit_gfx.setCursor(34, 152);
-  u8g2_for_adafruit_gfx.print(names[rpsPlayerChoice]);
-  u8g2_for_adafruit_gfx.setCursor(150, 152);
-  u8g2_for_adafruit_gfx.print(names[rpsBotChoice]);
+  display.fillCircle(120, 106, 48, C_DARK_CARD);
+  display.drawCircle(120, 106, 48, itemCol);
+  display.drawCircle(120, 106, 46, itemCol);
+  display.drawBitmap(108, 94, bmp, 24, 24, itemCol);
 
-  display.fillRoundRect(12, 166, 216, 36, 10, C_DARK_CARD);
   u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
-  u8g2_for_adafruit_gfx.setForegroundColor(C_YELLOW);
-  int rw = u8g2_for_adafruit_gfx.getUTF8Width(rpsResultText.c_str());
-  u8g2_for_adafruit_gfx.setCursor((240 - rw) / 2, 190);
-  u8g2_for_adafruit_gfx.print(rpsResultText);
+  u8g2_for_adafruit_gfx.setForegroundColor(rpsSpinning ? C_YELLOW : itemCol);
+  String showTxt = rpsSpinning ? "Думаю..." : label;
+  int tw = u8g2_for_adafruit_gfx.getUTF8Width(showTxt.c_str());
+  u8g2_for_adafruit_gfx.setCursor((240 - tw) / 2, 184);
+  u8g2_for_adafruit_gfx.print(showTxt);
 
+  display.drawFastHLine(12, 202, 216, C_GRAY);
   u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
-  u8g2_for_adafruit_gfx.setForegroundColor(C_GRAY);
-  u8g2_for_adafruit_gfx.setCursor(28, 228);
-  u8g2_for_adafruit_gfx.print("1 тап — новый раунд");
+  u8g2_for_adafruit_gfx.setForegroundColor(C_LIGHT);
+  u8g2_for_adafruit_gfx.setCursor(32, 226);
+  u8g2_for_adafruit_gfx.print("1 тап — играть ещё");
 }
 
 // ЦИФРОВОЙ КАКТУС В ГОРШКЕ
@@ -3007,6 +2993,7 @@ void drawCactusPage() {
   if (now < cactusMsgUntil) u8g2_for_adafruit_gfx.print(cactusStatusMsg);
   else u8g2_for_adafruit_gfx.print("1:Вода 2:Свет 3:Уход");
 }
+
 // =========================================================================
 // ПРОШИВКА KOT-BATON V7.4 — БЛОК 18 ИЗ 24: ЭКРАНЫ 8, 9, 10 (КУБИКИ И МОНЕТКА)
 // =========================================================================
@@ -4826,7 +4813,7 @@ void handleWebCmd() {
         dayInfoOffset = 0;
         sunSubPage = 0;
         if (p == 3) aiPageOpenedTime = now;
-        if (p == 5) rpsPlayerChoice = -1;
+        if (p == 5) { rpsChoice = -1; rpsSpinning = false; }
         if (p == 8) diceD6Spin = false;
         if (p == 9) coinSpin = false;
         if (p == 10) { polyDiceSpin = false; fortuneCookieActive = false; }
@@ -5214,7 +5201,7 @@ void handleTouchButton() {
     if (currentPage == 1)      clockSubMode = 0;
     else if (currentPage == 2) weatherSubPage = 0;
     else if (currentPage == 3) aiPageOpenedTime = now;
-    else if (currentPage == 5) rpsPlayerChoice = -1;
+    else if (currentPage == 5) { rpsChoice = -1; rpsSpinning = false; }
     else if (currentPage == 7) calMonthOffset = 0;
     else if (currentPage == 8) diceD6Spin = false;
     else if (currentPage == 9) coinSpin = false;
@@ -5309,6 +5296,7 @@ void setup() {
   lastUserInteraction = millis();
   lastAutoScreenTime = millis();
 }
+
 // =========================================================================
 // ПРОШИВКА KOT-BATON V7.4 — БЛОК 24.2: ГЛАВНЫЙ ЦИКЛ LOOP()
 // =========================================================================
