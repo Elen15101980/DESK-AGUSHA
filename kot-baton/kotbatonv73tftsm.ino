@@ -2084,13 +2084,15 @@ String askAiAssistant(String prompt, int timeoutMs, bool bypassCooldown = false,
         result.trim();
         if (result.isEmpty()) { lastAiError = "Пустой ответ ИИ"; return ""; }
         if (!allowThinking) {
-          result.replace("\n", " ");
-          result.replace("\r", " ");
-          result.replace("\"", "");
-          result.replace("*", "");
-          result.replace("#", "");
-          result.replace("_", " ");
-          while (result.indexOf("  ") >= 0) result.replace("  ", " ");
+          if (result.indexOf('[') < 0 || result.indexOf(']') < 0) {
+            result.replace("\n", " ");
+            result.replace("\r", " ");
+            result.replace("\"", "");
+            result.replace("*", "");
+            result.replace("#", "");
+            result.replace("_", " ");
+            while (result.indexOf("  ") >= 0) result.replace("  ", " ");
+          }
           result.trim();
         }
         lastAiError = "";
@@ -2185,7 +2187,7 @@ void fetchAiThought() {
   if (currentPage == 3) playHappySound();
 }
 // =========================================================================
-// ПРОШИВКА KOT-BATON V7.4 — БЛОК 14 ИЗ 24: ЭКРАН 3 (ЧАТ ИИ) И ЭКРАН 4 (АРТ)
+// ПРОШИВКА KOT-BATON V7.4 — БЛОК 14.1: ЭКРАН 3 (ЧАТ ИИ) И ПЕРЕМЕННЫЕ АРТА
 // =========================================================================
 unsigned long aiPageOpenedTime = 0;
 
@@ -2267,7 +2269,6 @@ void drawAiThoughtPage() {
   }
 }
 
-// 16 встроенных 16x16 пиксель-артов + генератор ИИ
 uint8_t aiCatGrid[16][16];
 bool hasAiCat = false;
 String artStatus = "PIXEL ART";
@@ -2296,11 +2297,9 @@ int getNextUniqueArtIdx() {
   lastShownArt = artBag[artBagPos++];
   return lastShownArt;
 }
-
 // =========================================================================
-// ПРОШИВКА KOT-BATON V7.4 — ЦВЕТНОЙ ПИКСЕЛЬ-АРТ 16x16 (8 ЦВЕТОВ)
+// ПРОШИВКА KOT-BATON V7.4 — БЛОК 14.2: ЦВЕТНОЙ ПИКСЕЛЬ-АРТ 16x16 И ИИ
 // =========================================================================
-// Коды цветов в aiCatGrid: 0=фон, 1=белый, 2=жёлтый, 3=оранжевый, 4=красный, 5=зелёный, 6=голубой, 7=розовый
 uint16_t getArtPaletteColor(uint8_t code) {
   switch (code) {
     case 1: return C_WHITE;
@@ -2389,11 +2388,10 @@ void fetchAiCatArt(String customSubject) {
     String prompt = "Create a clear, iconic 16x16 color pixel-art sprite of: \"" + targetSubj + "\". "
                     "Use ONLY these 8 characters: '.' (black bg), 'W' (white), 'Y' (yellow), 'O' (orange), "
                     "'R' (red), 'G' (green), 'C' (cyan), 'P' (pink). "
-                    "Center the object nicely with dark outlines or clear silhouette. "
+                    "Center the object nicely with clear silhouette. "
                     "Reply with ONLY a valid JSON array of 16 strings, each 16 chars long, e.g. [\"................\", ...]";
 
-    // allowThinking = true сохраняет переносы строк и кавычки JSON!
-    String body = askAiAssistant(prompt, 35000, true, 650, true);
+    String body = askAiAssistant(prompt, 35000, true, 800, false);
     int arrStart = body.indexOf('[');
     int arrEnd = body.lastIndexOf(']');
     if (arrStart >= 0 && arrEnd > arrStart) {
@@ -2448,6 +2446,7 @@ void drawAiArtPage() {
   u8g2_for_adafruit_gfx.setCursor(16, 228);
   u8g2_for_adafruit_gfx.print("1 тап — новый рисунок");
 }
+
 
 // =========================================================================
 // ПРОШИВКА KOT-BATON V7.4 — БЛОК 15 ИЗ 24: ЭКРАН 1 (ЧАСЫ) И ЭКРАН 7 (КАЛЕНДАРЬ)
