@@ -2230,13 +2230,19 @@ void drawAiThoughtPage() {
   u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
   drawWrappedUtf8(aiThought, 16, 72, 208, 23, 6);
 
-  u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
-  u8g2_for_adafruit_gfx.setForegroundColor(C_LIGHT);
-  u8g2_for_adafruit_gfx.setCursor(14, 226);
   if (lastAiError.length() > 0) {
+    u8g2_for_adafruit_gfx.setFont(u8g2_font_6x12_t_cyrillic);
     u8g2_for_adafruit_gfx.setForegroundColor(C_ORANGE);
-    u8g2_for_adafruit_gfx.print(lastAiError);
+    u8g2_for_adafruit_gfx.setCursor(10, 216);
+    u8g2_for_adafruit_gfx.print(lastAiError.substring(0, 36));
+    u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
+    u8g2_for_adafruit_gfx.setForegroundColor(C_LIGHT);
+    u8g2_for_adafruit_gfx.setCursor(14, 234);
+    u8g2_for_adafruit_gfx.print("1 тап — новая шутка");
   } else {
+    u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
+    u8g2_for_adafruit_gfx.setForegroundColor(C_LIGHT);
+    u8g2_for_adafruit_gfx.setCursor(14, 226);
     u8g2_for_adafruit_gfx.print("1 тап — новая шутка");
   }
 }
@@ -2388,6 +2394,7 @@ void drawAiArtPage() {
   u8g2_for_adafruit_gfx.setCursor(16, 228);
   u8g2_for_adafruit_gfx.print("1 тап — новый рисунок");
 }
+
 
 // =========================================================================
 // ПРОШИВКА KOT-BATON V7.4 — БЛОК 15 ИЗ 24: ЭКРАН 1 (ЧАСЫ) И ЭКРАН 7 (КАЛЕНДАРЬ)
@@ -5892,14 +5899,16 @@ void loop() {
     String q = pendingChatText;
     pendingChatText = "";
     String prompt = "Ты милый и остроумный настольный робот Кот-Батон. Ответь коротко (1-2 предложения, без смайлов и разметки) на сообщение: " + q;
-    String ans = askAiAssistant(prompt, 10000, true, 260, false);
+    String ans = askAiAssistant(prompt, 35000, true, 260, false);
     if (ans.length() > 0) {
       aiThought = ans;
       currentPage = 3;
       aiPageOpenedTime = millis();
       playHappySound();
-    } else if (lastAiError.length() > 0) {
-      aiThought = "Ошибка ИИ: " + lastAiError;
+    } else {
+      aiThought = String(FPSTR(offlineThoughtsList[getNextUniqueThoughtIdx()]));
+      currentPage = 3;
+      aiPageOpenedTime = millis();
     }
     pendingChatRequest = false;
     lastActivity = millis();
