@@ -1,18 +1,3 @@
-/*
- * =========================================================================
- * ПРОЕКТ: Умный настольный робот-помощник «Кот-Батон» (V7.4 M130T Family)
- * =========================================================================
- * ПЛАТА:   ESP32-C3 SuperMini + плата расширения (с разъёмом АКБ)
- * ЭКРАН:   M130T IPS TFT 1.3" 240x240, драйвер ST7789 (SPI без CS, штырями ВНИЗ)
- *          Пины: SCL=4, SDA=6, DC=3, RST=10, BLK=5, VCC=3.3V, GND=GND
- * ЗВУК:    Пьезоизлучатель / бузер (ШИМ ledcWriteTone, канал 1, 15 мелодий)
- *          Пины: (+) = GPIO 2, (-) = GND
- * УПРАВЛЕНИЕ: Сенсорная кнопка TTP223 (GPIO 7) + Веб-пульт (kotbaton.local)
- * БИБЛИОТЕКИ: Adafruit_GFX, Adafruit_ST7789, U8g2_for_Adafruit_GFX,
- *             Arduino_JSON
- * =========================================================================
- */
-
 // =========================================================================
 // ПРОШИВКА KOT-BATON V7.4 — БЛОК 1 ИЗ 24: БИБЛИОТЕКИ, ПИНЫ И ПРОТОТИПЫ
 // =========================================================================
@@ -88,8 +73,10 @@ void rollDicePoly(bool toggleType);
 void showWebAppAddressScreen();
 void fetchAiCatArt(String customSubject);
 void setupWebServerRoutes();
+void handleSingleTapAction();
 int getNextUniqueSaver(int totalSavers);
 bool smartConnectWiFi(bool silentBackground);
+
 // =========================================================================
 // ПРОШИВКА KOT-BATON V7.4 — БЛОК 2 ИЗ 24: БИТОВЫЕ ИКОНКИ (PROGMEM)
 // =========================================================================
@@ -1540,6 +1527,7 @@ void handleConfigOffline() {
   WiFi.softAPdisconnect(true);
   WiFi.mode(WIFI_OFF);
 }
+
 // =========================================================================
 // ПРОШИВКА KOT-BATON V7.4 — БЛОК 11.2: ПОДКЛЮЧЕНИЕ WI-FI И ЭКРАН IP
 // =========================================================================
@@ -1953,11 +1941,11 @@ bool refreshGigaChatToken(int timeoutMs) {
 
   WiFiClientSecure client;
   client.setInsecure();
-  client.setTimeout(12);
-  client.setHandshakeTimeout(12);
+  client.setTimeout(15);
+  client.setHandshakeTimeout(15);
   HTTPClient http;
   http.setReuse(false);
-  http.setTimeout(15000);
+  http.setTimeout(20000);
 
   String dot = ".", proto = "https"; proto += "://";
   String url = proto + "ngw" + dot + "devices" + dot + "sberbank" + dot + "ru:9443/api/v2/oauth";
@@ -2008,7 +1996,7 @@ String askAiAssistant(String prompt, int timeoutMs, bool bypassCooldown = false,
   if (!bypassCooldown && lastAiCallTime != 0 && now - lastAiCallTime < 2000UL) return "";
   lastAiCallTime = now;
 
-  int safeTimeout = max(timeoutMs, 18000);
+  int safeTimeout = max(timeoutMs, 35000);
   String dot = ".", proto = "https"; proto += "://";
   String apiUrl = "", apiModel = "";
   String authHeader = "Bearer " + aiApiKey;
@@ -2031,8 +2019,8 @@ String askAiAssistant(String prompt, int timeoutMs, bool bypassCooldown = false,
 
   WiFiClientSecure client;
   client.setInsecure();
-  client.setTimeout(15);
-  client.setHandshakeTimeout(12);
+  client.setTimeout(35);
+  client.setHandshakeTimeout(15);
   HTTPClient http;
   http.setReuse(false);
   http.setTimeout(safeTimeout);
@@ -2337,11 +2325,11 @@ void fetchAiCatArt(String customSubject) {
     int idx = random(0, 16);
     String targetSubj = customSubject.isEmpty() ? String(subjEn[idx]) : customSubject;
 
-    String prompt = "Think carefully about the silhouette, then draw a recognizable 16x16 monochrome pixel art icon of: " + targetSubj + ". " +
+    String prompt = "Draw a recognizable 16x16 monochrome pixel art icon of: " + targetSubj + ". " +
                     "Use '1' for white pixel and '0' for black background. " +
-                    "Put the final 256 digits strictly inside [ART] and [/ART] tags.";
+                    "Output ONLY 256 digits (16 rows of 16 chars) strictly inside [ART] and [/ART] tags, no extra text.";
 
-    String body = askAiAssistant(prompt, 12000, true, 900, true);
+    String body = askAiAssistant(prompt, 35000, true, 400, false);
     int startTag = body.lastIndexOf("[ART]");
     int endTag = body.lastIndexOf("[/ART]");
     if (startTag >= 0 && endTag > startTag) {
@@ -2397,6 +2385,7 @@ void drawAiArtPage() {
   u8g2_for_adafruit_gfx.setCursor(16, 228);
   u8g2_for_adafruit_gfx.print("1 тап — новый рисунок");
 }
+
 // =========================================================================
 // ПРОШИВКА KOT-BATON V7.4 — БЛОК 15 ИЗ 24: ЭКРАН 1 (ЧАСЫ) И ЭКРАН 7 (КАЛЕНДАРЬ)
 // =========================================================================
@@ -3871,12 +3860,19 @@ void drawLivePostcardPage() {
   display.fillRect(0, 110, 240, 55, sky3);
 
   if (dayPhase == 0) {
-    for (int s = 0; s < 24; s++) {
+    for (int s = 0; s < 26; s++) {
       int sx = (s * 47 + 13) % 232 + 4;
       int sy = (s * 31 + 9) % 105 + 4;
-      if (((t / 350) + s) % 6 != 0) {
+      if (((t / 320) + s) % 6 != 0) {
         display.drawPixel(sx, sy, (s % 4 == 0) ? C_CYAN : C_WHITE);
       }
+    }
+    unsigned long starCycle = t % 6000UL;
+    if (starCycle < 550UL) {
+      int mx = 220 - (int)(starCycle * 0.36f);
+      int my = 12 + (int)(starCycle * 0.14f);
+      display.drawLine(mx, my, mx + 18, my - 7, C_WHITE);
+      display.fillCircle(mx, my, 2, C_CYAN);
     }
     if (biomeIndex != 5 && activeWeather != "Rain") {
       display.fillCircle(196, 36, 13, C_YELLOW);
@@ -3884,21 +3880,28 @@ void drawLivePostcardPage() {
     }
   } else if (activeWeather == "Clear") {
     int sunY = (dayPhase == 2) ? 36 : 84;
+    int sunPulse = (int)(sin(t / 400.0f) * 2.0f);
     uint16_t sunCol = (dayPhase == 2) ? C_YELLOW : C_ORANGE;
-    display.fillCircle(194, sunY, 20, (dayPhase == 2) ? 0xFE60 : 0xFA60);
+    display.fillCircle(194, sunY, 20 + sunPulse, (dayPhase == 2) ? 0xFE60 : 0xFA60);
     display.fillCircle(194, sunY, 14, sunCol);
   }
 
-  if (biomeIndex != 5 && (activeWeather == "Clouds" || activeWeather == "Rain")) {
-    for (int c = 0; c < 3; c++) {
-      int cx = ((t / (55 + c * 14)) + c * 88) % 290 - 40;
-      int cy = 24 + c * 22;
+  if (biomeIndex != 5) {
+    int cloudCount = (activeWeather == "Clouds" || activeWeather == "Rain") ? 3 : 2;
+    for (int c = 0; c < cloudCount; c++) {
+      int cx = ((t / (50 + c * 16)) + c * 95) % 300 - 50;
+      int cy = 22 + c * 22;
       uint16_t clDark = (dayPhase == 0) ? 0x2104 : 0x7BEF;
-      uint16_t clMain = (dayPhase == 0) ? 0x39E7 : C_LIGHT;
-      display.fillRoundRect(cx, cy, 46, 14, 7, clDark);
-      display.fillCircle(cx + 12, cy - 2, 11, clMain);
-      display.fillCircle(cx + 26, cy - 4, 13, clMain);
-      display.fillCircle(cx + 38, cy, 9, clMain);
+      uint16_t clMain = (dayPhase == 0) ? 0x39E7 : ((activeWeather == "Clear") ? C_WHITE : C_LIGHT);
+      if (activeWeather == "Clear") {
+        display.fillRoundRect(cx, cy, 34, 8, 4, clMain);
+        display.fillCircle(cx + 16, cy - 1, 7, clMain);
+      } else {
+        display.fillRoundRect(cx, cy, 48, 14, 7, clDark);
+        display.fillCircle(cx + 12, cy - 2, 11, clMain);
+        display.fillCircle(cx + 26, cy - 4, 13, clMain);
+        display.fillCircle(cx + 38, cy, 9, clMain);
+      }
     }
   }
 
@@ -3911,7 +3914,10 @@ void drawLivePostcardPage() {
     display.fillCircle(185, 188, 84, hillBack);
     display.fillRect(0, 156, 240, 84, hillFore);
 
-    const int tx[4] = { 26, 72, 170, 212 };
+    display.fillTriangle(128, 168, 162, 168, 145, 142, C_ORANGE);
+    display.fillTriangle(141, 168, 149, 168, 145, 150, (dayPhase == 0 || dayPhase == 3) ? C_YELLOW : 0x4208);
+
+    const int tx[4] = { 26, 72, 182, 216 };
     const int th[4] = { 58, 44, 62, 48 };
     for (int i = 0; i < 4; i++) {
       int x = tx[i], h = th[i], y = 160;
@@ -3924,15 +3930,34 @@ void drawLivePostcardPage() {
       }
     }
 
-    display.drawLine(112, 174, 128, 170, 0x6180);
-    display.drawLine(112, 170, 128, 174, 0x6180);
-    if (dayPhase == 0 || dayPhase == 3) {
-      int fl = (t / 95) % 5;
-      display.fillTriangle(113, 172, 127, 172, 120, 152 - fl, C_ORANGE);
-      display.fillTriangle(116, 172, 124, 172, 120, 160 - fl, C_YELLOW);
+    if (dayPhase == 1 || dayPhase == 2) {
+      int hopX = ((t / 28) % 260) - 10;
+      int hopY = 178 - abs((int)(sin(t / 140.0f) * 8.0f));
+      display.fillCircle(hopX, hopY, 4, isWinterSnow ? C_LIGHT : C_WHITE);
+      display.fillCircle(hopX + 3, hopY - 3, 3, isWinterSnow ? C_LIGHT : C_WHITE);
+      display.drawFastVLine(hopX + 3, hopY - 8, 5, isWinterSnow ? C_LIGHT : C_WHITE);
+      for (int b = 0; b < 2; b++) {
+        int bx = 55 + b * 110 + (int)(sin(t / 320.0f + b) * 18);
+        int by = 128 + (int)(cos(t / 240.0f + b) * 10);
+        int wing = ((t / 90) % 2 == 0) ? 3 : 1;
+        display.fillTriangle(bx, by, bx - wing, by - 3, bx - wing, by + 3, b == 0 ? C_YELLOW : C_PINK);
+        display.fillTriangle(bx, by, bx + wing, by - 3, bx + wing, by + 3, b == 0 ? C_YELLOW : C_PINK);
+      }
+    } else {
+      display.drawLine(100, 174, 116, 170, 0x6180);
+      display.drawLine(100, 170, 116, 174, 0x6180);
+      int fl = (t / 90) % 5;
+      display.fillTriangle(101, 172, 115, 172, 108, 150 - fl, C_ORANGE);
+      display.fillTriangle(104, 172, 112, 172, 108, 159 - fl, C_YELLOW);
+      int sparkY = 146 - ((t / 45) % 24);
+      display.drawPixel(106 + (int)(sin(t / 150.0f) * 4), sparkY, C_YELLOW);
+      if ((t / 600) % 5 != 0) {
+        display.drawPixel(180, 134, C_YELLOW);
+        display.drawPixel(184, 134, C_YELLOW);
+      }
       for (int f = 0; f < 6; f++) {
-        int fx = 32 + f * 36 + (int)(sin(t / 420.0f + f) * 11);
-        int fy = 132 + (int)(cos(t / 340.0f + f) * 9);
+        int fx = 28 + f * 36 + (int)(sin(t / 400.0f + f) * 12);
+        int fy = 132 + (int)(cos(t / 320.0f + f) * 9);
         display.fillCircle(fx, fy, 2, C_YELLOW);
       }
     }
@@ -3948,6 +3973,12 @@ void drawLivePostcardPage() {
     display.fillTriangle(66, 62, 48, 86, 84, 86, C_WHITE);
     display.fillTriangle(176, 56, 156, 82, 196, 82, C_WHITE);
 
+    int ex = 118 + (int)(sin(t / 700.0f) * 45);
+    int ey = 38 + (int)(cos(t / 500.0f) * 8);
+    int ew = ((t / 180) % 2 == 0) ? 2 : -2;
+    display.drawLine(ex - 6, ey + ew, ex, ey, C_BG);
+    display.drawLine(ex, ey, ex + 6, ey + ew, C_BG);
+
     uint16_t lakeCol = (dayPhase == 0) ? 0x0846 : ((dayPhase == 3) ? 0x6188 : 0x0356);
     display.fillRect(0, 148, 240, 92, lakeCol);
     for (int w = 0; w < 6; w++) {
@@ -3955,9 +3986,19 @@ void drawLivePostcardPage() {
       int wx = 18 + ((w * 41 + (t / 45)) % 155);
       display.drawFastHLine(wx, wy, 36, (dayPhase == 3) ? C_ORANGE : C_CYAN);
     }
-    int boatX = 50 + ((t / 70) % 130);
-    display.fillTriangle(boatX - 12, 168, boatX + 12, 168, boatX + 7, 174, 0x8200);
-    display.fillTriangle(boatX, 152, boatX, 167, boatX + 10, 167, C_WHITE);
+
+    int boatX = 40 + ((t / 65) % 150);
+    display.fillTriangle(boatX - 13, 168, boatX + 13, 168, boatX + 8, 175, 0x8200);
+    display.fillTriangle(boatX, 150, boatX, 167, boatX + 12, 167, C_WHITE);
+    display.fillTriangle(boatX, 150, boatX - 6, 153, boatX, 155, C_RED);
+    if (dayPhase == 0 || dayPhase == 3) display.fillCircle(boatX + 11, 166, 2, C_YELLOW);
+
+    unsigned long fishT = t % 3600UL;
+    if (fishT < 900UL) {
+      int fx = 185 - (int)(fishT / 35);
+      int fy = 184 - (int)(sin((fishT / 900.0f) * PI) * 16.0f);
+      display.fillEllipse(fx, fy, 5, 3, C_ORANGE);
+    }
   }
   else if (biomeIndex == 2) {
     uint16_t seaCol = (dayPhase == 0) ? 0x000E : 0x027B;
@@ -3968,6 +4009,15 @@ void drawLivePostcardPage() {
       display.drawFastHLine(wx, wy, 26, C_CYAN);
       display.drawFastHLine(wx + 6, wy - 1, 12, C_WHITE);
     }
+
+    int shipX = 250 - ((t / 55) % 280);
+    display.fillRect(shipX, 144, 22, 5, C_WHITE);
+    display.fillRect(shipX + 6, 139, 8, 5, C_RED);
+    display.fillCircle(shipX + 12 + ((t / 80) % 12), 135 - ((t / 90) % 8), 2, C_LIGHT);
+
+    int buoyY = 182 + (int)(sin(t / 260.0f) * 2.0f);
+    display.fillTriangle(196, buoyY, 206, buoyY, 201, buoyY - 12, C_RED);
+    if ((t / 350) % 2 == 0) display.fillCircle(201, buoyY - 14, 2, C_YELLOW);
 
     display.fillTriangle(10, 168, 52, 134, 102, 168, 0x2945);
     display.fillRect(45, 74, 18, 62, C_WHITE);
@@ -3981,10 +4031,12 @@ void drawLivePostcardPage() {
       int beamY = 75 + (int)(sin(t / 520.0f) * 48.0f);
       display.fillTriangle(61, 67, 239, beamY - 22, 239, beamY + 22, C_YELLOW);
     } else if (activeWeather == "Clear") {
-      int gx = ((t / 28) % 220) + 10;
-      int gy = 54 + (int)(sin(t / 200.0f) * 4);
-      display.drawLine(gx - 6, gy, gx, gy + 3, C_WHITE);
-      display.drawLine(gx, gy + 3, gx + 6, gy, C_WHITE);
+      for (int g = 0; g < 2; g++) {
+        int gx = (((t / 28) + g * 85) % 220) + 10;
+        int gy = 48 + g * 14 + (int)(sin(t / 200.0f + g) * 4);
+        display.drawLine(gx - 6, gy, gx, gy + 3, C_WHITE);
+        display.drawLine(gx, gy + 3, gx + 6, gy, C_WHITE);
+      }
     }
   }
   else if (biomeIndex == 3) {
@@ -3993,6 +4045,11 @@ void drawLivePostcardPage() {
     const int bw[6] = { 35, 35, 37, 35, 33, 34 };
     const int bh[6] = { 82, 108, 70, 116, 92, 76 };
     uint16_t bCol = (dayPhase == 0) ? 0x18E5 : 0x39E7;
+
+    int blimpX = ((t / 45) % 290) - 40;
+    display.fillEllipse(blimpX, 34, 18, 7, C_LIGHT);
+    display.fillRect(blimpX - 7, 41, 14, 3, C_GRAY);
+    if ((t / 250) % 2 == 0) display.drawFastHLine(blimpX - 12, 34, 24, C_CYAN);
 
     for (int i = 0; i < 6; i++) {
       int yTop = 168 - bh[i];
@@ -4004,36 +4061,55 @@ void drawLivePostcardPage() {
       }
       for (int wy = yTop + 8; wy < 160; wy += 11) {
         for (int wx = bx[i] + 6; wx < bx[i] + bw[i] - 7; wx += 9) {
-          bool lit = (dayPhase == 0 || dayPhase == 3) && (((wx + wy + i) % 3) != 0);
+          bool lit = (dayPhase == 0 || dayPhase == 3) && (((wx + wy + i + (t / 4000)) % 3) != 0);
           display.fillRect(wx, wy, 5, 6, lit ? C_YELLOW : 0x0841);
         }
       }
     }
-    display.fillRect(0, 168, 240, 10, C_GRAY);
-    int car1 = (t / 12) % 240;
-    int car2 = 240 - ((t / 15) % 240);
-    display.fillRect(car1, 170, 8, 3, C_WHITE);
-    display.fillRect(car2, 174, 8, 3, C_RED);
+    display.fillRect(0, 168, 240, 12, C_GRAY);
+    for (int c = 0; c < 3; c++) {
+      int car1 = ((t / 12) + c * 85) % 250 - 10;
+      int car2 = 245 - (((t / 15) + c * 90) % 255);
+      display.fillRect(car1, 170, 9, 3, C_WHITE);
+      display.fillRect(car2, 175, 9, 3, C_RED);
+    }
   }
   else if (biomeIndex == 4) {
     uint16_t groundCol = isWinterSnow ? C_WHITE : ((dayPhase == 0) ? 0x0220 : 0x0540);
     display.fillRect(0, 154, 240, 86, groundCol);
 
-    display.fillRect(68, 118, 76, 46, 0x8200);
-    display.fillTriangle(60, 118, 106, 84, 152, 118, isWinterSnow ? C_LIGHT : C_RED);
-    display.fillRect(126, 88, 10, 22, C_GRAY);
+    display.fillTriangle(22, 158, 46, 158, 34, 108, 0x6180);
+    float ang = t / 450.0f;
+    for (int k = 0; k < 4; k++) {
+      float a = ang + k * 1.5708f;
+      display.drawLine(34, 114, 34 + (int)(cos(a) * 20), 114 + (int)(sin(a) * 20), C_YELLOW);
+    }
+
+    display.fillRect(76, 118, 76, 46, 0x8200);
+    display.fillTriangle(68, 118, 114, 84, 160, 118, isWinterSnow ? C_LIGHT : C_RED);
+    display.fillRect(134, 88, 10, 22, C_GRAY);
     for (int sm = 0; sm < 4; sm++) {
       int sy = 82 - ((t / 85 + sm * 12) % 42);
-      int sx = 131 + (int)(sin(t / 280.0f + sm) * 6);
+      int sx = 139 + (int)(sin(t / 280.0f + sm) * 6);
       display.fillCircle(sx, sy, 2 + sm, C_LIGHT);
     }
     bool winLit = (dayPhase == 0 || dayPhase == 3 || isWinterSnow);
-    display.fillRect(94, 130, 24, 20, winLit ? C_YELLOW : C_CYAN);
-    display.drawFastVLine(106, 130, 20, 0x6180);
-    display.drawFastHLine(94, 140, 24, 0x6180);
+    display.fillRect(102, 130, 24, 20, winLit ? C_YELLOW : C_CYAN);
+    display.drawFastVLine(114, 130, 20, 0x6180);
+    display.drawFastHLine(102, 140, 24, 0x6180);
 
-    display.drawFastVLine(184, 126, 38, C_GRAY);
-    display.fillCircle(184, 124, 5, winLit ? C_YELLOW : C_LIGHT);
+    if (isWinterSnow) {
+      display.fillCircle(186, 152, 9, C_LIGHT);
+      display.fillCircle(186, 139, 6, C_LIGHT);
+      display.drawFastHLine(186, 139, 5, C_ORANGE);
+    } else {
+      int catX = 165 + (int)(sin(t / 500.0f) * 18);
+      display.fillCircle(catX, 160, 4, C_ORANGE);
+      display.fillCircle(catX + 4, 156, 3, C_ORANGE);
+    }
+
+    display.drawFastVLine(214, 126, 38, C_GRAY);
+    display.fillCircle(214, 124, 5, winLit ? C_YELLOW : C_LIGHT);
   }
   else {
     display.fillCircle(174, 72, 24, C_ORANGE);
@@ -4041,14 +4117,29 @@ void drawLivePostcardPage() {
     display.drawLine(138, 82, 210, 62, C_CYAN);
     display.drawLine(140, 84, 208, 64, C_LIGHT);
 
+    int satX = 174 + (int)(cos(t / 400.0f) * 38);
+    int satY = 72 + (int)(sin(t / 400.0f) * 14);
+    display.fillCircle(satX, satY, 3, C_WHITE);
+
+    int comX = 250 - ((t / 14) % 300);
+    int comY = 28 + ((t / 42) % 45);
+    display.drawLine(comX, comY, comX + 24, comY - 8, C_CYAN);
+    display.fillCircle(comX, comY, 3, C_WHITE);
+
     display.fillCircle(120, 250, 108, 0x2968);
     display.drawCircle(72, 174, 10, 0x18E5);
     display.drawCircle(166, 180, 14, 0x18E5);
     display.fillTriangle(36, 168, 44, 142, 52, 168, C_PINK);
     display.fillTriangle(48, 168, 55, 150, 62, 168, C_CYAN);
 
+    int rovX = 85 + (int)(sin(t / 600.0f) * 45);
+    display.fillRect(rovX, 154, 16, 7, C_LIGHT);
+    display.fillCircle(rovX + 3, 162, 3, C_GRAY);
+    display.fillCircle(rovX + 13, 162, 3, C_GRAY);
+    display.drawFastVLine(rovX + 12, 147, 7, C_CYAN);
+
     int ux = ((t / 22) % 280) - 20;
-    int uy = 114 + (int)(sin(t / 300.0f) * 10);
+    int uy = 110 + (int)(sin(t / 300.0f) * 10);
     display.fillEllipse(ux, uy, 14, 5, C_LIGHT);
     display.fillCircle(ux, uy - 3, 6, C_CYAN);
   }
@@ -4078,7 +4169,6 @@ void drawLivePostcardPage() {
   u8g2_for_adafruit_gfx.setCursor(172, 223);
   u8g2_for_adafruit_gfx.print(wInfo);
 }
-
 
 // =========================================================================
 // ПРОШИВКА KOT-BATON V7.4 — БЛОК 22.1: ПРАЗДНИЧНЫЕ СКРИНСЕЙВЕРЫ (240x240)
@@ -5170,14 +5260,9 @@ void handleWebCmd() {
   if (server.hasArg("page")) {
     int p = server.arg("page").toInt();
     if (p >= 0 && p < 17) {
-      if (currentPage == 1 && p == 1) clockSubMode = (clockSubMode + 1) % 2;
-      else if (currentPage == 2 && p == 2) weatherSubPage = (weatherSubPage + 1) % 5;
-      else if (currentPage == 7 && p == 7) calMonthOffset = (calMonthOffset + 1) % 12;
-      else if (currentPage == 11 && p == 11) rateUsdRub = 0.0f;
-      else if (currentPage == 13 && p == 13) dayInfoOffset++;
-      else if (currentPage == 14 && p == 14) sunSubPage = (sunSubPage + 1) % 2;
-      else if (currentPage == 16 && p == 16) biomeIndex = getNextUniqueBiome();
-      else {
+      if (currentPage == p) {
+        handleSingleTapAction();
+      } else {
         currentPage = p;
         clockSubMode = 0;
         weatherSubPage = 0;
@@ -5190,8 +5275,8 @@ void handleWebCmd() {
         if (p == 9) coinSpin = false;
         if (p == 10) { polyDiceSpin = false; fortuneCookieActive = false; }
         if (p == 16) biomeIndex = getNextUniqueBiome();
+        playTapSound();
       }
-      playTapSound();
     }
   }
   if (server.hasArg("mood")) {
