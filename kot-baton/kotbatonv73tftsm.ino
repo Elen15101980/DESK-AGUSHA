@@ -2297,6 +2297,36 @@ int getNextUniqueArtIdx() {
   return lastShownArt;
 }
 
+// =========================================================================
+// ПРОШИВКА KOT-BATON V7.4 — ЦВЕТНОЙ ПИКСЕЛЬ-АРТ 16x16 (8 ЦВЕТОВ)
+// =========================================================================
+// Коды цветов в aiCatGrid: 0=фон, 1=белый, 2=жёлтый, 3=оранжевый, 4=красный, 5=зелёный, 6=голубой, 7=розовый
+uint16_t getArtPaletteColor(uint8_t code) {
+  switch (code) {
+    case 1: return C_WHITE;
+    case 2: return C_YELLOW;
+    case 3: return C_ORANGE;
+    case 4: return C_RED;
+    case 5: return C_GREEN;
+    case 6: return C_CYAN;
+    case 7: return C_PINK;
+    default: return C_BG;
+  }
+}
+
+uint8_t charToArtColor(char ch) {
+  switch (toupper(ch)) {
+    case 'W': case '1': case '#': return 1;
+    case 'Y': case '2': return 2;
+    case 'O': case '3': return 3;
+    case 'R': case '4': return 4;
+    case 'G': case '5': return 5;
+    case 'C': case '6': return 6;
+    case 'P': case '7': return 7;
+    default: return 0;
+  }
+}
+
 void loadBuiltInPixelArt() {
   static const uint16_t builtInArts16[16][16] = {
     {0x0180,0x33CC,0x7FFE,0xFFFF,0xFFFF,0xFFFF,0xE7E7,0xDBDB,0xFFFF,0xF3CF,0xFF0F,0x7FFE,0x3FFC,0x0FF0,0x0000,0x0000},
@@ -2316,11 +2346,13 @@ void loadBuiltInPixelArt() {
     {0x0000,0x03C0,0x0FF0,0x1FF8,0x3FFC,0xFFFF,0xDBDB,0xFFFF,0x3FFC,0x07E0,0x0E70,0x1C38,0x0000,0x0000,0x0000,0x0000},
     {0x0180,0x03C0,0x1BC0,0x3BC0,0x3BC0,0x3FF8,0x1FF8,0x03FE,0x03FE,0x03C0,0x1FF8,0x1FF8,0x0FF0,0x07E0,0x07E0,0x0000}
   };
+  static const uint8_t builtInColors[16] = { 6, 3, 4, 6, 5, 6, 2, 7, 1, 6, 2, 2, 6, 5, 5, 5 };
   int idx = getNextUniqueArtIdx();
   artStatus = String(builtInArtNames[idx]);
+  uint8_t cCode = builtInColors[idx];
   for (int r = 0; r < 16; r++) {
     for (int c = 0; c < 16; c++) {
-      aiCatGrid[r][c] = (builtInArts16[idx][r] & (1U << (15 - c))) ? 1 : 0;
+      aiCatGrid[r][c] = (builtInArts16[idx][r] & (1U << (15 - c))) ? cCode : 0;
     }
   }
   hasAiCat = true;
@@ -2340,10 +2372,10 @@ void fetchAiCatArt(String customSubject) {
 
   if (!isOfflineMode && !aiApiKey.isEmpty() && WiFi.status() == WL_CONNECTED) {
     const char* subjEn[] = {
-      "cute cat face", "coffee cup", "space rocket", "game controller",
-      "pixel alien", "bright star", "diamond", "robot head",
-      "big heart", "snowflake", "pizza slice", "ufo",
-      "crown", "ghost", "lightning", "pine tree"
+      "cute orange cat face", "hot coffee cup", "red space rocket", "game controller",
+      "green alien", "yellow star", "cyan diamond", "robot head",
+      "red heart", "cyan snowflake", "pizza slice", "green ufo",
+      "golden crown", "white ghost", "yellow lightning", "green christmas tree"
     };
     const char* subjRu[] = {
       "котик", "чашка кофе", "ракета", "геймпад",
@@ -2354,31 +2386,30 @@ void fetchAiCatArt(String customSubject) {
     int idx = random(0, 16);
     String targetSubj = customSubject.isEmpty() ? String(subjEn[idx]) : customSubject;
 
-    String prompt = "Draw a recognizable 16x16 monochrome pixel art icon of: " + targetSubj + ". " +
-                    "Use '1' for white pixel and '0' for black background. " +
-                    "Output ONLY 256 digits (16 rows of 16 chars) strictly inside [ART] and [/ART] tags, no extra text.";
+    String prompt = "Create a clear, iconic 16x16 color pixel-art sprite of: \"" + targetSubj + "\". "
+                    "Use ONLY these 8 characters: '.' (black bg), 'W' (white), 'Y' (yellow), 'O' (orange), "
+                    "'R' (red), 'G' (green), 'C' (cyan), 'P' (pink). "
+                    "Center the object nicely with dark outlines or clear silhouette. "
+                    "Reply with ONLY a valid JSON array of 16 strings, each 16 chars long, e.g. [\"................\", ...]";
 
-    String body = askAiAssistant(prompt, 35000, true, 400, false);
-    int startTag = body.lastIndexOf("[ART]");
-    int endTag = body.lastIndexOf("[/ART]");
-    if (startTag >= 0 && endTag > startTag) {
-      String rawZone = body.substring(startTag + 5, endTag);
-      String cleanPixels = "";
-      for (size_t i = 0; i < rawZone.length(); i++) {
-        if (rawZone[i] == '1' || rawZone[i] == '#' || rawZone[i] == 'X') cleanPixels += '1';
-        else if (rawZone[i] == '0' || rawZone[i] == '.') cleanPixels += '0';
-      }
-      if (cleanPixels.length() >= 256) {
-        String finalGrid = cleanPixels.substring(0, 256);
+    // allowThinking = true сохраняет переносы строк и кавычки JSON!
+    String body = askAiAssistant(prompt, 35000, true, 650, true);
+    int arrStart = body.indexOf('[');
+    int arrEnd = body.lastIndexOf(']');
+    if (arrStart >= 0 && arrEnd > arrStart) {
+      String jsonZone = body.substring(arrStart, arrEnd + 1);
+      JSONVar rows = JSON.parse(jsonZone);
+      if (JSON.typeof(rows) == "array" && rows.length() >= 16) {
         int filled = 0;
         for (int r = 0; r < 16; r++) {
+          String rowStr = (const char*)rows[r];
           for (int c = 0; c < 16; c++) {
-            uint8_t val = (finalGrid[r * 16 + c] == '1') ? 1 : 0;
-            aiCatGrid[r][c] = val;
-            filled += val;
+            uint8_t colCode = (c < (int)rowStr.length()) ? charToArtColor(rowStr[c]) : 0;
+            aiCatGrid[r][c] = colCode;
+            if (colCode > 0) filled++;
           }
         }
-        if (filled >= 15 && filled <= 240) {
+        if (filled >= 14 && filled <= 245) {
           ok = true;
           if (customSubject.isEmpty()) artStatus = "ИИ: " + String(subjRu[idx]);
           else artStatus = customSubject.substring(0, 18);
@@ -2386,7 +2417,10 @@ void fetchAiCatArt(String customSubject) {
       }
     }
   }
-  if (!ok) loadBuiltInPixelArt();
+  if (!ok) {
+    loadBuiltInPixelArt();
+    if (!customSubject.isEmpty()) artStatus = "Ошибка ИИ (шаблон)";
+  }
   hasAiCat = true;
   aiArtCounter++;
   playHappySound();
@@ -2406,7 +2440,7 @@ void drawAiArtPage() {
   display.drawRect(startX - 2, startY - 2, 164, 164, C_CYAN);
   for (int y = 0; y < 16; y++) {
     for (int x = 0; x < 16; x++) {
-      display.fillRect(startX + x * cell, startY + y * cell, cell - 1, cell - 1, aiCatGrid[y][x] ? C_EYE_CYAN : C_BG);
+      display.fillRect(startX + x * cell, startY + y * cell, cell - 1, cell - 1, getArtPaletteColor(aiCatGrid[y][x]));
     }
   }
 
@@ -2414,7 +2448,6 @@ void drawAiArtPage() {
   u8g2_for_adafruit_gfx.setCursor(16, 228);
   u8g2_for_adafruit_gfx.print("1 тап — новый рисунок");
 }
-
 
 // =========================================================================
 // ПРОШИВКА KOT-BATON V7.4 — БЛОК 15 ИЗ 24: ЭКРАН 1 (ЧАСЫ) И ЭКРАН 7 (КАЛЕНДАРЬ)
