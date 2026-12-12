@@ -1676,13 +1676,13 @@ void updatePhysicsAndMood() {
 }
 
 void drawCatEarsAndWhiskers(uint16_t earColor) {
-  display.fillTriangle(6, 18, 18, 1, 34, 18, earColor);
-  display.fillTriangle(122, 18, 110, 1, 94, 18, earColor);
-  display.drawLine(0, 38, 14, 40, C_WHITE); display.drawLine(0, 45, 14, 44, C_WHITE);
-  display.drawLine(127, 38, 114, 40, C_WHITE); display.drawLine(127, 45, 114, 44, C_WHITE);
-  display.fillTriangle(60, 46, 68, 46, 64, 50, C_WHITE);
-  display.drawLine(64, 50, 59, 54, C_WHITE); display.drawLine(59, 54, 55, 51, C_WHITE);
-  display.drawLine(64, 50, 69, 54, C_WHITE); display.drawLine(69, 54, 73, 51, C_WHITE);
+  display.fillTriangle(8, 14, 19, 0, 34, 14, earColor);
+  display.fillTriangle(120, 14, 109, 0, 94, 14, earColor);
+  display.drawLine(0, 42, 14, 44, C_WHITE); display.drawLine(0, 49, 14, 48, C_WHITE);
+  display.drawLine(127, 42, 114, 44, C_WHITE); display.drawLine(127, 49, 114, 48, C_WHITE);
+  display.fillTriangle(60, 50, 68, 50, 64, 54, C_WHITE);
+  display.drawLine(64, 54, 59, 58, C_WHITE); display.drawLine(59, 58, 55, 55, C_WHITE);
+  display.drawLine(64, 54, 69, 58, C_WHITE); display.drawLine(69, 58, 73, 55, C_WHITE);
 }
 
 void drawFrecklesAndBlush() {
@@ -1697,7 +1697,6 @@ void drawMiniHeartAt(int cx, int cy, int r, uint16_t col) {
   display.fillCircle(cx + r / 2, cy, r / 2 + 1, col);
   display.fillTriangle(cx - r - 1, cy + 1, cx + r + 1, cy + 1, cx, cy + r + 2, col);
 }
-
 
 // =========================================================================
 // ПРОШИВКА AGUSHA V6.4 — БЛОК 12 ИЗ 20: 70 МАКСИМАЛЬНО КРУПНЫХ МОРДОЧЕК
@@ -1879,7 +1878,6 @@ void drawEmoPage() {
     }
     display.drawLine(48, 53, 64, 50, C_WHITE); display.drawLine(64, 50, 80, 54, C_WHITE);
   }
-
   // ================= 3. СОНЯ (130..139) =================
   else if (currentMood == S_BUBBLE_DOZE) {
     for (int i = 0; i < 2; i++) {
@@ -1991,7 +1989,6 @@ void drawEmoPage() {
     int off = (int)(sin(now / 200.0) * 14.0);
     display.fillRect(30 + off, 24, 8, 7, C_BG); display.fillRect(90 + off, 24, 8, 7, C_BG);
   }
-
   // ================= 5. РОМАНТИК (150..159) =================
   else if (currentMood == R_HEART_PULSE) {
     int p = (sin(now / 150.0) > 0) ? 3 : 0;
@@ -2044,46 +2041,46 @@ void drawEmoPage() {
   else if (currentMood == K_CAT_CLASSIC) {
     drawCatEarsAndWhiskers(C_WHITE);
     int slitW = 5 + (int)(sin(now / 400.0) * 2.0);
-    for (int i = 0; i < 2; i++) { int cx = (i == 0) ? 34 : 94; display.fillCircle(cx, 28, 15, C_WHITE); display.fillRoundRect(cx - slitW / 2 + (int)(leftEye.pupilX * 0.5), 16, slitW, 24, slitW / 2, C_BG); }
+    for (int i = 0; i < 2; i++) { int cx = (i == 0) ? 34 : 94; display.fillCircle(cx, 33, 13, C_WHITE); display.fillRoundRect(cx - slitW / 2 + (int)(leftEye.pupilX * 0.5), 22, slitW, 22, slitW / 2, C_BG); }
   } else if (currentMood == K_CAT_PURR) {
     drawCatEarsAndWhiskers(C_WHITE);
     for (int i = 0; i < 2; i++) {
       int cx = (i == 0) ? 34 : 94;
-      for (int t = 0; t < 3; t++) { display.drawLine(cx - 14, 32 + t, cx, 19 + t, C_WHITE); display.drawLine(cx, 19 + t, cx + 14, 32 + t, C_WHITE); }
+      for (int t = 0; t < 3; t++) { display.drawLine(cx - 13, 37 + t, cx, 25 + t, C_WHITE); display.drawLine(cx, 25 + t, cx + 13, 37 + t, C_WHITE); }
     }
-    drawMiniHeartAt(64, 3, 5, C_WHITE);
+    drawMiniHeartAt(64, 5, 5, C_WHITE);
   } else if (currentMood == K_CAT_BEG_FISH) {
     drawCatEarsAndWhiskers(C_WHITE);
-    for (int i = 0; i < 2; i++) { int cx = (i == 0) ? 34 : 94; display.fillCircle(cx, 27, 15, C_WHITE); display.fillCircle(cx, 27, 10, C_BG); display.fillCircle(cx + 4, 23, 3, C_WHITE); }
+    for (int i = 0; i < 2; i++) { int cx = (i == 0) ? 34 : 94; display.fillCircle(cx, 33, 13, C_WHITE); display.fillCircle(cx, 33, 8, C_BG); display.fillCircle(cx + 3, 29, 3, C_WHITE); }
     display.fillTriangle(94, 56, 110, 50, 110, 62, C_WHITE); display.fillTriangle(110, 56, 120, 52, 120, 60, C_WHITE);
   } else if (currentMood == K_CAT_ANGRY_HIS) {
-    display.fillTriangle(2, 24, 20, 10, 34, 19, C_WHITE); display.fillTriangle(126, 24, 108, 10, 94, 19, C_WHITE);
-    for (int i = 0; i < 2; i++) { int cx = (i == 0) ? 34 : 94; display.fillCircle(cx, 29, 14, C_WHITE); display.fillRect(cx - 2, 17, 4, 24, C_BG); }
-    for (int k = 0; k < 9; k++) { display.drawLine(18, 19 + k, 52, 27 + k, C_BG); display.drawLine(76, 27 + k, 110, 19 + k, C_BG); }
-    display.drawFastHLine(48, 49, 32, C_WHITE); display.fillTriangle(52, 49, 58, 49, 55, 57, C_WHITE); display.fillTriangle(70, 49, 76, 49, 73, 57, C_WHITE);
+    display.fillTriangle(2, 22, 20, 8, 34, 16, C_WHITE); display.fillTriangle(126, 22, 108, 8, 94, 16, C_WHITE);
+    for (int i = 0; i < 2; i++) { int cx = (i == 0) ? 34 : 94; display.fillCircle(cx, 34, 12, C_WHITE); display.fillRect(cx - 2, 23, 4, 22, C_BG); }
+    for (int k = 0; k < 8; k++) { display.drawLine(18, 24 + k, 52, 32 + k, C_BG); display.drawLine(76, 32 + k, 110, 24 + k, C_BG); }
+    display.drawFastHLine(48, 52, 32, C_WHITE); display.fillTriangle(52, 52, 58, 52, 55, 60, C_WHITE); display.fillTriangle(70, 52, 76, 52, 73, 60, C_WHITE);
   } else if (currentMood == K_CAT_SLEEP_CUR) {
     drawCatEarsAndWhiskers(C_WHITE);
-    display.fillRoundRect(18, 28, 34, 4, 2, C_WHITE); display.fillRoundRect(76, 28, 34, 4, 2, C_WHITE);
+    display.fillRoundRect(18, 33, 34, 4, 2, C_WHITE); display.fillRoundRect(76, 33, 34, 4, 2, C_WHITE);
     display.drawBitmap(108, 1, bmp_zzz, 16, 16, C_WHITE);
   } else if (currentMood == K_CAT_WINK_3) {
     drawCatEarsAndWhiskers(C_WHITE);
-    display.fillCircle(34, 28, 15, C_WHITE); display.fillRoundRect(31, 17, 6, 22, 3, C_BG);
-    display.fillRoundRect(76, 27, 36, 4, 2, C_WHITE);
+    display.fillCircle(34, 33, 13, C_WHITE); display.fillRoundRect(31, 23, 6, 20, 3, C_BG);
+    display.fillRoundRect(76, 32, 36, 4, 2, C_WHITE);
   } else if (currentMood == K_CAT_HEART_EYE) {
     drawCatEarsAndWhiskers(C_WHITE);
-    drawMiniHeartAt(34, 23, 12, C_WHITE); drawMiniHeartAt(94, 23, 12, C_WHITE);
+    drawMiniHeartAt(34, 29, 10, C_WHITE); drawMiniHeartAt(94, 29, 10, C_WHITE);
   } else if (currentMood == K_CAT_SPOOKED) {
     drawCatEarsAndWhiskers(C_WHITE);
-    for (int i = 0; i < 2; i++) { int cx = (i == 0) ? 34 : 94; display.fillCircle(cx, 28, 15, C_WHITE); display.fillCircle(cx, 28, 3, C_BG); }
+    for (int i = 0; i < 2; i++) { int cx = (i == 0) ? 34 : 94; display.fillCircle(cx, 33, 13, C_WHITE); display.fillCircle(cx, 33, 3, C_BG); }
   } else if (currentMood == K_CAT_YARN_BALL) {
     drawCatEarsAndWhiskers(C_WHITE);
     int bx = 64 + (int)(sin(now / 350.0) * 36.0);
-    for (int i = 0; i < 2; i++) { int cx = (i == 0) ? 34 : 94; display.fillCircle(cx, 27, 14, C_WHITE); display.fillCircle(cx + (bx - 64) / 7, 29, 5, C_BG); }
-    display.fillCircle(bx, 58, 5, C_WHITE);
+    for (int i = 0; i < 2; i++) { int cx = (i == 0) ? 34 : 94; display.fillCircle(cx, 32, 12, C_WHITE); display.fillCircle(cx + (bx - 64) / 7, 34, 4, C_BG); }
+    display.fillCircle(bx, 60, 4, C_WHITE);
   } else if (currentMood == K_CAT_KING) {
     drawCatEarsAndWhiskers(C_WHITE);
     display.drawBitmap(56, 0, bmp_crown, 16, 16, C_WHITE);
-    for (int i = 0; i < 2; i++) { int cx = (i == 0) ? 34 : 94; display.fillCircle(cx, 28, 14, C_WHITE); display.fillCircle(cx, 28, 7, C_BG); display.fillCircle(cx + 3, 25, 2, C_WHITE); }
+    for (int i = 0; i < 2; i++) { int cx = (i == 0) ? 34 : 94; display.fillCircle(cx, 33, 12, C_WHITE); display.fillCircle(cx, 33, 6, C_BG); display.fillCircle(cx + 3, 30, 2, C_WHITE); }
   }
 
   // --- ОВЕРЛЕИ ПАСХАЛОК И ХАРАКТЕРОВ ---
@@ -2116,7 +2113,6 @@ void drawEmoPage() {
     display.drawBitmap(2, 1, bmp_tiny_drop, 8, 8, C_WHITE);
   }
 }
-
 
 // =========================================================================
 // ПРОШИВКА AGUSHA V6.2 — БЛОК 13А-1 ИЗ 20: ЧАСЫ И ПОГОДА (OLED 128x64)
@@ -2419,7 +2415,7 @@ void drawAiThoughtPage() {
   u8g2_for_adafruit_gfx.setFont(u8g2_font_6x12_t_cyrillic);
   u8g2_for_adafruit_gfx.setForegroundColor(C_BG);
   u8g2_for_adafruit_gfx.setCursor(16, 10);
-  u8g2_for_adafruit_gfx.print(isOfflineMode ? "ШУТКА ОТ AGUSHA" : "ОТВЕТ / ШУТКА ИИ");
+  u8g2_for_adafruit_gfx.print(isOfflineMode ? "ШУТКА ОТ AGUSHA" : "ОТВЕТ ОТ AGUSHA");
 
   // Рамка бегущей строки по центру экрана
   display.drawRoundRect(2, 15, 124, 34, 4, C_WHITE);
