@@ -1056,7 +1056,7 @@ String askAiAssistant(String prompt, int timeoutMs, bool bypassCooldown = false,
   if (!bypassCooldown && lastAiCallTime != 0 && now - lastAiCallTime < 2000UL) return "";
   lastAiCallTime = now;
 
-  int safeTimeout = constrain(timeoutMs, 14000, 22000);
+  int safeTimeout = constrain(timeoutMs, 14000, 35000);
   String dot = ".";
   String apiHost = "", apiPath = "", apiModel = "";
   String authHeader = "Bearer " + aiApiKey;
@@ -1084,7 +1084,7 @@ String askAiAssistant(String prompt, int timeoutMs, bool bypassCooldown = false,
   WiFiClientSecure client;
   client.setInsecure();
   client.setTimeout(safeTimeout / 1000);
-  client.setHandshakeTimeout(12);
+  client.setHandshakeTimeout(20);
   HTTPClient http;
   http.setReuse(false);
   http.setTimeout(safeTimeout);
@@ -1343,7 +1343,7 @@ void fetchAiCatArt(String customSubject) {
     String prompt = "Draw a 16x16 monochrome pixel art icon of: " + targetSubj + ". " +
                     "Output ONLY 16 lines of 16 characters each ('1' for white, '0' for black) wrapped inside [ART] and [/ART] tags. No explanations.";
 
-    String body = askAiAssistant(prompt, 18000, true, 450, false);
+    String body = askAiAssistant(prompt, 32000, true, 450, false);
 
     int startTag = body.lastIndexOf("[ART]");
     int endTag = body.lastIndexOf("[/ART]");
