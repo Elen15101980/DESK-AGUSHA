@@ -1340,46 +1340,58 @@ void fetchAiCatArt(String customSubject) {
     int idx = random(0, 16);
     String targetSubj = customSubject.isEmpty() ? String(subjEn[idx]) : customSubject;
 
-    String prompt = "Draw a 16x16 monochrome pixel art icon of: " + targetSubj + ". " +
-                    "Output ONLY 16 lines of 16 characters each ('1' for white, '0' for black) wrapped inside [ART] and [/ART] tags. No explanations.";
+    String prompt = "Create a symmetric 16x16 pixel art icon of: " + targetSubj + ". " +
+                    "Use '.' for black background and '#' for white pixels. " +
+                    "Format strictly as 16 numbered rows from 01 to 16, each having EXACTLY 16 characters, wrapped in [ART] and [/ART]. Example row: 01:....########....";
 
-    String body = askAiAssistant(prompt, 32000, true, 450, false);
+    String body = askAiAssistant(prompt, 32000, true, 900, false);
 
     int startTag = body.lastIndexOf("[ART]");
     int endTag = body.lastIndexOf("[/ART]");
     if (startTag >= 0 && endTag > startTag) {
       String rawZone = body.substring(startTag + 5, endTag);
-      String cleanPixels = "";
-      for (size_t i = 0; i < rawZone.length(); i++) {
-        if (rawZone[i] == '1' || rawZone[i] == '#' || rawZone[i] == 'X') cleanPixels += '1';
-        else if (rawZone[i] == '0' || rawZone[i] == '.') cleanPixels += '0';
-      }
+      int filled = 0;
+      int rowIdx = 0;
+      int pos = 0;
 
-      if (cleanPixels.length() >= 256) {
-        String finalGrid = cleanPixels.substring(0, 256);
-        int filled = 0;
-        for (int r = 0; r < 16; r++) {
+      while (pos < (int)rawZone.length() && rowIdx < 16) {
+        int nl = rawZone.indexOf('\n', pos);
+        String line = (nl >= 0) ? rawZone.substring(pos, nl) : rawZone.substring(pos);
+        pos = (nl >= 0) ? (nl + 1) : rawZone.length();
+
+        int colon = line.indexOf(':');
+        if (colon >= 0) line = line.substring(colon + 1);
+
+        String rowBits = "";
+        for (size_t i = 0; i < line.length(); i++) {
+          char ch = line[i];
+          if (ch == '#' || ch == '1' || ch == 'X' || ch == '@') rowBits += '1';
+          else if (ch == '.' || ch == '0' || ch == '_' || ch == '-') rowBits += '0';
+        }
+
+        if (rowBits.length() >= 12) {
+          while (rowBits.length() < 16) rowBits += '0';
           for (int c = 0; c < 16; c++) {
-            uint8_t val = (finalGrid[r * 16 + c] == '1') ? 1 : 0;
-            aiCatGrid[r][c * 2] = val;
-            aiCatGrid[r][c * 2 + 1] = val;
+            uint8_t val = (rowBits[c] == '1') ? 1 : 0;
+            aiCatGrid[rowIdx][c * 2] = val;
+            aiCatGrid[rowIdx][c * 2 + 1] = val;
             filled += val;
           }
+          rowIdx++;
         }
-        if (filled >= 15 && filled <= 240) {
-          ok = true;
-          aiCatColor = C_WHITE;
-          if (customSubject.isEmpty()) {
-            artStatus = "ИИ: " + String(subjRu[idx]);
-          } else {
-            artStatus = customSubject;
-            if (artStatus.length() > 19) artStatus = artStatus.substring(0, 18) + ".";
-          }
+      }
+
+      if (rowIdx >= 14 && filled >= 15 && filled <= 240) {
+        ok = true;
+        aiCatColor = C_WHITE;
+        if (customSubject.isEmpty()) {
+          artStatus = "ИИ: " + String(subjRu[idx]);
         } else {
-          lastAiError = "ИИ прислал пустой фон";
+          artStatus = customSubject;
+          if (artStatus.length() > 19) artStatus = artStatus.substring(0, 18) + ".";
         }
       } else {
-        lastAiError = "Сбой сетки ИИ (" + String(cleanPixels.length()) + "/256)";
+        lastAiError = "Сбой строк ИИ (" + String(rowIdx) + "/16)";
       }
     } else if (lastAiError.isEmpty()) {
       lastAiError = "Нет тега [ART] в ответе";
@@ -1392,6 +1404,7 @@ void fetchAiCatArt(String customSubject) {
   hasAiCat = true;
   playHappySound();
 }
+
 
 // =========================================================================
 // ПРОШИВКА AGUSHA V6.2 — БЛОК 10 ИЗ 20: ЦИФРОВОЙ КАКТУС В ГОРШКЕ (128x64)
