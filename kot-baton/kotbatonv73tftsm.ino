@@ -74,6 +74,8 @@ void showWebAppAddressScreen();
 void fetchAiCatArt(String customSubject);
 void setupWebServerRoutes();
 void handleSingleTapAction();
+void startUniqueCharacterCycle(int forcedChar);
+void triggerNextUniqueMoodAndChar();
 int getNextUniqueSaver(int totalSavers);
 bool smartConnectWiFi(bool silentBackground);
 
@@ -382,7 +384,7 @@ bool blinkClosing = true;
 int currentSecretAnim = 0;
 unsigned long secretAnimEndTime = 0;
 
-bool autoMoodEnabled = false;
+bool autoMoodEnabled = true;
 bool autoScreenEnabled = false;
 int autoScreenIntervalSec = 10;
 unsigned long lastAutoScreenTime = 0;
@@ -411,7 +413,7 @@ void loadPreferences() {
   currentThemeIndex      = prefs.getInt("theme", 0);
   eyeThemeAuto           = prefs.getBool("themeAuto", true);
   soundMuted             = prefs.getBool("muted", false);
-  autoMoodEnabled        = prefs.getBool("autoMood", false);
+  autoMoodEnabled        = prefs.getBool("autoMood", true);
   autoScreenEnabled      = prefs.getBool("autoScr", false);
   autoScreenIntervalSec  = prefs.getInt("scrInt", 10);
   aiArtCounter           = prefs.getInt("artCnt", 0);
@@ -455,6 +457,7 @@ void setScreenBrightness(bool isHigh) {
   highBrightness = isHigh;
   ledcWrite(2, highBrightness ? 255 : 28);
 }
+
 // =========================================================================
 // ПРОШИВКА KOT-BATON V7.4 — БЛОК 6 ИЗ 24: КРУПНЫЕ ГЛАЗА И АНИМАЦИЯ (0..16)
 // =========================================================================
@@ -1689,7 +1692,7 @@ void showWebAppAddressScreen() {
 
   pushFrame();
   playHappySound();
-}
+} 
 
 // =========================================================================
 // ПРОШИВКА KOT-BATON V7.4 — БЛОК 12 ИЗ 24: ПОГОДА, ВОЗДУХ, БУРИ КР И ЦБ РФ
@@ -5177,8 +5180,9 @@ const char WEB_TAIL[] PROGMEM = R"rawliteral(<div class='card'><div class='title
 <button class='tama' onclick="cmd('char=3')">Мечтатель</button>
 <button class='tama' onclick="cmd('char=4')">Робот</button>
 <button class='tama' onclick="cmd('char=5')">Принцесса</button>
-</div><div style='margin-top:8px'>
-<button class='tama' style='width:100%' onclick="cmd('char=6')">Ниндзя-Кот (10 уникальных глаз)</button>
+</div><div style='margin-top:8px;display:grid;grid-template-columns:1fr 1fr;gap:8px'>
+<button class='tama' onclick="cmd('char=6')">Ниндзя-Кот</button>
+<button id='autoMoodBtn' class='accent' onclick='toggleAutoMood()'>Автороли: ВКЛ/ВЫКЛ</button>
 </div></div>
 <div class='card'><div class='title'>Город и погода</div>
 <div class='row'><select id='cityPreset' onchange='pickPreset()'>
@@ -5212,6 +5216,7 @@ function pickPreset(){let v=document.getElementById('cityPreset').value;if(!v)re
 async function saveCity(){let c=document.getElementById('cityIn').value.trim();let z=document.getElementById('tzIn').value.trim();if(!c)return;document.getElementById('cityStatus').innerText='Обновляю...';let r=await fetch('/savecity?city='+encodeURIComponent(c)+'&tz='+encodeURIComponent(z),{cache:'no-store'});document.getElementById('cityStatus').innerText=await r.text();}
 async function toggleMute(){let r=await(await fetch('/cmd?mute=1&t='+Date.now(),{cache:'no-store'})).text();let b=document.getElementById('muteBtn');b.innerText=(r==='MUTED')?'Звук: ВЫКЛ':'Звук: ВКЛ';b.className=(r==='MUTED')?'mute':'tama';}
 async function toggleTouch(){let r=await(await fetch('/cmd?touch=1&t='+Date.now(),{cache:'no-store'})).text();let b=document.getElementById('touchBtn');b.innerText=(r==='LOCKED')?'Тач-кнопка: ВЫКЛ (Блок)':'Тач-кнопка: ВКЛ';b.className=(r==='LOCKED')?'mute':'tama';}
+async function toggleAutoMood(){let r=await(await fetch('/cmd?automood=1&t='+Date.now(),{cache:'no-store'})).text();let b=document.getElementById('autoMoodBtn');b.innerText=(r==='ON')?'Автороли: ВКЛ':'Автороли: ВЫКЛ';b.className=(r==='ON')?'accent':'mute';}
 function updateAiUi(d){let rep=document.getElementById('reply');let eb=document.getElementById('aiErrBox');if(d.text&&rep.innerText!==d.text)rep.innerText=d.text;if(d.error&&d.error.length>0){eb.style.display='block';eb.innerText='Ошибка ИИ: '+d.error;}else{eb.style.display='none';eb.innerText='';}}
 async function sendChat(){let m=document.getElementById('msg').value.trim();if(!m)return;let rep=document.getElementById('reply');let eb=document.getElementById('aiErrBox');isWaitingChat=true;rep.innerText='Кот-Батон думает...';eb.style.display='none';document.getElementById('msg').value='';await fetch('/chat?text='+encodeURIComponent(m),{cache:'no-store'});for(let i=0;i<15;i++){await new Promise(r=>setTimeout(r,1000));let d=await(await fetch('/status?t='+Date.now(),{cache:'no-store'})).json();if(!d.busy){updateAiUi(d);break;}}isWaitingChat=false;}
 async function loadProvKey(){let p=document.getElementById('prov').value;document.getElementById('keyStatus').innerText='Загружаю...';let k=await(await fetch('/getkey?prov='+p,{cache:'no-store'})).text();document.getElementById('apikey').value=k;document.getElementById('keyStatus').innerText=k?'Ключ загружен':'Ключ не задан';}
@@ -5242,6 +5247,7 @@ void handleAppPage() {
   server.sendContent(tailEnd);
 }
 
+
 // =========================================================================
 // ПРОШИВКА KOT-BATON V7.4 — БЛОК 23.3: API-ОБРАБОТЧИКИ ВЕБ-ПУЛЬТА
 // =========================================================================
@@ -5254,7 +5260,10 @@ void handleWebCmd() {
   unsigned long now = millis();
   lastUserInteraction = now;
   lastActivity = now;
-  isAsleep = false;
+  if (isAsleep) {
+    isAsleep = false;
+    triggerNextUniqueMoodAndChar();
+  }
   server.sendHeader("Connection", "close");
 
   if (server.hasArg("page")) {
@@ -5263,6 +5272,7 @@ void handleWebCmd() {
       if (currentPage == p) {
         handleSingleTapAction();
       } else {
+        if (p == 0 && currentPage != 0) triggerNextUniqueMoodAndChar();
         currentPage = p;
         clockSubMode = 0;
         weatherSubPage = 0;
@@ -5281,8 +5291,7 @@ void handleWebCmd() {
   }
   if (server.hasArg("mood")) {
     currentPage = 0;
-    int nextSub = (currentSubMood + 1) % 10;
-    applyMood(currentPersonality, nextSub);
+    triggerNextUniqueMoodAndChar();
     affectionLevel = min(100, affectionLevel + 5);
     savePreferences();
     playTapSound();
@@ -5290,9 +5299,17 @@ void handleWebCmd() {
   if (server.hasArg("char")) {
     currentPage = 0;
     int cId = constrain(server.arg("char").toInt(), 0, 6);
-    applyMood(cId, 0);
+    startUniqueCharacterCycle(cId);
     savePreferences();
     playHappySound();
+  }
+  if (server.hasArg("automood")) {
+    autoMoodEnabled = !autoMoodEnabled;
+    savePreferences();
+    if (autoMoodEnabled) triggerNextUniqueMoodAndChar();
+    playTapSound();
+    server.send(200, "text/plain", autoMoodEnabled ? "ON" : "OFF");
+    return;
   }
   if (server.hasArg("sound")) {
     playRandomMelody();
@@ -5484,9 +5501,59 @@ void setupWebServerRoutes() {
   server.begin();
 }
 
+
+
 // =========================================================================
 // ПРОШИВКА KOT-BATON V7.4 — БЛОК 24.1: СЕНСОР И SETUP()
 // =========================================================================
+int charBag[7], charBagPos = 99, lastShownChar = -1;
+int moodBag[10], moodBagPos = 99, lastShownMood = -1;
+
+void refillMoodBagForCurrentChar() {
+  for (int i = 0; i < 10; i++) moodBag[i] = i;
+  for (int i = 9; i > 0; i--) {
+    int j = random(0, i + 1);
+    int tmp = moodBag[i]; moodBag[i] = moodBag[j]; moodBag[j] = tmp;
+  }
+  if (moodBag[0] == lastShownMood) {
+    int tmp = moodBag[0]; moodBag[0] = moodBag[9]; moodBag[9] = tmp;
+  }
+  moodBagPos = 0;
+}
+
+int getNextUniqueCharacter() {
+  if (charBagPos >= 7) {
+    for (int i = 0; i < 7; i++) charBag[i] = i;
+    for (int i = 6; i > 0; i--) {
+      int j = random(0, i + 1);
+      int tmp = charBag[i]; charBag[i] = charBag[j]; charBag[j] = tmp;
+    }
+    if (charBag[0] == lastShownChar) {
+      int tmp = charBag[0]; charBag[0] = charBag[6]; charBag[6] = tmp;
+    }
+    charBagPos = 0;
+  }
+  lastShownChar = charBag[charBagPos++];
+  return lastShownChar;
+}
+
+void startUniqueCharacterCycle(int forcedChar = -1) {
+  int nextChar = (forcedChar >= 0 && forcedChar <= 6) ? forcedChar : getNextUniqueCharacter();
+  lastShownChar = nextChar;
+  refillMoodBagForCurrentChar();
+  lastShownMood = moodBag[moodBagPos++];
+  applyMood(nextChar, lastShownMood);
+}
+
+void triggerNextUniqueMoodAndChar() {
+  if (moodBagPos >= 10) {
+    startUniqueCharacterCycle(-1);
+  } else {
+    lastShownMood = moodBag[moodBagPos++];
+    applyMood(currentPersonality, lastShownMood);
+  }
+}
+
 void updateEyePhysics() {
   unsigned long now = millis();
 
@@ -5530,8 +5597,7 @@ void updateEyePhysics() {
   rightEye.blinkFactor = blinkProgress;
 
   if (autoMoodEnabled && now > nextMoodChangeTime) {
-    int nextSub = (currentSubMood + 1) % 10;
-    applyMood(currentPersonality, nextSub);
+    triggerNextUniqueMoodAndChar();
   }
 }
 
@@ -5551,8 +5617,7 @@ void handleSingleTapAction() {
     return;
   }
   if (currentPage == 0) {
-    int nextSub = (currentSubMood + 1) % 10;
-    applyMood(currentPersonality, nextSub);
+    triggerNextUniqueMoodAndChar();
     savePreferences();
     playTapSound();
   } else if (currentPage == 1)  { clockSubMode = (clockSubMode + 1) % 2; playTapSound(); }
@@ -5590,8 +5655,8 @@ void handleTripleTapAction() {
     triggerFortuneCookie();
   } else {
     currentPage = 0;
-    int nextPers = (currentPersonality + 1) % 7;
-    applyMood(nextPers, 0);
+    int nextPers = getNextUniqueCharacter();
+    startUniqueCharacterCycle(nextPers);
     savePreferences();
     playHappySound();
   }
@@ -5651,6 +5716,7 @@ void handleTouchButton() {
     if (isAsleep) {
       isAsleep = false;
       currentPage = 0;
+      triggerNextUniqueMoodAndChar();
       playHappySound();
       prevStableState = pinState;
       return;
@@ -5658,13 +5724,15 @@ void handleTouchButton() {
 
     if (currentPage == 16) {
       currentPage = 0;
+      triggerNextUniqueMoodAndChar();
       playHappySound();
       prevStableState = pinState;
       return;
     }
 
     currentPage = (currentPage + 1) % 17;
-    if (currentPage == 1)      clockSubMode = 0;
+    if (currentPage == 0)      triggerNextUniqueMoodAndChar();
+    else if (currentPage == 1) clockSubMode = 0;
     else if (currentPage == 2) weatherSubPage = 0;
     else if (currentPage == 3) aiPageOpenedTime = now;
     else if (currentPage == 5) { rpsChoice = -1; rpsSpinning = false; }
@@ -5683,6 +5751,8 @@ void handleTouchButton() {
     if (isAsleep) {
       if (wasTap) {
         isAsleep = false;
+        currentPage = 0;
+        triggerNextUniqueMoodAndChar();
         lastActivity = now;
         lastUserInteraction = now;
         playTapSound();
@@ -5745,7 +5815,7 @@ void setup() {
   leftEye.targetY = leftEye.y;
   rightEye.targetY = rightEye.y;
 
-  applyMood(currentPersonality, currentSubMood);
+  startUniqueCharacterCycle(currentPersonality);
 
   if (smartConnectWiFi(false)) {
     configTime(0, 0, "ntp1.vniiftri.ru", "ntp.msk-ix.ru", "ru.pool.ntp.org");
@@ -5877,6 +5947,7 @@ void loop() {
   // Автовозврат с любых экранов на глаза через 35 сек бездействия (кроме Экрана 16)
   if (!isAsleep && currentPage != 16 && idleElapsed > 35000UL) {
     if (currentPage != 0 || clockSubMode != 0 || weatherSubPage != 0 || calMonthOffset != 0 || sunSubPage != 0 || dayInfoOffset != 0) {
+      if (currentPage != 0) triggerNextUniqueMoodAndChar();
       currentPage = 0;
       clockSubMode = 0;
       weatherSubPage = 0;
