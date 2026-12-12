@@ -1557,30 +1557,41 @@ void startConfigPortal(int netCount) {
 
   display.fillScreen(C_BG);
   display.fillRoundRect(8, 8, 224, 34, 8, C_CYAN);
-  u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
-  u8g2_for_adafruit_gfx.setForegroundColor(C_BG);
-  u8g2_for_adafruit_gfx.setCursor(58, 31);
-  u8g2_for_adafruit_gfx.print("WI-FI SETUP");
+  display.setFont(NULL);
+  display.setTextSize(2);
+  display.setTextColor(C_BG, C_CYAN);
+  display.setCursor(54, 17);
+  display.print("WI-FI SETUP");
 
   display.fillRoundRect(8, 50, 224, 178, 12, C_DARK_CARD);
   display.drawRoundRect(8, 50, 224, 178, 12, C_YELLOW);
-  u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
-  u8g2_for_adafruit_gfx.setForegroundColor(C_LIGHT);
-  u8g2_for_adafruit_gfx.setCursor(18, 76);  u8g2_for_adafruit_gfx.print("Wi-Fi SSID:");
-  u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
-  u8g2_for_adafruit_gfx.setForegroundColor(C_YELLOW);
-  u8g2_for_adafruit_gfx.setCursor(18, 98);  u8g2_for_adafruit_gfx.print("KotBaton-Setup");
 
-  u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
-  u8g2_for_adafruit_gfx.setForegroundColor(C_LIGHT);
-  u8g2_for_adafruit_gfx.setCursor(18, 126); u8g2_for_adafruit_gfx.print("Password:");
-  u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
-  u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
-  u8g2_for_adafruit_gfx.setCursor(18, 148); u8g2_for_adafruit_gfx.print("12345678");
+  display.setTextSize(1);
+  display.setTextColor(C_LIGHT, C_DARK_CARD);
+  display.setCursor(18, 64);
+  display.print("Wi-Fi SSID:");
 
-  u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
-  u8g2_for_adafruit_gfx.setForegroundColor(C_CYAN);
-  u8g2_for_adafruit_gfx.setCursor(18, 184); u8g2_for_adafruit_gfx.print("IP: 192.168.4.1");
+  display.setTextSize(2);
+  display.setTextColor(C_YELLOW, C_DARK_CARD);
+  display.setCursor(18, 80);
+  display.print("KotBaton-Setup");
+
+  display.setTextSize(1);
+  display.setTextColor(C_LIGHT, C_DARK_CARD);
+  display.setCursor(18, 114);
+  display.print("Password:");
+
+  display.setTextSize(2);
+  display.setTextColor(C_WHITE, C_DARK_CARD);
+  display.setCursor(18, 130);
+  display.print("12345678");
+
+  display.setTextSize(2);
+  display.setTextColor(C_CYAN, C_DARK_CARD);
+  display.setCursor(18, 174);
+  display.print("192.168.4.1");
+
+  display.setTextSize(1);
   pushFrame();
 }
 
@@ -1592,10 +1603,12 @@ bool smartConnectWiFi(bool silentBackground) {
   if (!wifiSsid.isEmpty()) {
     if (!silentBackground) {
       display.fillScreen(C_BG);
-      u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
-      u8g2_for_adafruit_gfx.setForegroundColor(C_CYAN);
-      u8g2_for_adafruit_gfx.setCursor(55, 120);
-      u8g2_for_adafruit_gfx.print("Wi-Fi...");
+      display.setFont(NULL);
+      display.setTextSize(2);
+      display.setTextColor(C_CYAN, C_BG);
+      display.setCursor(42, 112);
+      display.print("Wi-Fi...");
+      display.setTextSize(1);
       pushFrame();
     }
     WiFi.begin(wifiSsid.c_str(), wifiPass.c_str());
@@ -1608,10 +1621,12 @@ bool smartConnectWiFi(bool silentBackground) {
 
   if (!silentBackground) {
     display.fillScreen(C_BG);
-    u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
-    u8g2_for_adafruit_gfx.setForegroundColor(C_YELLOW);
-    u8g2_for_adafruit_gfx.setCursor(52, 120);
-    u8g2_for_adafruit_gfx.print("Scan Wi-Fi...");
+    display.setFont(NULL);
+    display.setTextSize(2);
+    display.setTextColor(C_YELLOW, C_BG);
+    display.setCursor(36, 112);
+    display.print("Scan Wi-Fi...");
+    display.setTextSize(1);
     pushFrame();
   }
   int n = WiFi.scanNetworks();
@@ -1621,8 +1636,12 @@ bool smartConnectWiFi(bool silentBackground) {
     WiFi.mode(WIFI_OFF);
     if (!silentBackground) {
       display.fillScreen(C_BG);
-      u8g2_for_adafruit_gfx.setCursor(56, 120);
-      u8g2_for_adafruit_gfx.print("Offline mode");
+      display.setFont(NULL);
+      display.setTextSize(2);
+      display.setTextColor(C_ORANGE, C_BG);
+      display.setCursor(44, 112);
+      display.print("Offline mode");
+      display.setTextSize(1);
       pushFrame();
       delay(900);
     }
@@ -1663,36 +1682,37 @@ bool smartConnectWiFi(bool silentBackground) {
 void showWebAppAddressScreen() {
   if (isOfflineMode || WiFi.status() != WL_CONNECTED) return;
   String ipStr = WiFi.localIP().toString();
-  String proto = "http"; proto += "://";
 
   display.fillScreen(C_BG);
   display.fillRoundRect(8, 12, 224, 36, 10, C_CYAN);
-  u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
-  u8g2_for_adafruit_gfx.setForegroundColor(C_BG);
-  u8g2_for_adafruit_gfx.setCursor(62, 37);
-  u8g2_for_adafruit_gfx.print("WEB REMOTE");
+  display.setFont(NULL);
+  display.setTextSize(2);
+  display.setTextColor(C_BG, C_CYAN);
+  display.setCursor(60, 22);
+  display.print("WEB REMOTE");
 
   display.fillRoundRect(10, 60, 220, 126, 12, C_DARK_CARD);
   display.drawRoundRect(10, 60, 220, 126, 12, C_YELLOW);
 
-  u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
-  u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
-  int wIp = u8g2_for_adafruit_gfx.getUTF8Width(ipStr.c_str());
-  u8g2_for_adafruit_gfx.setCursor(max(14, (240 - wIp) / 2), 92);
-  u8g2_for_adafruit_gfx.print(ipStr);
+  display.setTextSize(2);
+  display.setTextColor(C_WHITE, C_DARK_CARD);
+  int xIp = max(14, (240 - (int)ipStr.length() * 12) / 2);
+  display.setCursor(xIp, 82);
+  display.print(ipStr);
 
-  u8g2_for_adafruit_gfx.setForegroundColor(C_YELLOW);
-  u8g2_for_adafruit_gfx.setCursor(22, 126);
-  u8g2_for_adafruit_gfx.print(proto + "kotbaton.local");
+  display.setTextSize(2);
+  display.setTextColor(C_YELLOW, C_DARK_CARD);
+  display.setCursor(36, 114);
+  display.print("kotbaton.local");
 
-  u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
-  u8g2_for_adafruit_gfx.setForegroundColor(C_LIGHT);
-  u8g2_for_adafruit_gfx.setCursor(22, 162);
-  u8g2_for_adafruit_gfx.print("WiFi: " + WiFi.SSID().substring(0, 16));
+  display.setTextSize(1);
+  display.setTextColor(C_LIGHT, C_DARK_CARD);
+  display.setCursor(22, 154);
+  display.print("WiFi: " + WiFi.SSID().substring(0, 24));
 
   pushFrame();
   playHappySound();
-} 
+}
 
 // =========================================================================
 // ПРОШИВКА KOT-BATON V7.4 — БЛОК 12 ИЗ 24: ПОГОДА, ВОЗДУХ, БУРИ КР И ЦБ РФ
@@ -3784,6 +3804,7 @@ int biomeBag[TOTAL_BIOMES];
 int biomeBagPos = 99;
 int lastShownBiome = -1;
 unsigned long lastBiomeSwitchTime = 0;
+bool postcardHolidayShown = false;
 
 String simWeatherMain = "Clear";
 String simWeatherDesc = "Ясно";
@@ -3798,6 +3819,34 @@ const char* biomeNames[TOTAL_BIOMES] = {
   "ДАЛЬНИЙ КОСМОС"
 };
 
+int getPostcardHolidayCode(time_t nowSec) {
+  if (nowSec < 1600000000) return 0;
+  struct tm t0, t1;
+  setenv("TZ", tzString.c_str(), 1);
+  tzset();
+  localtime_r(&nowSec, &t0);
+  int m = t0.tm_mon + 1;
+  int d = t0.tm_mday;
+
+  if (m == 12 || (m == 1 && d <= 8)) return 1;
+
+  time_t tomorrowSec = nowSec + 86400;
+  localtime_r(&tomorrowSec, &t1);
+  int checks[2][2] = { { m, d }, { t1.tm_mon + 1, t1.tm_mday } };
+  for (int i = 0; i < 2; i++) {
+    int cm = checks[i][0], cd = checks[i][1];
+    if (cm == 2 && cd == 14) return 2;
+    if (cm == 2 && cd == 23) return 3;
+    if (cm == 3 && cd == 8)  return 4;
+    if (cm == 4 && cd == 12) return 5;
+    if (cm == 5 && (cd == 1 || cd == 9)) return 6;
+    if (cm == 6 && cd == 12) return 7;
+    if ((cm == 3 && cd == 1) || (cm == 8 && cd == 8) || (cm == 7 && cd == 6)) return 8;
+    if (cm == 11 && cd == 4) return 9;
+  }
+  return 0;
+}
+
 void rollOfflineWeatherForBiome() {
   int w = random(0, 4);
   if (w == 0)      { simWeatherMain = "Clear";  simWeatherDesc = "Ясно";    simTemp = (float)random(15, 24); }
@@ -3807,6 +3856,15 @@ void rollOfflineWeatherForBiome() {
 }
 
 int getNextUniqueBiome() {
+  time_t now = time(nullptr);
+  int hCode = getPostcardHolidayCode(now);
+  if (hCode > 0 && !postcardHolidayShown) {
+    postcardHolidayShown = true;
+    lastBiomeSwitchTime = millis();
+    return 100 + hCode;
+  }
+  postcardHolidayShown = false;
+
   if (biomeBagPos >= TOTAL_BIOMES) {
     for (int i = 0; i < TOTAL_BIOMES; i++) biomeBag[i] = i;
     for (int i = TOTAL_BIOMES - 1; i > 0; i--) {
@@ -3823,7 +3881,156 @@ int getNextUniqueBiome() {
   rollOfflineWeatherForBiome();
   return lastShownBiome;
 }
+void drawLiveHolidayPostcard(int hCode, int dayPhase, float activeTemp, bool hasOnlineWeather) {
+  unsigned long t = millis();
+  const char* hTitle = "С ПРАЗДНИКОМ!";
+  uint16_t borderCol = C_YELLOW;
 
+  if (hCode == 1) {
+    hTitle = "С НОВЫМ ГОДОМ!";
+    borderCol = C_CYAN;
+    display.fillRect(0, 156, 240, 84, C_WHITE);
+    display.fillCircle(50, 174, 48, 0xCE79);
+    display.fillCircle(195, 178, 54, 0xCE79);
+
+    if (dayPhase == 0 || dayPhase == 3) {
+      int sleighX = ((t / 24) % 300) - 40;
+      int sleighY = 38 + (int)(sin(t / 300.0f) * 6.0f);
+      display.fillRoundRect(sleighX, sleighY, 22, 8, 3, C_RED);
+      display.drawLine(sleighX - 2, sleighY + 9, sleighX + 24, sleighY + 9, C_YELLOW);
+      display.fillCircle(sleighX + 34, sleighY + 2, 4, C_ORANGE);
+      display.drawLine(sleighX + 22, sleighY + 4, sleighX + 32, sleighY + 2, C_YELLOW);
+
+      int fwR = (t / 22) % 34 + 6;
+      uint16_t fwCols[4] = { C_RED, C_YELLOW, C_CYAN, C_PINK };
+      for (int k = 0; k < 10; k++) {
+        float a = k * 0.6283f;
+        display.fillCircle(56 + cos(a) * fwR, 48 + sin(a) * fwR, 2, fwCols[(k + t / 400) % 4]);
+      }
+    }
+
+    display.fillRect(113, 152, 14, 16, 0x6180);
+    display.fillTriangle(120, 44, 84, 92, 156, 92, 0x04A0);
+    display.fillTriangle(120, 68, 72, 124, 168, 124, 0x0540);
+    display.fillTriangle(120, 96, 60, 156, 180, 156, C_GREEN);
+    drawStarShape(120, 38, 11 + (int)(sin(t / 220.0f) * 2.0f), C_YELLOW);
+
+    uint16_t bCols[4] = { C_RED, C_YELLOW, C_CYAN, C_PINK };
+    const int bx[9] = { 106, 134, 96, 120, 144, 84, 108, 132, 156 };
+    const int by[9] = { 78, 82, 106, 110, 106, 138, 142, 138, 142 };
+    for (int i = 0; i < 9; i++) {
+      display.fillCircle(bx[i], by[i], 4, bCols[(i + (t / 350)) % 4]);
+    }
+
+    int bob = (int)(sin(t / 350.0f) * 2.0f);
+    display.fillCircle(198, 150, 13, C_LIGHT);
+    display.fillCircle(198, 131 + bob, 9, C_LIGHT);
+    display.fillRect(192, 117 + bob, 12, 7, C_RED);
+    display.drawFastHLine(198, 131 + bob, 8, C_ORANGE);
+    display.fillCircle(195, 129 + bob, 1, C_BG);
+    display.fillCircle(201, 129 + bob, 1, C_BG);
+  }
+  else if (hCode == 2) {
+    hTitle = "С ДНЁМ ВЛЮБЛЁННЫХ!";
+    borderCol = C_PINK;
+    int pulse = 34 + (int)(sin(t / 220.0f) * 6.0f);
+    drawHeartShape(120, 104, pulse, C_PINK);
+    drawHeartShape(120, 104, pulse - 14, C_RED);
+    for (int i = 0; i < 6; i++) {
+      int hx = 24 + i * 38;
+      int hy = 185 - ((t / 14 + i * 32) % 165);
+      drawHeartShape(hx, hy, 6, (i % 2 == 0) ? C_PINK : C_YELLOW);
+    }
+  }
+  else if (hCode == 3) {
+    hTitle = "С 23 ФЕВРАЛЯ!";
+    borderCol = C_RED;
+    drawStarShape(120, 112, 46, C_RED);
+    drawStarShape(120, 112, 24, C_YELLOW);
+    int jetX = ((t / 14) % 290) - 30;
+    display.fillTriangle(jetX + 20, 44, jetX, 38, jetX + 4, 50, C_WHITE);
+    display.drawFastHLine(max(0, jetX - 45), 44, min(45, jetX), C_CYAN);
+  }
+  else if (hCode == 4) {
+    hTitle = "С 8 МАРТА!";
+    borderCol = C_PINK;
+    display.fillRect(0, 156, 240, 84, 0x0540);
+    for (int f = 0; f < 3; f++) {
+      int fx = 55 + f * 65;
+      display.drawFastVLine(fx, 124, 36, C_GREEN);
+      display.fillCircle(fx, 118, 12, (f == 1) ? C_YELLOW : C_PINK);
+      display.fillCircle(fx, 118, 5, C_ORANGE);
+    }
+    int bx = 120 + (int)(sin(t / 300.0f) * 55);
+    int by = 64 + (int)(cos(t / 240.0f) * 14);
+    int w = ((t / 90) % 2 == 0) ? 7 : 3;
+    display.fillTriangle(bx, by, bx - w, by - 6, bx - w, by + 6, C_YELLOW);
+    display.fillTriangle(bx, by, bx + w, by - 6, bx + w, by + 6, C_YELLOW);
+  }
+  else if (hCode == 5) {
+    hTitle = "С ДНЁМ КОСМОСА!";
+    borderCol = C_CYAN;
+    int ry = 114 + (int)(sin(t / 250.0f) * 10.0f);
+    display.fillTriangle(120, ry - 48, 102, ry - 14, 138, ry - 14, C_RED);
+    display.fillRoundRect(102, ry - 14, 36, 46, 8, C_WHITE);
+    display.fillCircle(120, ry + 6, 10, C_CYAN);
+    display.fillTriangle(108, ry + 32, 132, ry + 32, 120, ry + 56 + (t / 50) % 14, C_ORANGE);
+  }
+  else if (hCode == 6) {
+    hTitle = "С ПРАЗДНИКОМ МАЯ!";
+    borderCol = C_ORANGE;
+    int r1 = (t / 18) % 52 + 8;
+    int r2 = ((t + 600) / 18) % 44 + 8;
+    uint16_t sc[4] = { C_RED, C_YELLOW, C_ORANGE, C_WHITE };
+    for (int k = 0; k < 12; k++) {
+      float a = k * 0.5236f;
+      display.fillCircle(84 + cos(a) * r1, 86 + sin(a) * r1, 3, sc[k % 4]);
+      display.fillCircle(164 + cos(a) * r2, 104 + sin(a) * r2, 3, sc[(k + 1) % 4]);
+    }
+  }
+  else if (hCode == 8) {
+    hTitle = "МЯУ-ПРАЗДНИК!";
+    borderCol = C_YELLOW;
+    int cBob = (int)(sin(t / 260.0f) * 3.0f);
+    display.fillTriangle(80, 92 + cBob, 94, 54 + cBob, 108, 92 + cBob, C_YELLOW);
+    display.fillTriangle(102, 92 + cBob, 120, 44 + cBob, 138, 92 + cBob, C_YELLOW);
+    display.fillTriangle(132, 92 + cBob, 146, 54 + cBob, 160, 92 + cBob, C_YELLOW);
+    display.fillRoundRect(80, 88 + cBob, 80, 14, 4, C_YELLOW);
+    drawHeartShape(120, 142, 24, C_PINK);
+  }
+  else {
+    hTitle = "С ПРАЗДНИКОМ!";
+    borderCol = C_CYAN;
+    for (int b = 0; b < 3; b++) {
+      int bx = 68 + b * 52;
+      int by = 96 + (int)(sin(t / 300.0f + b) * 8.0f);
+      uint16_t col = (b == 0) ? C_WHITE : ((b == 1) ? C_BLUE : C_RED);
+      display.fillCircle(bx, by, 18, col);
+      display.drawLine(bx, by + 18, bx, by + 46, C_LIGHT);
+    }
+  }
+
+  if (hCode == 1) {
+    for (int p = 0; p < 28; p++) {
+      int px = (p * 31 + (int)(sin(t / 300.0f + p) * 10)) % 236 + 2;
+      int py = ((t / 15) + p * 29) % 200;
+      display.fillCircle(px, py, (p % 3 == 0) ? 2 : 1, C_WHITE);
+    }
+  }
+
+  display.fillRoundRect(8, 202, 224, 32, 8, C_DARK_CARD);
+  display.drawRoundRect(8, 202, 224, 32, 8, borderCol);
+  u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
+  u8g2_for_adafruit_gfx.setForegroundColor(borderCol);
+  u8g2_for_adafruit_gfx.setCursor(16, 223);
+  u8g2_for_adafruit_gfx.print(hTitle);
+
+  char wInfo[16];
+  snprintf(wInfo, sizeof(wInfo), "%+.0f°C", activeTemp);
+  u8g2_for_adafruit_gfx.setForegroundColor(hasOnlineWeather ? C_WHITE : C_CYAN);
+  u8g2_for_adafruit_gfx.setCursor(172, 223);
+  u8g2_for_adafruit_gfx.print(wInfo);
+}
 void drawLivePostcardPage() {
   unsigned long t = millis();
 
@@ -3850,17 +4057,17 @@ void drawLivePostcardPage() {
   bool isWinterSnow    = (activeDesc == "Снег" || activeTemp <= 0.0f);
 
   int dayPhase = 2;
-  if (biomeIndex == 5)              dayPhase = 0;
-  else if (hour >= 22 || hour < 6)  dayPhase = 0;
-  else if (hour >= 6 && hour < 10)  dayPhase = 1;
-  else if (hour >= 18 && hour < 22) dayPhase = 3;
+  if (biomeIndex == 5 || biomeIndex == 105) dayPhase = 0;
+  else if (hour >= 22 || hour < 6)          dayPhase = 0;
+  else if (hour >= 6 && hour < 10)          dayPhase = 1;
+  else if (hour >= 18 && hour < 22)         dayPhase = 3;
 
   uint16_t sky1 = 0x03BF, sky2 = 0x05BF, sky3 = 0x5EBF;
   if (dayPhase == 0)      { sky1 = 0x0005; sky2 = 0x082A; sky3 = 0x108F; }
   else if (dayPhase == 1) { sky1 = 0x2992; sky2 = 0x9B54; sky3 = 0xFDAC; }
   else if (dayPhase == 3) { sky1 = 0x380D; sky2 = 0xA986; sky3 = 0xFC60; }
 
-  if (biomeIndex != 5 && (activeWeather == "Clouds" || activeWeather == "Rain")) {
+  if (biomeIndex != 5 && biomeIndex < 100 && activeWeather == "Rain") {
     if (dayPhase == 0) { sky1 = 0x0842; sky2 = 0x10A3; sky3 = 0x18E4; }
     else               { sky1 = 0x4228; sky2 = 0x632C; sky3 = 0x8430; }
   }
@@ -3884,22 +4091,31 @@ void drawLivePostcardPage() {
       display.drawLine(mx, my, mx + 18, my - 7, C_WHITE);
       display.fillCircle(mx, my, 2, C_CYAN);
     }
-    if (biomeIndex != 5 && activeWeather != "Rain") {
-      display.fillCircle(196, 36, 13, C_YELLOW);
-      display.fillCircle(202, 32, 11, sky1);
+    if (biomeIndex != 5 && biomeIndex != 105) {
+      display.fillCircle(196, 36, 14, C_YELLOW);
+      display.fillCircle(203, 31, 12, sky1);
     }
-  } else if (activeWeather == "Clear") {
-    int sunY = (dayPhase == 2) ? 36 : 84;
-    int sunPulse = (int)(sin(t / 400.0f) * 2.0f);
+  } else if (activeWeather != "Rain" || biomeIndex >= 100) {
+    int sunY = (dayPhase == 2) ? 36 : 82;
+    int sunPulse = (int)(sin(t / 380.0f) * 2.0f);
     uint16_t sunCol = (dayPhase == 2) ? C_YELLOW : C_ORANGE;
-    display.fillCircle(194, sunY, 20 + sunPulse, (dayPhase == 2) ? 0xFE60 : 0xFA60);
-    display.fillCircle(194, sunY, 14, sunCol);
+    display.fillCircle(194, sunY, 21 + sunPulse, (dayPhase == 2) ? 0xFE60 : 0xFA60);
+    display.fillCircle(194, sunY, 15, sunCol);
+    for (int r = 0; r < 8; r++) {
+      float a = r * 0.7854f + (t / 1500.0f);
+      display.drawLine(194 + cos(a) * 18, sunY + sin(a) * 18, 194 + cos(a) * 25, sunY + sin(a) * 25, sunCol);
+    }
+  }
+
+  if (biomeIndex >= 100) {
+    drawLiveHolidayPostcard(biomeIndex - 100, dayPhase, activeTemp, hasOnlineWeather);
+    return;
   }
 
   if (biomeIndex != 5) {
     int cloudCount = (activeWeather == "Clouds" || activeWeather == "Rain") ? 3 : 2;
     for (int c = 0; c < cloudCount; c++) {
-      int cx = ((t / (50 + c * 16)) + c * 95) % 300 - 50;
+      int cx = ((t / (50 + c * 16)) + c * 105) % 320 - 60;
       int cy = 22 + c * 22;
       uint16_t clDark = (dayPhase == 0) ? 0x2104 : 0x7BEF;
       uint16_t clMain = (dayPhase == 0) ? 0x39E7 : ((activeWeather == "Clear") ? C_WHITE : C_LIGHT);
@@ -3941,7 +4157,7 @@ void drawLivePostcardPage() {
     }
 
     if (dayPhase == 1 || dayPhase == 2) {
-      int hopX = ((t / 28) % 260) - 10;
+      int hopX = ((t / 26) % 280) - 20;
       int hopY = 178 - abs((int)(sin(t / 140.0f) * 8.0f));
       display.fillCircle(hopX, hopY, 4, isWinterSnow ? C_LIGHT : C_WHITE);
       display.fillCircle(hopX + 3, hopY - 3, 3, isWinterSnow ? C_LIGHT : C_WHITE);
@@ -3993,11 +4209,11 @@ void drawLivePostcardPage() {
     display.fillRect(0, 148, 240, 92, lakeCol);
     for (int w = 0; w < 6; w++) {
       int wy = 156 + w * 11;
-      int wx = 18 + ((w * 41 + (t / 45)) % 155);
+      int wx = ((w * 45 + (t / 40)) % 280) - 40;
       display.drawFastHLine(wx, wy, 36, (dayPhase == 3) ? C_ORANGE : C_CYAN);
     }
 
-    int boatX = 40 + ((t / 65) % 150);
+    int boatX = ((t / 42) % 300) - 30;
     display.fillTriangle(boatX - 13, 168, boatX + 13, 168, boatX + 8, 175, 0x8200);
     display.fillTriangle(boatX, 150, boatX, 167, boatX + 12, 167, C_WHITE);
     display.fillTriangle(boatX, 150, boatX - 6, 153, boatX, 155, C_RED);
@@ -4014,16 +4230,16 @@ void drawLivePostcardPage() {
     uint16_t seaCol = (dayPhase == 0) ? 0x000E : 0x027B;
     display.fillRect(0, 148, 240, 92, seaCol);
     for (int w = 0; w < 6; w++) {
-      int wx = ((t / 32) + w * 48) % 240;
+      int wx = ((t / 32) + w * 48) % 270 - 30;
       int wy = 156 + w * 13;
       display.drawFastHLine(wx, wy, 26, C_CYAN);
       display.drawFastHLine(wx + 6, wy - 1, 12, C_WHITE);
     }
 
-    int shipX = 250 - ((t / 55) % 280);
-    display.fillRect(shipX, 144, 22, 5, C_WHITE);
-    display.fillRect(shipX + 6, 139, 8, 5, C_RED);
-    display.fillCircle(shipX + 12 + ((t / 80) % 12), 135 - ((t / 90) % 8), 2, C_LIGHT);
+    int shipX = 270 - ((t / 40) % 310);
+    display.fillRect(shipX, 144, 24, 5, C_WHITE);
+    display.fillRect(shipX + 7, 139, 9, 5, C_RED);
+    display.fillCircle(shipX + 14 + ((t / 80) % 12), 135 - ((t / 90) % 8), 2, C_LIGHT);
 
     int buoyY = 182 + (int)(sin(t / 260.0f) * 2.0f);
     display.fillTriangle(196, buoyY, 206, buoyY, 201, buoyY - 12, C_RED);
@@ -4040,9 +4256,9 @@ void drawLivePostcardPage() {
     if (dayPhase == 0 || dayPhase == 3) {
       int beamY = 75 + (int)(sin(t / 520.0f) * 48.0f);
       display.fillTriangle(61, 67, 239, beamY - 22, 239, beamY + 22, C_YELLOW);
-    } else if (activeWeather == "Clear") {
+    } else if (activeWeather != "Rain") {
       for (int g = 0; g < 2; g++) {
-        int gx = (((t / 28) + g * 85) % 220) + 10;
+        int gx = (((t / 28) + g * 120) % 280) - 20;
         int gy = 48 + g * 14 + (int)(sin(t / 200.0f + g) * 4);
         display.drawLine(gx - 6, gy, gx, gy + 3, C_WHITE);
         display.drawLine(gx, gy + 3, gx + 6, gy, C_WHITE);
@@ -4054,9 +4270,9 @@ void drawLivePostcardPage() {
     const int bx[6] = { 6, 45, 84, 125, 164, 201 };
     const int bw[6] = { 35, 35, 37, 35, 33, 34 };
     const int bh[6] = { 82, 108, 70, 116, 92, 76 };
-    uint16_t bCol = (dayPhase == 0) ? 0x18E5 : 0x39E7;
+    uint16_t bCol = (dayPhase == 0) ? 0x18E5 : 0x3186;
 
-    int blimpX = ((t / 45) % 290) - 40;
+    int blimpX = ((t / 42) % 310) - 45;
     display.fillEllipse(blimpX, 34, 18, 7, C_LIGHT);
     display.fillRect(blimpX - 7, 41, 14, 3, C_GRAY);
     if ((t / 250) % 2 == 0) display.drawFastHLine(blimpX - 12, 34, 24, C_CYAN);
@@ -4071,15 +4287,16 @@ void drawLivePostcardPage() {
       }
       for (int wy = yTop + 8; wy < 160; wy += 11) {
         for (int wx = bx[i] + 6; wx < bx[i] + bw[i] - 7; wx += 9) {
-          bool lit = (dayPhase == 0 || dayPhase == 3) && (((wx + wy + i + (t / 4000)) % 3) != 0);
-          display.fillRect(wx, wy, 5, 6, lit ? C_YELLOW : 0x0841);
+          bool lit = (((wx + wy + i + (t / 3500)) % 3) != 0);
+          uint16_t winCol = (dayPhase == 0 || dayPhase == 3 || activeWeather != "Clear") ? C_YELLOW : C_CYAN;
+          display.fillRect(wx, wy, 5, 6, lit ? winCol : 0x1082);
         }
       }
     }
     display.fillRect(0, 168, 240, 12, C_GRAY);
     for (int c = 0; c < 3; c++) {
-      int car1 = ((t / 12) + c * 85) % 250 - 10;
-      int car2 = 245 - (((t / 15) + c * 90) % 255);
+      int car1 = ((t / 12) + c * 95) % 280 - 20;
+      int car2 = 260 - (((t / 15) + c * 95) % 280);
       display.fillRect(car1, 170, 9, 3, C_WHITE);
       display.fillRect(car2, 175, 9, 3, C_RED);
     }
@@ -4103,8 +4320,7 @@ void drawLivePostcardPage() {
       int sx = 139 + (int)(sin(t / 280.0f + sm) * 6);
       display.fillCircle(sx, sy, 2 + sm, C_LIGHT);
     }
-    bool winLit = (dayPhase == 0 || dayPhase == 3 || isWinterSnow);
-    display.fillRect(102, 130, 24, 20, winLit ? C_YELLOW : C_CYAN);
+    display.fillRect(102, 130, 24, 20, C_YELLOW);
     display.drawFastVLine(114, 130, 20, 0x6180);
     display.drawFastHLine(102, 140, 24, 0x6180);
 
@@ -4119,7 +4335,7 @@ void drawLivePostcardPage() {
     }
 
     display.drawFastVLine(214, 126, 38, C_GRAY);
-    display.fillCircle(214, 124, 5, winLit ? C_YELLOW : C_LIGHT);
+    display.fillCircle(214, 124, 5, C_YELLOW);
   }
   else {
     display.fillCircle(174, 72, 24, C_ORANGE);
@@ -4131,7 +4347,7 @@ void drawLivePostcardPage() {
     int satY = 72 + (int)(sin(t / 400.0f) * 14);
     display.fillCircle(satX, satY, 3, C_WHITE);
 
-    int comX = 250 - ((t / 14) % 300);
+    int comX = 270 - ((t / 14) % 320);
     int comY = 28 + ((t / 42) % 45);
     display.drawLine(comX, comY, comX + 24, comY - 8, C_CYAN);
     display.fillCircle(comX, comY, 3, C_WHITE);
@@ -4148,7 +4364,7 @@ void drawLivePostcardPage() {
     display.fillCircle(rovX + 13, 162, 3, C_GRAY);
     display.drawFastVLine(rovX + 12, 147, 7, C_CYAN);
 
-    int ux = ((t / 22) % 280) - 20;
+    int ux = ((t / 22) % 300) - 30;
     int uy = 110 + (int)(sin(t / 300.0f) * 10);
     display.fillEllipse(ux, uy, 14, 5, C_LIGHT);
     display.fillCircle(ux, uy - 3, 6, C_CYAN);
