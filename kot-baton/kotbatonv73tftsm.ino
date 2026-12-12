@@ -469,9 +469,10 @@ void setScreenBrightness(bool isHigh) {
   ledcWrite(2, highBrightness ? 255 : 28);
 }
 // =========================================================================
-// ПРОШИВКА KOT-BATON V7.4 — БЛОК 6 ИЗ 24: ОТРИСОВКА ГЛАЗ (0..16)
+// ПРОШИВКА KOT-BATON V7.4 — БЛОК 6 ИЗ 24: КРУПНЫЕ ГЛАЗА И АНИМАЦИЯ (0..16)
 // =========================================================================
 void drawHeartShape(int cx, int cy, int r, uint16_t col) {
+
   display.fillCircle(cx - r / 2, cy - r / 4, r / 2, col);
   display.fillCircle(cx + r / 2, cy - r / 4, r / 2, col);
   display.fillTriangle(cx - r, cy - r / 8, cx + r, cy - r / 8, cx, cy + r, col);
@@ -491,403 +492,440 @@ void drawStarShape(int cx, int cy, int r, uint16_t col) {
 }
 
 void drawCatMuzzle(int cx, int cy, uint16_t col, bool whiskers = true) {
-  display.fillTriangle(cx - 8, cy - 3, cx + 8, cy - 3, cx, cy + 5, C_PINK);
+  display.fillTriangle(cx - 9, cy - 3, cx + 9, cy - 3, cx, cy + 5, C_PINK);
   display.drawFastVLine(cx, cy + 5, 6, col);
-  display.drawCircle(cx - 8, cy + 11, 8, col);
-  display.drawCircle(cx + 8, cy + 11, 8, col);
-  display.fillRect(cx - 18, cy + 2, 36, 10, C_BG);
+  display.drawCircle(cx - 9, cy + 12, 9, col);
+  display.drawCircle(cx + 9, cy + 12, 9, col);
+  display.fillRect(cx - 20, cy + 2, 40, 11, C_BG);
   if (whiskers) {
-    display.drawLine(34, cy - 4, 8, cy - 10, col);
-    display.drawLine(34, cy + 4, 6, cy + 6, col);
-    display.drawLine(206, cy - 4, 232, cy - 10, col);
-    display.drawLine(206, cy + 4, 234, cy + 6, col);
+    int wWave = (int)(sin(millis() / 380.0f) * 2.0f);
+    display.drawLine(32, cy - 2, 4, cy - 9 + wWave, col);
+    display.drawLine(32, cy + 6, 4, cy + 10 - wWave, col);
+    display.drawLine(208, cy - 2, 236, cy - 9 + wWave, col);
+    display.drawLine(208, cy + 6, 236, cy + 10 - wWave, col);
   }
 }
 
 void drawEyelashes(int cx, int cy, int rx, int ry, bool isLeft, uint16_t col) {
   int dir = isLeft ? -1 : 1;
   for (int k = 0; k < 3; k++) {
-    int bx = cx + dir * (rx - 6 - k * 8);
-    int by = cy - ry + 4 + k * 2;
-    display.drawLine(bx, by, bx + dir * 13, by - 12, col);
-    display.drawLine(bx + 1, by, bx + dir * 14, by - 12, col);
+    int bx = cx + dir * (rx - 4 - k * 10);
+    int by = cy - ry + 6 + k * 2;
+    display.drawLine(bx, by, bx + dir * 14, by - 14, col);
+    display.drawLine(bx + 1, by, bx + dir * 15, by - 14, col);
   }
 }
 
 bool drawSpecialEyesPairPart1(int shape, int lx, int ly, int rx, int ry, uint16_t col) {
-  int px = (int)((leftEye.x - (120 - EYE_SPACING)) * 0.65f);
-  int py = (int)((leftEye.y - EYE_CENTER_Y) * 0.65f);
+  unsigned long t = millis();
+  int px = (int)((leftEye.x - (120 - EYE_SPACING)) * 0.72f);
+  int py = (int)((leftEye.y - EYE_CENTER_Y) * 0.72f);
 
-  // ================= 0: КОТ-БАТОН (0..9) =================
+  // ================= 0: КОТ-БАТОН (0..4) =================
   if (shape == EYE_CAT_NORMAL) {
-    display.fillRoundRect(lx - 34, ly - 44, 68, 88, 28, col);
-    display.fillRoundRect(rx - 34, ry - 44, 68, 88, 28, col);
-    display.fillRoundRect(lx - 11 + px, ly - 32 + py, 22, 64, 11, C_BG);
-    display.fillRoundRect(rx - 11 + px, ry - 32 + py, 22, 64, 11, C_BG);
-    display.fillCircle(lx - 14 + px, ly - 18 + py, 7, C_WHITE);
-    display.fillCircle(rx - 14 + px, ry - 18 + py, 7, C_WHITE);
-    drawCatMuzzle(120, 178, col, true);
+    display.fillRoundRect(lx - 42, ly - 56, 84, 102, 34, col);
+    display.fillRoundRect(rx - 42, ry - 56, 84, 102, 34, col);
+    display.fillRoundRect(lx - 13 + px, ly - 40 + py, 26, 76, 13, C_BG);
+    display.fillRoundRect(rx - 13 + px, ry - 40 + py, 26, 76, 13, C_BG);
+    display.fillCircle(lx - 16 + px, ly - 22 + py, 9, C_WHITE);
+    display.fillCircle(rx - 16 + px, ry - 22 + py, 9, C_WHITE);
+    drawCatMuzzle(120, 186, col, true);
     return true;
   }
   if (shape == EYE_CAT_PURR) {
-    for (int i = -3; i <= 3; i++) {
-      display.drawCircle(lx, ly + 14 + i, 36, col);
-      display.drawCircle(rx, ry + 14 + i, 36, col);
+    int bounce = (int)(sin(t / 220.0f) * 3.0f);
+    for (int i = -4; i <= 4; i++) {
+      display.drawCircle(lx, ly + 14 + i + bounce, 44, col);
+      display.drawCircle(rx, ry + 14 + i + bounce, 44, col);
     }
-    display.fillRect(0, ly + 16, 240, 60, C_BG);
-    drawCatMuzzle(120, 168, col, true);
+    display.fillRect(0, ly + 16 + bounce, 240, 70, C_BG);
+    drawCatMuzzle(120, 178 + bounce, col, true);
     return true;
   }
   if (shape == EYE_CAT_BLINK_WINK) {
-    display.fillRoundRect(lx - 34, ly - 42, 68, 84, 28, col);
-    display.fillCircle(lx + px, ly + py, 20, C_BG);
-    display.fillCircle(lx - 10 + px, ly - 12 + py, 8, C_WHITE);
-    display.fillTriangle(rx - 34, ry - 20, rx + 30, ry, rx - 34, ry + 20, col);
-    display.fillTriangle(rx - 34, ry - 11, rx + 14, ry, rx - 34, ry + 11, C_BG);
-    drawCatMuzzle(120, 178, col, true);
+    display.fillRoundRect(lx - 42, ly - 52, 84, 96, 34, col);
+    display.fillCircle(lx + px, ly + py, 24, C_BG);
+    display.fillCircle(lx - 11 + px, ly - 13 + py, 9, C_WHITE);
+    int wOff = (int)(sin(t / 280.0f) * 2.0f);
+    display.fillTriangle(rx - 42, ry - 24 + wOff, rx + 38, ry, rx - 42, ry + 24 - wOff, col);
+    display.fillTriangle(rx - 42, ry - 12 + wOff, rx + 18, ry, rx - 42, ry + 12 - wOff, C_BG);
+    drawCatMuzzle(120, 186, col, true);
     return true;
   }
   if (shape == EYE_CAT_BIG_PUPIL) {
-    display.fillCircle(lx, ly - 4, 42, col);
-    display.fillCircle(rx, ry - 4, 42, col);
-    display.fillCircle(lx + px, ly - 4 + py, 28, C_BG);
-    display.fillCircle(rx + px, ry - 4 + py, 28, C_BG);
-    display.fillCircle(lx - 12 + px, ly - 16 + py, 10, C_WHITE);
-    display.fillCircle(rx - 12 + px, ry - 16 + py, 10, C_WHITE);
-    display.fillCircle(lx + 10 + px, ry + 8 + py, 5, C_WHITE);
-    display.fillCircle(rx + 10 + px, ry + 8 + py, 5, C_WHITE);
-    drawCatMuzzle(120, 182, col, false);
+    int pulse = (int)(sin(t / 300.0f) * 3.0f);
+    display.fillCircle(lx, ly - 8, 48, col);
+    display.fillCircle(rx, ry - 8, 48, col);
+    display.fillCircle(lx + px, ly - 8 + py, 32 + pulse, C_BG);
+    display.fillCircle(rx + px, ry - 8 + py, 32 + pulse, C_BG);
+    display.fillCircle(lx - 14 + px, ly - 20 + py, 11, C_WHITE);
+    display.fillCircle(rx - 14 + px, ry - 20 + py, 11, C_WHITE);
+    display.fillCircle(lx + 12 + px, ly + 8 + py, 6, C_WHITE);
+    display.fillCircle(rx + 12 + px, ry + 8 + py, 6, C_WHITE);
+    drawCatMuzzle(120, 190, col, false);
     return true;
   }
   if (shape == EYE_CAT_HAPPY_ARC) {
-    for (int t = -4; t <= 4; t++) {
-      display.drawLine(lx - 34, ly + 14 + t, lx, ly - 24 + t, col);
-      display.drawLine(lx, ly - 24 + t, lx + 34, ly + 14 + t, col);
-      display.drawLine(rx - 34, ry + 14 + t, rx, ry - 24 + t, col);
-      display.drawLine(rx, ry - 24 + t, rx + 34, ry + 14 + t, col);
+    int bounce = (int)(sin(t / 200.0f) * 3.0f);
+    for (int tLine = -5; tLine <= 5; tLine++) {
+      display.drawLine(lx - 42, ly + 14 + tLine + bounce, lx, ly - 30 + tLine + bounce, col);
+      display.drawLine(lx, ly - 30 + tLine + bounce, lx + 42, ly + 14 + tLine + bounce, col);
+      display.drawLine(rx - 42, ry + 14 + tLine + bounce, rx, ry - 30 + tLine + bounce, col);
+      display.drawLine(rx, ry - 30 + tLine + bounce, rx + 42, ry + 14 + tLine + bounce, col);
     }
-    drawCatMuzzle(120, 168, col, true);
+    drawCatMuzzle(120, 178 + bounce, col, true);
     return true;
   }
+  // ================= 0: КОТ-БАТОН (5..9) =================
   if (shape == EYE_CAT_SIDE_GLANCE) {
-    display.fillRoundRect(lx - 35, ly - 32, 70, 64, 24, col);
-    display.fillRoundRect(rx - 35, ry - 32, 70, 64, 24, col);
-    display.fillRect(lx - 38, ly - 36, 76, 18, C_BG);
-    display.fillRect(rx - 38, ry - 36, 76, 18, C_BG);
-    display.fillCircle(lx + 16, ly + 4, 15, C_BG);
-    display.fillCircle(rx + 16, ry + 4, 15, C_BG);
-    display.fillCircle(lx + 11, ly - 2, 5, C_WHITE);
-    display.fillCircle(rx + 11, ry - 2, 5, C_WHITE);
+    int shift = (int)(sin(t / 650.0f) * 16.0f);
+    display.fillRoundRect(lx - 42, ly - 40, 84, 78, 28, col);
+    display.fillRoundRect(rx - 42, ry - 40, 84, 78, 28, col);
+    display.fillRect(lx - 45, ly - 44, 90, 22, C_BG);
+    display.fillRect(rx - 45, ry - 44, 90, 22, C_BG);
+    display.fillCircle(lx + shift, ly + 4, 18, C_BG);
+    display.fillCircle(rx + shift, ry + 4, 18, C_BG);
+    display.fillCircle(lx - 6 + shift, ly - 3, 6, C_WHITE);
+    display.fillCircle(rx - 6 + shift, ry - 3, 6, C_WHITE);
+    drawCatMuzzle(120, 186, col, true);
     return true;
   }
   if (shape == EYE_CAT_HEART_EYES) {
-    drawHeartShape(lx, ly - 6, 36, C_PINK);
-    drawHeartShape(rx, ry - 6, 36, C_PINK);
-    display.fillCircle(lx - 12, ly - 16, 6, C_WHITE);
-    display.fillCircle(rx - 12, ry - 16, 6, C_WHITE);
-    drawCatMuzzle(120, 178, col, false);
+    int hr = 40 + (int)(sin(t / 220.0f) * 5.0f);
+    drawHeartShape(lx, ly - 10, hr, C_PINK);
+    drawHeartShape(rx, ry - 10, hr, C_PINK);
+    display.fillCircle(lx - 13, ly - 20, 7, C_WHITE);
+    display.fillCircle(rx - 13, ry - 20, 7, C_WHITE);
+    drawCatMuzzle(120, 188, col, false);
     return true;
   }
   if (shape == EYE_CAT_SLEEPY_LID) {
-    display.fillRoundRect(lx - 35, ly - 34, 70, 68, 26, col);
-    display.fillRoundRect(rx - 35, ry - 34, 70, 68, 26, col);
-    display.fillRect(lx - 38, ly - 38, 76, 36, C_BG);
-    display.fillRect(rx - 38, ry - 38, 76, 36, C_BG);
-    display.fillRoundRect(lx - 36, ly - 4, 72, 7, 3, col);
-    display.fillRoundRect(rx - 36, ry - 4, 72, 7, 3, col);
-    drawCatMuzzle(120, 176, col, true);
+    display.fillRoundRect(lx - 42, ly - 42, 84, 82, 30, col);
+    display.fillRoundRect(rx - 42, ry - 42, 84, 82, 30, col);
+    display.fillRect(lx - 45, ly - 46, 90, 44, C_BG);
+    display.fillRect(rx - 45, ry - 46, 90, 44, C_BG);
+    display.fillRoundRect(lx - 43, ly - 4, 86, 8, 4, col);
+    display.fillRoundRect(rx - 43, ry - 4, 86, 8, 4, col);
+    drawCatMuzzle(120, 184, col, true);
     return true;
   }
   if (shape == EYE_CAT_UWU) {
-    for (int t = -3; t <= 3; t++) {
-      display.drawCircle(lx, ly - 10 + t, 28, col);
-      display.drawCircle(rx, ry - 10 + t, 28, col);
+    for (int tLine = -4; tLine <= 4; tLine++) {
+      display.drawCircle(lx, ly - 14 + tLine, 34, col);
+      display.drawCircle(rx, ry - 14 + tLine, 34, col);
     }
-    display.fillRect(0, ly - 45, 240, 38, C_BG);
-    display.fillEllipse(lx - 18, ly + 26, 14, 7, C_PINK);
-    display.fillEllipse(rx + 18, ry + 26, 14, 7, C_PINK);
-    drawCatMuzzle(120, 165, col, false);
+    display.fillRect(0, ly - 54, 240, 44, C_BG);
+    display.fillEllipse(lx - 20, ly + 26, 17, 8, C_PINK);
+    display.fillEllipse(rx + 20, ry + 26, 17, 8, C_PINK);
+    drawCatMuzzle(120, 174, col, false);
     return true;
   }
   if (shape == EYE_CAT_PLAYFUL) {
-    display.fillRoundRect(lx - 34, ly - 42, 68, 84, 30, col);
-    display.fillRoundRect(rx - 34, ry - 42, 68, 84, 30, col);
-    display.fillCircle(lx + px, ly + py, 22, C_BG);
-    display.fillCircle(rx + px, ry + py, 22, C_BG);
-    drawStarShape(lx - 8 + px, ly - 8 + py, 10, C_WHITE);
-    drawStarShape(rx - 8 + px, ry - 8 + py, 10, C_WHITE);
-    drawCatMuzzle(120, 180, col, true);
+    int sr = 11 + (int)(sin(t / 180.0f) * 3.0f);
+    display.fillRoundRect(lx - 42, ly - 52, 84, 96, 34, col);
+    display.fillRoundRect(rx - 42, ry - 52, 84, 96, 34, col);
+    display.fillCircle(lx + px, ly + py, 26, C_BG);
+    display.fillCircle(rx + px, ry + py, 26, C_BG);
+    drawStarShape(lx - 8 + px, ly - 8 + py, sr, C_WHITE);
+    drawStarShape(rx - 8 + px, ry - 8 + py, sr, C_WHITE);
+    drawCatMuzzle(120, 188, col, true);
     return true;
   }
 
   // ================= 1: УЧЁНЫЙ (10..16) =================
   if (shape == EYE_SCI_GLASSES) {
-    display.drawCircle(lx, ly, 40, col); display.drawCircle(lx, ly, 38, col);
-    display.drawCircle(rx, ry, 40, col); display.drawCircle(rx, ry, 38, col);
-    display.fillRect(100, ly - 3, 40, 6, col);
-    display.fillCircle(lx + px, ly + py, 16, col);
-    display.fillCircle(rx + px, ry + py, 16, col);
-    display.fillCircle(lx - 5 + px, ly - 5 + py, 5, C_WHITE);
-    display.fillCircle(rx - 5 + px, ry - 5 + py, 5, C_WHITE);
+    for (int r = 46; r <= 49; r++) {
+      display.drawCircle(lx, ly, r, col);
+      display.drawCircle(rx, ry, r, col);
+    }
+    display.fillRect(98, ly - 4, 44, 8, col);
+    display.fillCircle(lx + px, ly + py, 20, col);
+    display.fillCircle(rx + px, ry + py, 20, col);
+    display.fillCircle(lx - 6 + px, ly - 6 + py, 6, C_WHITE);
+    display.fillCircle(rx - 6 + px, ry - 6 + py, 6, C_WHITE);
     return true;
   }
   if (shape == EYE_SCI_MONOCLE) {
-    display.fillRoundRect(lx - 32, ly - 38, 64, 76, 24, col);
-    display.fillCircle(lx + px, ly + py, 16, C_BG);
-    display.drawCircle(rx, ry, 42, C_YELLOW); display.drawCircle(rx, ry, 39, C_YELLOW);
-    display.fillCircle(rx + px, ry + py, 22, col);
-    display.fillCircle(rx - 6 + px, ry - 6 + py, 7, C_WHITE);
-    for (int k = 0; k < 5; k++) display.fillCircle(rx + 36 + k * 2, ry + 24 + k * 14, 3, C_YELLOW);
+    display.fillRoundRect(lx - 38, ly - 46, 76, 92, 28, col);
+    display.fillCircle(lx + px, ly + py, 19, C_BG);
+    display.fillCircle(lx - 6 + px, ly - 6 + py, 6, C_WHITE);
+    for (int r = 47; r <= 50; r++) display.drawCircle(rx, ry, r, C_YELLOW);
+    display.fillCircle(rx + px, ry + py, 26, col);
+    display.fillCircle(rx - 7 + px, ry - 7 + py, 8, C_WHITE);
+    int swing = (int)(sin(t / 350.0f) * 3.0f);
+    for (int k = 0; k < 6; k++) display.fillCircle(rx + 42 + k + swing, ry + 32 + k * 14, 3, C_YELLOW);
     return true;
   }
   if (shape == EYE_SCI_SCANNER) {
-    display.drawRoundRect(lx - 38, ly - 34, 76, 68, 12, col);
-    display.drawRoundRect(rx - 38, ry - 34, 76, 68, 12, col);
-    int scanY = ly - 24 + ((millis() / 25) % 48);
-    display.drawFastHLine(lx - 34, scanY, 68, C_GREEN);
-    display.drawFastHLine(rx - 34, scanY, 68, C_GREEN);
-    display.drawFastVLine(lx + px, ly - 28, 56, col);
-    display.drawFastVLine(rx + px, ry - 28, 56, col);
-    display.fillCircle(lx + px, ly + py, 10, C_GREEN);
-    display.fillCircle(rx + px, ry + py, 10, C_GREEN);
+    display.drawRoundRect(lx - 44, ly - 42, 88, 84, 14, col);
+    display.drawRoundRect(rx - 44, ry - 42, 88, 84, 14, col);
+    int scanY = ly - 32 + ((t / 20) % 64);
+    display.drawFastHLine(lx - 40, scanY, 80, C_GREEN);
+    display.drawFastHLine(rx - 40, scanY, 80, C_GREEN);
+    display.drawFastVLine(lx + px, ly - 34, 68, col);
+    display.drawFastVLine(rx + px, ry - 34, 68, col);
+    display.fillCircle(lx + px, ly + py, 12, C_GREEN);
+    display.fillCircle(rx + px, ry + py, 12, C_GREEN);
     return true;
   }
   if (shape == EYE_SCI_SQUINT_THINK) {
-    display.fillRoundRect(lx - 36, ly - 16, 72, 32, 12, col);
-    display.fillRoundRect(rx - 36, ry - 22, 72, 44, 14, col);
-    display.fillCircle(lx + px, ly + py, 11, C_BG);
-    display.fillCircle(rx + px, ry + py, 14, C_BG);
-    display.fillRect(lx - 36, ly - 32, 72, 7, col);
-    display.drawLine(rx - 34, ry - 34, rx + 34, ry - 44, col);
-    display.drawLine(rx - 34, ry - 33, rx + 34, ry - 43, col);
+    display.fillRoundRect(lx - 42, ly - 18, 84, 36, 14, col);
+    display.fillRoundRect(rx - 42, ry - 26, 84, 52, 16, col);
+    display.fillCircle(lx + px, ly + py, 13, C_BG);
+    display.fillCircle(rx + px, ry + py, 17, C_BG);
+    display.fillRect(lx - 42, ly - 38, 84, 8, col);
+    for (int b = 0; b < 4; b++) display.drawLine(rx - 40, ry - 40 + b, rx + 40, ry - 54 + b, col);
+    display.setTextSize(1);
     return true;
   }
   if (shape == EYE_SCI_BINARY) {
-    display.drawRoundRect(lx - 36, ly - 40, 72, 80, 14, col);
-    display.drawRoundRect(rx - 36, ry - 40, 72, 80, 14, col);
+    display.drawRoundRect(lx - 42, ly - 46, 84, 92, 16, col);
+    display.drawRoundRect(rx - 42, ry - 46, 84, 92, 16, col);
+    bool flip = ((t / 450) % 2 == 0);
     display.setTextSize(2); display.setTextColor(C_GREEN);
-    display.setCursor(lx - 22, ly - 26); display.print("1 0");
-    display.setCursor(lx - 22, ly + 8);  display.print("0 1");
-    display.setCursor(rx - 22, ry - 26); display.print("0 1");
-    display.setCursor(rx - 22, ry + 8);  display.print("1 0");
+    display.setCursor(lx - 24, ly - 28); display.print(flip ? "1 0" : "0 1");
+    display.setCursor(lx - 24, ly + 10); display.print(flip ? "0 1" : "1 0");
+    display.setCursor(rx - 24, ry - 28); display.print(flip ? "0 1" : "1 0");
+    display.setCursor(rx - 24, ry + 10); display.print(flip ? "1 0" : "0 1");
     return true;
   }
   if (shape == EYE_SCI_EUREKA) {
-    display.fillCircle(lx, ly, 42, col);
-    display.fillCircle(rx, ry, 42, col);
-    display.fillCircle(lx + px, ly + py, 14, C_BG);
-    display.fillCircle(rx + px, ry + py, 14, C_BG);
-    display.drawCircle(lx + px, ly + py, 24, C_BG);
-    display.drawCircle(rx + px, ry + py, 24, C_BG);
+    int pulse = (int)(sin(t / 240.0f) * 3.0f);
+    display.fillCircle(lx, ly, 48, col);
+    display.fillCircle(rx, ry, 48, col);
+    display.fillCircle(lx + px, ly + py, 16, C_BG);
+    display.fillCircle(rx + px, ry + py, 16, C_BG);
+    display.drawCircle(lx + px, ly + py, 28 + pulse, C_BG);
+    display.drawCircle(rx + px, ry + py, 28 + pulse, C_BG);
     return true;
   }
   if (shape == EYE_SCI_CALCULATE) {
-    display.fillCircle(lx, ly, 44, col);
-    display.fillCircle(rx, ry, 26, col);
-    display.fillCircle(lx + px, ly + py, 16, C_BG);
-    display.fillCircle(rx + px, ry + py, 10, C_BG);
-    display.fillCircle(lx - 6 + px, ly - 6 + py, 5, C_WHITE);
+    int pulse = (int)(sin(t / 260.0f) * 4.0f);
+    display.fillCircle(lx, ly, 48 + pulse, col);
+    display.fillCircle(rx, ry, 30 - pulse, col);
+    display.fillCircle(lx + px, ly + py, 18, C_BG);
+    display.fillCircle(rx + px, ry + py, 12, C_BG);
+    display.fillCircle(lx - 6 + px, ly - 6 + py, 6, C_WHITE);
     return true;
   }
   return false;
 }
+
 // =========================================================================
-// ПРОШИВКА KOT-BATON V7.4 — БЛОК 7 ИЗ 24: ОТРИСОВКА ГЛАЗ (17..29)
+// ПРОШИВКА KOT-BATON V7.4 — БЛОК 7 ИЗ 24: КРУПНЫЕ ГЛАЗА И АНИМАЦИЯ (17..29)
 // =========================================================================
 bool drawSpecialEyesPairPart2(int shape, int lx, int ly, int rx, int ry, uint16_t col) {
-  int px = (int)((leftEye.x - (120 - EYE_SPACING)) * 0.65f);
-  int py = (int)((leftEye.y - EYE_CENTER_Y) * 0.65f);
+  unsigned long t = millis();
+  int px = (int)((leftEye.x - (120 - EYE_SPACING)) * 0.72f);
+  int py = (int)((leftEye.y - EYE_CENTER_Y) * 0.72f);
 
-  // ================= 1: УЧЁНЫЙ (окончание: 17..19) =================
+  // ================= 1: УЧЁНЫЙ (17..19) =================
   if (shape == EYE_SCI_RETICLE) {
-    display.drawCircle(lx, ly, 38, col); display.drawCircle(lx, ly, 22, col);
-    display.drawCircle(rx, ry, 38, col); display.drawCircle(rx, ry, 22, col);
-    display.drawFastHLine(lx - 44, ly, 88, col); display.drawFastVLine(lx, ly - 44, 88, col);
-    display.drawFastHLine(rx - 44, ry, 88, col); display.drawFastVLine(rx, ry - 44, 88, col);
-    display.fillCircle(lx + px, ly + py, 8, C_RED);
-    display.fillCircle(rx + px, ry + py, 8, C_RED);
+    int pulse = (int)(sin(t / 240.0f) * 3.0f);
+    display.drawCircle(lx, ly, 46, col); display.drawCircle(lx, ly, 26 + pulse, col);
+    display.drawCircle(rx, ry, 46, col); display.drawCircle(rx, ry, 26 + pulse, col);
+    display.drawFastHLine(lx - 52, ly, 104, col); display.drawFastVLine(lx, ly - 52, 104, col);
+    display.drawFastHLine(rx - 52, ry, 104, col); display.drawFastVLine(rx, ry - 52, 104, col);
+    display.fillCircle(lx + px, ly + py, 10, C_RED);
+    display.fillCircle(rx + px, ry + py, 10, C_RED);
     return true;
   }
   if (shape == EYE_SCI_WISE_BROW) {
-    display.fillRoundRect(lx - 34, ly - 32, 68, 68, 22, col);
-    display.fillRoundRect(rx - 34, ry - 32, 68, 68, 22, col);
-    display.fillCircle(lx + px, ly + py, 18, C_BG);
-    display.fillCircle(rx + px, ry + py, 18, C_BG);
-    for (int t = 0; t < 6; t++) {
-      display.drawLine(lx - 36, ly - 44 + t, lx + 36, ly - 52 + t, C_WHITE);
-      display.drawLine(rx - 36, ry - 52 + t, rx + 36, ry - 44 + t, C_WHITE);
+    display.fillRoundRect(lx - 42, ly - 38, 84, 82, 28, col);
+    display.fillRoundRect(rx - 42, ry - 38, 84, 82, 28, col);
+    display.fillCircle(lx + px, ly + py, 21, C_BG);
+    display.fillCircle(rx + px, ry + py, 21, C_BG);
+    display.fillCircle(lx - 7 + px, ly - 7 + py, 7, C_WHITE);
+    display.fillCircle(rx - 7 + px, ry - 7 + py, 7, C_WHITE);
+    int browWave = (int)(sin(t / 420.0f) * 2.0f);
+    for (int b = 0; b < 7; b++) {
+      display.drawLine(lx - 44, ly - 52 + b + browWave, lx + 44, ly - 62 + b, C_WHITE);
+      display.drawLine(rx - 44, ry - 62 + b, rx + 44, ry - 52 + b + browWave, C_WHITE);
     }
     return true;
   }
   if (shape == EYE_SCI_NERD_SQUARE) {
-    display.drawRect(lx - 38, ly - 34, 76, 68, col);
-    display.drawRect(lx - 36, ly - 32, 72, 64, col);
-    display.drawRect(rx - 38, ry - 34, 76, 68, col);
-    display.drawRect(rx - 36, ry - 32, 72, 64, col);
-    display.fillRect(102, ly - 5, 36, 10, col);
-    display.fillCircle(lx + px, ly + py, 15, col);
-    display.fillCircle(rx + px, ry + py, 15, col);
+    display.drawRect(lx - 44, ly - 40, 88, 80, col);
+    display.drawRect(lx - 41, ly - 37, 82, 74, col);
+    display.drawRect(rx - 44, ry - 40, 88, 80, col);
+    display.drawRect(rx - 41, ry - 37, 82, 74, col);
+    display.fillRect(100, ly - 6, 40, 12, col);
+    display.fillCircle(lx + px, ly + py, 18, col);
+    display.fillCircle(rx + px, ry + py, 18, col);
+    display.fillCircle(lx - 6 + px, ly - 6 + py, 6, C_WHITE);
+    display.fillCircle(rx - 6 + px, ry - 6 + py, 6, C_WHITE);
     return true;
   }
 
   // ================= 2: ХУЛИГАН (20..29) =================
   if (shape == EYE_HUL_SMIRK) {
-    display.fillRoundRect(lx - 36, ly - 36, 72, 72, 20, col);
-    display.fillRoundRect(rx - 36, ry - 36, 72, 72, 20, col);
-    display.fillTriangle(lx - 40, ly - 40, lx + 40, ly - 40, lx + 40, ly - 6, C_BG);
-    display.fillTriangle(rx - 40, ry - 40, rx + 40, ry - 40, rx - 40, ry - 18, C_BG);
-    display.fillCircle(lx + px, ly + 8 + py, 14, C_BG);
-    display.fillCircle(rx + px, ry + 8 + py, 14, C_BG);
+    display.fillRoundRect(lx - 44, ly - 44, 88, 88, 24, col);
+    display.fillRoundRect(rx - 44, ry - 44, 88, 88, 24, col);
+    display.fillTriangle(lx - 48, ly - 48, lx + 48, ly - 48, lx + 48, ly - 8, C_BG);
+    display.fillTriangle(rx - 48, ry - 48, rx + 48, ry - 48, rx - 48, ry - 22, C_BG);
+    display.fillCircle(lx + px, ly + 10 + py, 17, C_BG);
+    display.fillCircle(rx + px, ry + 10 + py, 17, C_BG);
     return true;
   }
   if (shape == EYE_HUL_ANGRY_V) {
-    display.fillRoundRect(lx - 36, ly - 36, 72, 72, 18, col);
-    display.fillRoundRect(rx - 36, ry - 36, 72, 72, 18, col);
-    display.fillTriangle(lx - 42, ly - 42, lx + 42, ly - 42, lx + 42, ly + 8, C_BG);
-    display.fillTriangle(rx - 42, ry - 42, rx + 42, ry - 42, rx - 42, ry + 8, C_BG);
-    display.fillCircle(lx + px, ly + 10 + py, 13, C_BG);
-    display.fillCircle(rx + px, ry + 10 + py, 13, C_BG);
+    int shake = (int)(sin(t / 90.0f) * 2.0f);
+    display.fillRoundRect(lx - 44 + shake, ly - 44, 88, 88, 22, col);
+    display.fillRoundRect(rx - 44 + shake, ry - 44, 88, 88, 22, col);
+    display.fillTriangle(lx - 50, ly - 50, lx + 50, ly - 50, lx + 50, ly + 10, C_BG);
+    display.fillTriangle(rx - 50, ry - 50, rx + 50, ry - 50, rx - 50, ry + 10, C_BG);
+    display.fillCircle(lx + px + shake, ly + 12 + py, 16, C_BG);
+    display.fillCircle(rx + px + shake, ry + 12 + py, 16, C_BG);
     return true;
   }
   if (shape == EYE_HUL_WINK_GRIN) {
-    display.fillRoundRect(lx - 36, ly - 38, 72, 76, 22, col);
-    display.fillTriangle(lx - 40, ly - 42, lx + 40, ly - 42, lx + 40, ly - 10, C_BG);
-    display.fillCircle(lx + px, ly + 6 + py, 16, C_BG);
-    display.fillTriangle(rx - 36, ry - 20, rx + 34, ry, rx - 36, ry + 20, col);
-    display.fillTriangle(rx - 36, ry - 10, rx + 16, ry, rx - 36, ry + 10, C_BG);
+    display.fillRoundRect(lx - 44, ly - 46, 88, 92, 26, col);
+    display.fillTriangle(lx - 48, ly - 50, lx + 48, ly - 50, lx + 48, ly - 12, C_BG);
+    display.fillCircle(lx + px, ly + 8 + py, 19, C_BG);
+    display.fillTriangle(rx - 44, ry - 24, rx + 42, ry, rx - 44, ry + 24, col);
+    display.fillTriangle(rx - 44, ry - 12, rx + 20, ry, rx - 44, ry + 12, C_BG);
     return true;
   }
   if (shape == EYE_HUL_SUNGLASSES) {
-    display.fillRoundRect(16, ly - 34, 96, 62, 10, col);
-    display.fillRoundRect(128, ry - 34, 96, 62, 10, col);
-    display.fillRect(108, ly - 24, 24, 14, col);
-    display.fillRect(30, ly - 24, 14, 42, C_WHITE);
-    display.fillRect(52, ly - 24, 8, 42, C_WHITE);
-    display.fillRect(142, ry - 24, 14, 42, C_WHITE);
-    display.fillRect(164, ry - 24, 8, 42, C_WHITE);
+    display.fillRoundRect(10, ly - 42, 102, 74, 12, col);
+    display.fillRoundRect(128, ry - 42, 102, 74, 12, col);
+    display.fillRect(108, ly - 30, 24, 16, col);
+    int glint = (int)((t / 25) % 60);
+    display.fillRect(22 + glint / 2, ly - 30, 14, 50, C_WHITE);
+    display.fillRect(140 + glint / 2, ry - 30, 14, 50, C_WHITE);
     return true;
   }
   if (shape == EYE_HUL_DEVIL) {
-    display.fillTriangle(lx - 28, ly - 34, lx - 10, ly - 74, lx + 6, ly - 34, C_RED);
-    display.fillTriangle(rx - 6, ry - 34, rx + 10, ry - 74, rx + 28, ry - 34, C_RED);
-    display.fillRoundRect(lx - 35, ly - 32, 70, 68, 20, col);
-    display.fillRoundRect(rx - 35, ry - 32, 70, 68, 20, col);
-    display.fillTriangle(lx - 38, ly - 36, lx + 38, ly - 36, lx + 38, ly - 2, C_BG);
-    display.fillTriangle(rx - 38, ry - 36, rx + 38, ry - 36, rx - 38, ry - 2, C_BG);
-    display.fillCircle(lx + px, ly + 8 + py, 13, C_BG);
-    display.fillCircle(rx + px, ry + 8 + py, 13, C_BG);
+    int hPulse = (int)(sin(t / 260.0f) * 3.0f);
+    display.fillTriangle(lx - 32, ly - 40, lx - 12, ly - 88 - hPulse, lx + 8, ly - 40, C_RED);
+    display.fillTriangle(rx - 8, ry - 40, rx + 12, ry - 88 - hPulse, rx + 32, ry - 40, C_RED);
+    display.fillRoundRect(lx - 42, ly - 38, 84, 80, 24, col);
+    display.fillRoundRect(rx - 42, ry - 38, 84, 80, 24, col);
+    display.fillTriangle(lx - 46, ly - 42, lx + 46, ly - 42, lx + 46, ly - 2, C_BG);
+    display.fillTriangle(rx - 46, ry - 42, rx + 46, ry - 42, rx - 46, ry - 2, C_BG);
+    display.fillCircle(lx + px, ly + 10 + py, 16, C_BG);
+    display.fillCircle(rx + px, ry + 10 + py, 16, C_BG);
     return true;
   }
   if (shape == EYE_HUL_SUSPICIOUS) {
-    display.fillRoundRect(lx - 38, ly - 12, 76, 24, 8, col);
-    display.fillRoundRect(rx - 38, ry - 12, 76, 24, 8, col);
-    display.fillCircle(lx + 14, ly, 9, C_BG);
-    display.fillCircle(rx + 14, ry, 9, C_BG);
+    int scan = (int)(sin(t / 500.0f) * 18.0f);
+    display.fillRoundRect(lx - 44, ly - 15, 88, 30, 10, col);
+    display.fillRoundRect(rx - 44, ry - 15, 88, 30, 10, col);
+    display.fillCircle(lx + scan, ly, 11, C_BG);
+    display.fillCircle(rx + scan, ry, 11, C_BG);
     return true;
   }
   if (shape == EYE_HUL_CRAZY) {
-    display.fillCircle(lx, ly - 6, 42, col);
-    display.fillCircle(rx, ry + 8, 28, col);
-    display.fillCircle(lx - 8, ly - 10, 12, C_BG);
-    display.fillCircle(rx + 8, ry + 6, 10, C_BG);
+    int p1 = (int)(sin(t / 180.0f) * 5.0f);
+    display.fillCircle(lx, ly - 8, 48 + p1, col);
+    display.fillCircle(rx, ry + 10, 32 - p1, col);
+    display.fillCircle(lx - 10, ly - 12, 14, C_BG);
+    display.fillCircle(rx + 10, ry + 8, 11, C_BG);
     return true;
   }
   if (shape == EYE_HUL_CROSS_EYE) {
-    display.fillCircle(lx, ly, 38, col);
-    display.fillCircle(rx, ry, 38, col);
-    display.fillCircle(lx + 18, ly + 4, 16, C_BG);
-    display.fillCircle(rx - 18, ry + 4, 16, C_BG);
-    display.fillCircle(lx + 14, ly - 2, 5, C_WHITE);
-    display.fillCircle(rx - 22, ry - 2, 5, C_WHITE);
+    int wobble = (int)(sin(t / 280.0f) * 3.0f);
+    display.fillCircle(lx, ly, 46, col);
+    display.fillCircle(rx, ry, 46, col);
+    display.fillCircle(lx + 21, ly + 4 + wobble, 19, C_BG);
+    display.fillCircle(rx - 21, ry + 4 - wobble, 19, C_BG);
+    display.fillCircle(lx + 16, ly - 3 + wobble, 6, C_WHITE);
+    display.fillCircle(rx - 26, ry - 3 - wobble, 6, C_WHITE);
     return true;
   }
   if (shape == EYE_HUL_LASER) {
-    display.fillRoundRect(lx - 36, ly - 24, 72, 48, 14, C_RED);
-    display.fillRoundRect(rx - 36, ry - 24, 72, 48, 14, C_RED);
-    display.fillCircle(lx, ly, 16, C_YELLOW);
-    display.fillCircle(rx, ry, 16, C_YELLOW);
-    display.fillTriangle(lx - 10, ly, lx + 10, ly, lx - 35, 239, C_RED);
-    display.fillTriangle(rx - 10, ry, rx + 10, ry, rx + 35, 239, C_RED);
+    int beamW = (int)(sin(t / 80.0f) * 6.0f);
+    display.fillRoundRect(lx - 42, ly - 28, 84, 56, 16, C_RED);
+    display.fillRoundRect(rx - 42, ry - 28, 84, 56, 16, C_RED);
+    display.fillCircle(lx, ly, 19, C_YELLOW);
+    display.fillCircle(rx, ry, 19, C_YELLOW);
+    display.fillTriangle(lx - 12, ly, lx + 12, ly, lx - 42 - beamW, 239, C_RED);
+    display.fillTriangle(rx - 12, ry, rx + 12, ry, rx + 42 + beamW, 239, C_RED);
     return true;
   }
   if (shape == EYE_HUL_PIRATE) {
-    display.fillRoundRect(lx - 36, ly - 38, 72, 76, 22, col);
-    display.fillCircle(lx + px, ly + py, 18, C_BG);
-    display.fillCircle(lx - 6 + px, ly - 6 + py, 6, C_WHITE);
-    display.fillRoundRect(rx - 36, ry - 32, 72, 64, 24, C_GRAY);
-    display.drawLine(0, 48, 240, 138, C_LIGHT);
-    display.drawLine(0, 49, 240, 139, C_LIGHT);
-    display.drawLine(0, 50, 240, 140, C_LIGHT);
+    display.fillRoundRect(lx - 42, ly - 46, 84, 92, 26, col);
+    display.fillCircle(lx + px, ly + py, 21, C_BG);
+    display.fillCircle(lx - 7 + px, ly - 7 + py, 7, C_WHITE);
+    display.fillRoundRect(rx - 42, ry - 38, 84, 76, 28, C_GRAY);
+    for (int d = -1; d <= 1; d++) display.drawLine(0, 42 + d, 240, 148 + d, C_LIGHT);
     return true;
   }
   return false;
 }
+
 // =========================================================================
-// ПРОШИВКА KOT-BATON V7.4 — БЛОК 8 ИЗ 24: ОТРИСОВКА ГЛАЗ (30..49)
+// ПРОШИВКА KOT-BATON V7.4 — БЛОК 8 ИЗ 24: КРУПНЫЕ ГЛАЗА И АНИМАЦИЯ (30..49)
 // =========================================================================
 bool drawSpecialEyesPairPart3(int shape, int lx, int ly, int rx, int ry, uint16_t col) {
-  int px = (int)((leftEye.x - (120 - EYE_SPACING)) * 0.65f);
-  int py = (int)((leftEye.y - EYE_CENTER_Y) * 0.65f);
+  unsigned long t = millis();
+  int px = (int)((leftEye.x - (120 - EYE_SPACING)) * 0.72f);
+  int py = (int)((leftEye.y - EYE_CENTER_Y) * 0.72f);
 
   // ================= 3: МЕЧТАТЕЛЬ (30..39) =================
   if (shape == EYE_DRM_STARRY) {
-    drawStarShape(lx, ly, 42, col);
-    drawStarShape(rx, ry, 42, col);
-    drawStarShape(lx, ly, 16, C_WHITE);
-    drawStarShape(rx, ry, 16, C_WHITE);
+    int pulse = (int)(sin(t / 220.0f) * 4.0f);
+    drawStarShape(lx, ly, 48 + pulse, col);
+    drawStarShape(rx, ry, 48 + pulse, col);
+    drawStarShape(lx, ly, 19, C_WHITE);
+    drawStarShape(rx, ry, 19, C_WHITE);
     return true;
   }
   if (shape == EYE_DRM_SPARKLE) {
-    display.fillCircle(lx, ly, 42, col);
-    display.fillCircle(rx, ry, 42, col);
-    display.fillCircle(lx + px, ly + py, 24, C_BG);
-    display.fillCircle(rx + px, ry + py, 24, C_BG);
-    display.fillCircle(lx - 11 + px, ly - 13 + py, 11, C_WHITE);
-    display.fillCircle(rx - 11 + px, ry - 13 + py, 11, C_WHITE);
-    display.fillCircle(lx + 11 + px, ly + 11 + py, 6, C_WHITE);
-    display.fillCircle(rx + 11 + px, ry + 11 + py, 6, C_WHITE);
+    int glint = (int)(sin(t / 240.0f) * 2.0f);
+    display.fillCircle(lx, ly, 48, col);
+    display.fillCircle(rx, ry, 48, col);
+    display.fillCircle(lx + px, ly + py, 28, C_BG);
+    display.fillCircle(rx + px, ry + py, 28, C_BG);
+    display.fillCircle(lx - 13 + px, ly - 15 + py, 13 + glint, C_WHITE);
+    display.fillCircle(rx - 13 + px, ry - 15 + py, 13 + glint, C_WHITE);
+    display.fillCircle(lx + 13 + px, ly + 13 + py, 7, C_WHITE);
+    display.fillCircle(rx + 13 + px, ry + 13 + py, 7, C_WHITE);
     return true;
   }
   if (shape == EYE_DRM_MOON_LIDS) {
-    display.fillCircle(lx, ly, 38, col);
-    display.fillCircle(rx, ry, 38, col);
-    display.fillCircle(lx, ly + 14, 34, C_BG);
-    display.fillCircle(rx, ry + 14, 34, C_BG);
-    drawStarShape(120, ly - 32, 11, C_YELLOW);
+    int starPulse = (int)(sin(t / 280.0f) * 3.0f);
+    display.fillCircle(lx, ly, 45, col);
+    display.fillCircle(rx, ry, 45, col);
+    display.fillCircle(lx, ly + 17, 40, C_BG);
+    display.fillCircle(rx, ry + 17, 40, C_BG);
+    drawStarShape(120, ly - 38, 14 + starPulse, C_YELLOW);
     return true;
   }
   if (shape == EYE_DRM_LOOK_UP) {
-    display.fillRoundRect(lx - 35, ly - 42, 70, 84, 30, col);
-    display.fillRoundRect(rx - 35, ry - 42, 70, 84, 30, col);
-    display.fillCircle(lx + 4, ly - 18, 20, C_BG);
-    display.fillCircle(rx + 4, ry - 18, 20, C_BG);
-    display.fillCircle(lx - 3, ly - 25, 8, C_WHITE);
-    display.fillCircle(rx - 3, ry - 25, 8, C_WHITE);
+    int floatY = (int)(sin(t / 400.0f) * 3.0f);
+    display.fillRoundRect(lx - 42, ly - 50, 84, 98, 36, col);
+    display.fillRoundRect(rx - 42, ry - 50, 84, 98, 36, col);
+    display.fillCircle(lx + 4, ly - 22 + floatY, 24, C_BG);
+    display.fillCircle(rx + 4, ry - 22 + floatY, 24, C_BG);
+    display.fillCircle(lx - 4, ly - 30 + floatY, 9, C_WHITE);
+    display.fillCircle(rx - 4, ry - 30 + floatY, 9, C_WHITE);
     return true;
   }
   if (shape == EYE_DRM_SOFT_OVAL) {
-    display.fillRoundRect(lx - 34, ly - 38, 68, 76, 32, col);
-    display.fillRoundRect(rx - 34, ry - 38, 68, 76, 32, col);
-    display.fillCircle(lx + px, ly + py, 18, C_BG);
-    display.fillCircle(rx + px, ry + py, 18, C_BG);
-    display.fillCircle(lx - 7 + px, ly - 8 + py, 7, C_WHITE);
-    display.fillCircle(rx - 7 + px, ry - 8 + py, 7, C_WHITE);
-    display.fillEllipse(lx - 14, ly + 52, 18, 8, C_PINK);
-    display.fillEllipse(rx + 14, ry + 52, 18, 8, C_PINK);
+    display.fillRoundRect(lx - 40, ly - 46, 80, 90, 38, col);
+    display.fillRoundRect(rx - 40, ry - 46, 80, 90, 38, col);
+    display.fillCircle(lx + px, ly + py, 21, C_BG);
+    display.fillCircle(rx + px, ry + py, 21, C_BG);
+    display.fillCircle(lx - 8 + px, ly - 9 + py, 8, C_WHITE);
+    display.fillCircle(rx - 8 + px, ry - 9 + py, 8, C_WHITE);
+    display.fillEllipse(lx - 14, ly + 60, 21, 9, C_PINK);
+    display.fillEllipse(rx + 14, ry + 60, 21, 9, C_PINK);
     return true;
   }
   if (shape == EYE_DRM_CLOUD_BROW) {
-    display.fillRoundRect(lx - 34, ly - 30, 68, 68, 28, col);
-    display.fillRoundRect(rx - 34, ry - 30, 68, 68, 28, col);
-    display.fillCircle(lx + px, ly + py, 18, C_BG);
-    display.fillCircle(rx + px, ry + py, 18, C_BG);
-    display.drawCircle(lx, ly - 24, 38, col);
-    display.drawCircle(rx, ry - 24, 38, col);
-    display.fillRect(0, ly - 70, 240, 22, C_BG);
+    int drift = (int)(sin(t / 450.0f) * 3.0f);
+    display.fillRoundRect(lx - 40, ly - 36, 80, 80, 32, col);
+    display.fillRoundRect(rx - 40, ry - 36, 80, 80, 32, col);
+    display.fillCircle(lx + px, ly + py, 21, C_BG);
+    display.fillCircle(rx + px, ry + py, 21, C_BG);
+    display.drawCircle(lx, ly - 28 + drift, 44, col);
+    display.drawCircle(rx, ry - 28 + drift, 44, col);
+    display.fillRect(0, ly - 82, 240, 26, C_BG);
     return true;
   }
   if (shape == EYE_DRM_DIZZY_SWIRL) {
-    for (int r = 36; r >= 8; r -= 9) {
+    int phase = (t / 120) % 10;
+    for (int r = 44 - phase; r >= 8; r -= 10) {
       display.drawCircle(lx, ly, r, col);
       display.drawCircle(lx + 1, ly, r, col);
       display.drawCircle(rx, ry, r, col);
@@ -896,51 +934,54 @@ bool drawSpecialEyesPairPart3(int shape, int lx, int ly, int rx, int ry, uint16_
     return true;
   }
   if (shape == EYE_DRM_GENTLE_WINK) {
-    display.fillCircle(lx, ly, 40, col);
-    display.fillCircle(lx + px, ly + py, 21, C_BG);
-    display.fillCircle(lx - 8 + px, ly - 10 + py, 8, C_WHITE);
-    for (int t = -3; t <= 3; t++) {
-      display.drawCircle(rx, ry + 12 + t, 32, col);
+    int starPulse = (int)(sin(t / 240.0f) * 3.0f);
+    display.fillCircle(lx, ly, 46, col);
+    display.fillCircle(lx + px, ly + py, 24, C_BG);
+    display.fillCircle(lx - 9 + px, ly - 11 + py, 9, C_WHITE);
+    for (int tLine = -4; tLine <= 4; tLine++) {
+      display.drawCircle(rx, ry + 14 + tLine, 38, col);
     }
-    display.fillRect(rx - 40, ry + 14, 80, 40, C_BG);
-    drawStarShape(rx + 28, ry - 26, 12, C_YELLOW);
+    display.fillRect(rx - 46, ry + 16, 92, 46, C_BG);
+    drawStarShape(rx + 30, ry - 32, 14 + starPulse, C_YELLOW);
     return true;
   }
   if (shape == EYE_DRM_DAZZLE) {
-    display.fillTriangle(lx, ly - 44, lx + 36, ly, lx, ly + 44, col);
-    display.fillTriangle(lx, ly - 44, lx - 36, ly, lx, ly + 44, col);
-    display.fillTriangle(rx, ry - 44, rx + 36, ry, rx, ry + 44, col);
-    display.fillTriangle(rx, ry - 44, rx - 36, ry, rx, ry + 44, col);
-    display.fillCircle(lx, ly, 12, C_WHITE);
-    display.fillCircle(rx, ry, 12, C_WHITE);
+    int pulse = (int)(sin(t / 200.0f) * 4.0f);
+    display.fillTriangle(lx, ly - 50 - pulse, lx + 42 + pulse, ly, lx, ly + 50 + pulse, col);
+    display.fillTriangle(lx, ly - 50 - pulse, lx - 42 - pulse, ly, lx, ly + 50 + pulse, col);
+    display.fillTriangle(rx, ry - 50 - pulse, rx + 42 + pulse, ry, rx, ry + 50 + pulse, col);
+    display.fillTriangle(rx, ry - 50 - pulse, rx - 42 - pulse, ry, rx, ry + 50 + pulse, col);
+    display.fillCircle(lx, ly, 14, C_WHITE);
+    display.fillCircle(rx, ry, 14, C_WHITE);
     return true;
   }
   if (shape == EYE_DRM_DAYDREAM) {
-    display.fillCircle(lx, ly, 38, col);
-    display.fillCircle(rx, ry, 38, col);
-    display.fillRect(lx - 42, ly - 42, 84, 34, C_BG);
-    display.fillRect(rx - 42, ry - 42, 84, 34, C_BG);
-    display.fillCircle(lx + px, ly + 10 + py, 15, C_BG);
-    display.fillCircle(rx + px, ry + 10 + py, 15, C_BG);
+    display.fillCircle(lx, ly, 45, col);
+    display.fillCircle(rx, ry, 45, col);
+    display.fillRect(lx - 48, ly - 48, 96, 40, C_BG);
+    display.fillRect(rx - 48, ry - 48, 96, 40, C_BG);
+    display.fillCircle(lx + px, ly + 12 + py, 18, C_BG);
+    display.fillCircle(rx + px, ry + 12 + py, 18, C_BG);
     return true;
   }
-
   // ================= 4: РОБОТ-АССИСТЕНТ (40..49) =================
   if (shape == EYE_BOT_LED_ROUND) {
-    display.drawCircle(lx, ly, 40, col); display.drawCircle(lx, ly, 37, col);
-    display.drawCircle(rx, ry, 40, col); display.drawCircle(rx, ry, 37, col);
-    display.fillCircle(lx + px, ly + py, 22, col);
-    display.fillCircle(rx + px, ry + py, 22, col);
-    display.fillCircle(lx + px, ly + py, 8, C_BG);
-    display.fillCircle(rx + px, ry + py, 8, C_BG);
+    for (int r = 46; r <= 49; r++) {
+      display.drawCircle(lx, ly, r, col);
+      display.drawCircle(rx, ry, r, col);
+    }
+    display.fillCircle(lx + px, ly + py, 26, col);
+    display.fillCircle(rx + px, ry + py, 26, col);
+    display.fillCircle(lx + px, ly + py, 10, C_BG);
+    display.fillCircle(rx + px, ry + py, 10, C_BG);
     return true;
   }
   if (shape == EYE_BOT_VISOR_BAR) {
-    display.drawRoundRect(16, ly - 32, 208, 64, 18, col);
-    display.drawRoundRect(18, ly - 30, 204, 60, 16, col);
-    int beamX = 120 + (int)(sin(millis() / 220.0f) * 74);
-    display.fillRoundRect(beamX - 24, ly - 22, 48, 44, 10, col);
-    display.fillRect(beamX - 6, ly - 16, 12, 32, C_WHITE);
+    display.drawRoundRect(10, ly - 38, 220, 76, 20, col);
+    display.drawRoundRect(13, ly - 35, 214, 70, 18, col);
+    int beamX = 120 + (int)(sin(t / 220.0f) * 80);
+    display.fillRoundRect(beamX - 28, ly - 26, 56, 52, 12, col);
+    display.fillRect(beamX - 7, ly - 18, 14, 36, C_WHITE);
     return true;
   }
   if (shape == EYE_BOT_PIXEL_GRID) {
@@ -948,302 +989,323 @@ bool drawSpecialEyesPairPart3(int shape, int lx, int ly, int rx, int ry, uint16_
       for (int gy = -2; gy <= 2; gy++) {
         if (abs(gx) == 2 && abs(gy) == 2) continue;
         uint16_t c = (abs(gx + px / 8) <= 0 && abs(gy + py / 8) <= 0) ? C_WHITE : col;
-        display.fillRect(lx + gx * 14 - 5, ly + gy * 14 - 5, 11, 11, c);
-        display.fillRect(rx + gx * 14 - 5, ry + gy * 14 - 5, 11, 11, c);
+        display.fillRect(lx + gx * 16 - 6, ly + gy * 16 - 6, 13, 13, c);
+        display.fillRect(rx + gx * 16 - 6, ry + gy * 16 - 6, 13, 13, c);
       }
     }
     return true;
   }
   if (shape == EYE_BOT_TARGET) {
-    display.drawCircle(lx, ly, 40, col);
-    display.drawCircle(lx, ly, 26, col);
-    display.fillCircle(lx + px, ly + py, 12, col);
-    display.drawCircle(rx, ry, 40, col);
-    display.drawCircle(rx, ry, 26, col);
-    display.fillCircle(rx + px, ry + py, 12, col);
+    int pulse = (int)(sin(t / 220.0f) * 3.0f);
+    display.drawCircle(lx, ly, 46, col);
+    display.drawCircle(lx, ly, 30 + pulse, col);
+    display.fillCircle(lx + px, ly + py, 14, col);
+    display.drawCircle(rx, ry, 46, col);
+    display.drawCircle(rx, ry, 30 + pulse, col);
+    display.fillCircle(rx + px, ry + py, 14, col);
     return true;
   }
   if (shape == EYE_BOT_HAPPY_CARET) {
-    for (int t = -5; t <= 5; t++) {
-      display.drawLine(lx - 34, ly + 18 + t, lx, ly - 22 + t, col);
-      display.drawLine(lx, ly - 22 + t, lx + 34, ly + 18 + t, col);
-      display.drawLine(rx - 34, ry + 18 + t, rx, ry - 22 + t, col);
-      display.drawLine(rx, ry - 22 + t, rx + 34, ry + 18 + t, col);
+    int bounce = (int)(sin(t / 210.0f) * 3.0f);
+    for (int tLine = -6; tLine <= 6; tLine++) {
+      display.drawLine(lx - 40, ly + 22 + tLine + bounce, lx, ly - 26 + tLine + bounce, col);
+      display.drawLine(lx, ly - 26 + tLine + bounce, lx + 40, ly + 22 + tLine + bounce, col);
+      display.drawLine(rx - 40, ry + 22 + tLine + bounce, rx, ry - 26 + tLine + bounce, col);
+      display.drawLine(rx, ry - 26 + tLine + bounce, rx + 40, ry + 22 + tLine + bounce, col);
     }
     return true;
   }
   if (shape == EYE_BOT_LOADING) {
-    display.drawCircle(lx, ly, 38, col);
-    display.drawCircle(rx, ry, 38, col);
-    float ang = (millis() / 160.0f);
+    display.drawCircle(lx, ly, 45, col);
+    display.drawCircle(rx, ry, 45, col);
+    float ang = (t / 150.0f);
     for (int k = 0; k < 8; k++) {
       float a = ang + k * 0.7854f;
-      int r = (k == 0) ? 8 : 5;
+      int r = (k == 0) ? 9 : 6;
       uint16_t c = (k < 3) ? C_WHITE : col;
-      display.fillCircle(lx + cos(a) * 24, ly + sin(a) * 24, r, c);
-      display.fillCircle(rx + cos(a) * 24, ry + sin(a) * 24, r, c);
+      display.fillCircle(lx + cos(a) * 29, ly + sin(a) * 29, r, c);
+      display.fillCircle(rx + cos(a) * 29, ry + sin(a) * 29, r, c);
     }
     return true;
   }
   if (shape == EYE_BOT_CYBORG) {
-    display.fillCircle(lx, ly, 38, col);
-    display.fillCircle(lx + px, ly + py, 16, C_BG);
-    display.drawRoundRect(rx - 38, ry - 26, 76, 52, 10, C_RED);
-    display.fillRoundRect(rx - 30, ry - 8, 60, 16, 6, C_RED);
-    display.fillCircle(rx + px, ry, 6, C_WHITE);
+    display.fillCircle(lx, ly, 45, col);
+    display.fillCircle(lx + px, ly + py, 19, C_BG);
+    display.drawRoundRect(rx - 44, ry - 32, 88, 64, 12, C_RED);
+    display.fillRoundRect(rx - 35, ry - 10, 70, 20, 8, C_RED);
+    display.fillCircle(rx + px, ry, 7, C_WHITE);
     return true;
   }
   if (shape == EYE_BOT_SHIELD) {
-    display.fillRoundRect(lx - 36, ly - 32, 72, 64, 8, col);
-    display.fillRoundRect(rx - 36, ry - 32, 72, 64, 8, col);
-    display.fillRoundRect(lx - 26, ly - 22, 52, 44, 4, C_BG);
-    display.fillRoundRect(rx - 26, ry - 22, 52, 44, 4, C_BG);
-    display.fillRect(lx - 14 + px, ly - 14 + py, 28, 28, col);
-    display.fillRect(rx - 14 + px, ry - 14 + py, 28, 28, col);
+    display.fillRoundRect(lx - 42, ly - 38, 84, 76, 10, col);
+    display.fillRoundRect(rx - 42, ry - 38, 84, 76, 10, col);
+    display.fillRoundRect(lx - 30, ly - 26, 60, 52, 5, C_BG);
+    display.fillRoundRect(rx - 30, ry - 26, 60, 52, 5, C_BG);
+    display.fillRect(lx - 16 + px, ly - 16 + py, 32, 32, col);
+    display.fillRect(rx - 16 + px, ry - 16 + py, 32, 32, col);
     return true;
   }
   if (shape == EYE_BOT_EQUALIZER) {
     for (int b = -2; b <= 2; b++) {
-      int h1 = 16 + ((int)(abs(sin(millis() / 150.0f + b)) * 48));
-      int h2 = 16 + ((int)(abs(cos(millis() / 150.0f + b)) * 48));
-      display.fillRect(lx + b * 14 - 5, ly + 32 - h1, 10, h1, col);
-      display.fillRect(rx + b * 14 - 5, ry + 32 - h2, 10, h2, col);
+      int h1 = 18 + ((int)(abs(sin(t / 150.0f + b)) * 58));
+      int h2 = 18 + ((int)(abs(cos(t / 150.0f + b)) * 58));
+      display.fillRect(lx + b * 16 - 6, ly + 38 - h1, 12, h1, col);
+      display.fillRect(rx + b * 16 - 6, ry + 38 - h2, 12, h2, col);
     }
     return true;
   }
   if (shape == EYE_BOT_STANDBY) {
-    display.fillRoundRect(lx - 38, ly - 9, 76, 18, 8, col);
-    display.fillRoundRect(rx - 38, ry - 9, 76, 18, 8, col);
-    display.fillRoundRect(lx - 20, ly - 3, 40, 6, 3, C_WHITE);
-    display.fillRoundRect(rx - 20, ry - 3, 40, 6, 3, C_WHITE);
+    int breathe = (int)(sin(t / 400.0f) * 3.0f);
+    display.fillRoundRect(lx - 44, ly - 11 - breathe / 2, 88, 22 + breathe, 10, col);
+    display.fillRoundRect(rx - 44, ry - 11 - breathe / 2, 88, 22 + breathe, 10, col);
+    display.fillRoundRect(lx - 24, ly - 4, 48, 8, 4, C_WHITE);
+    display.fillRoundRect(rx - 24, ry - 4, 48, 8, 4, C_WHITE);
     return true;
   }
 
   return false;
 }
+
 // =========================================================================
-// ПРОШИВКА KOT-BATON V7.4 — БЛОК 9 ИЗ 24: ОТРИСОВКА ГЛАЗ ПРИНЦЕССЫ (50..59)
+// ПРОШИВКА KOT-BATON V7.4 — БЛОК 9 ИЗ 24: КРУПНЫЕ ГЛАЗА ПРИНЦЕССЫ (50..59)
 // =========================================================================
 bool drawSpecialEyesPairPart4(int shape, int lx, int ly, int rx, int ry, uint16_t col) {
-  int px = (int)((leftEye.x - (120 - EYE_SPACING)) * 0.65f);
-  int py = (int)((leftEye.y - EYE_CENTER_Y) * 0.65f);
+  unsigned long t = millis();
+  int px = (int)((leftEye.x - (120 - EYE_SPACING)) * 0.72f);
+  int py = (int)((leftEye.y - EYE_CENTER_Y) * 0.72f);
 
   // ================= 5: ПРИНЦЕССА (50..59) =================
   if (shape == EYE_PRN_LASHES) {
-    display.fillCircle(lx, ly, 40, col);
-    display.fillCircle(rx, ry, 40, col);
-    display.fillCircle(lx + px, ly + py, 22, C_BG);
-    display.fillCircle(rx + px, ry + py, 22, C_BG);
-    display.fillCircle(lx - 9 + px, ly - 10 + py, 9, C_WHITE);
-    display.fillCircle(rx - 9 + px, ry - 10 + py, 9, C_WHITE);
-    drawEyelashes(lx, ly, 38, 38, true, col);
-    drawEyelashes(rx, ry, 38, 38, false, col);
+    display.fillCircle(lx, ly, 46, col);
+    display.fillCircle(rx, ry, 46, col);
+    display.fillCircle(lx + px, ly + py, 25, C_BG);
+    display.fillCircle(rx + px, ry + py, 25, C_BG);
+    display.fillCircle(lx - 10 + px, ly - 11 + py, 10, C_WHITE);
+    display.fillCircle(rx - 10 + px, ry - 11 + py, 10, C_WHITE);
+    drawEyelashes(lx, ly, 44, 44, true, col);
+    drawEyelashes(rx, ry, 44, 44, false, col);
     return true;
   }
   if (shape == EYE_PRN_CROWN) {
-    display.fillTriangle(88, 48, 98, 22, 110, 48, C_YELLOW);
-    display.fillTriangle(106, 48, 120, 14, 134, 48, C_YELLOW);
-    display.fillTriangle(130, 48, 142, 22, 152, 48, C_YELLOW);
-    display.fillRoundRect(88, 44, 64, 10, 3, C_YELLOW);
-    display.fillCircle(lx, ly + 8, 38, col);
-    display.fillCircle(rx, ry + 8, 38, col);
-    display.fillCircle(lx + px, ly + 8 + py, 20, C_BG);
-    display.fillCircle(rx + px, ry + 8 + py, 20, C_BG);
-    display.fillCircle(lx - 8 + px, ly - 2 + py, 8, C_WHITE);
-    display.fillCircle(rx - 8 + px, ry - 2 + py, 8, C_WHITE);
+    int cBob = (int)(sin(t / 320.0f) * 2.0f);
+    display.fillTriangle(82, 46 + cBob, 94, 18 + cBob, 108, 46 + cBob, C_YELLOW);
+    display.fillTriangle(104, 46 + cBob, 120, 10 + cBob, 136, 46 + cBob, C_YELLOW);
+    display.fillTriangle(132, 46 + cBob, 146, 18 + cBob, 158, 46 + cBob, C_YELLOW);
+    display.fillRoundRect(82, 42 + cBob, 76, 11, 4, C_YELLOW);
+    display.fillCircle(lx, ly + 10, 44, col);
+    display.fillCircle(rx, ry + 10, 44, col);
+    display.fillCircle(lx + px, ly + 10 + py, 23, C_BG);
+    display.fillCircle(rx + px, ry + 10 + py, 23, C_BG);
+    display.fillCircle(lx - 9 + px, ly - 2 + py, 9, C_WHITE);
+    display.fillCircle(rx - 9 + px, ry - 2 + py, 9, C_WHITE);
     return true;
   }
   if (shape == EYE_PRN_HEART_BLUSH) {
-    drawHeartShape(lx, ly - 4, 36, col);
-    drawHeartShape(rx, ry - 4, 36, col);
-    display.fillCircle(lx - 10, ly - 12, 6, C_WHITE);
-    display.fillCircle(rx - 10, ry - 12, 6, C_WHITE);
-    display.fillEllipse(lx - 14, ly + 46, 18, 8, C_PINK);
-    display.fillEllipse(rx + 14, ry + 46, 18, 8, C_PINK);
+    int hr = 40 + (int)(sin(t / 230.0f) * 4.0f);
+    drawHeartShape(lx, ly - 6, hr, col);
+    drawHeartShape(rx, ry - 6, hr, col);
+    display.fillCircle(lx - 11, ly - 15, 7, C_WHITE);
+    display.fillCircle(rx - 11, ry - 15, 7, C_WHITE);
+    display.fillEllipse(lx - 14, ly + 54, 21, 9, C_PINK);
+    display.fillEllipse(rx + 14, ry + 54, 21, 9, C_PINK);
     return true;
   }
   if (shape == EYE_PRN_DIAMOND) {
-    display.fillTriangle(lx, ly - 42, lx + 34, ly, lx, ly + 42, col);
-    display.fillTriangle(lx, ly - 42, lx - 34, ly, lx, ly + 42, col);
-    display.fillTriangle(rx, ry - 42, rx + 34, ry, rx, ry + 42, col);
-    display.fillTriangle(rx, ry - 42, rx - 34, ry, rx, ry + 42, col);
-    display.fillCircle(lx, ly, 15, C_BG);
-    display.fillCircle(rx, ry, 15, C_BG);
-    display.fillCircle(lx - 4, ly - 4, 5, C_WHITE);
-    display.fillCircle(rx - 4, ry - 4, 5, C_WHITE);
+    int glint = (int)(sin(t / 220.0f) * 3.0f);
+    display.fillTriangle(lx, ly - 48, lx + 40, ly, lx, ly + 48, col);
+    display.fillTriangle(lx, ly - 48, lx - 40, ly, lx, ly + 48, col);
+    display.fillTriangle(rx, ry - 48, rx + 40, ry, rx, ry + 48, col);
+    display.fillTriangle(rx, ry - 48, rx - 40, ry, rx, ry + 48, col);
+    display.fillCircle(lx, ly, 18, C_BG);
+    display.fillCircle(rx, ry, 18, C_BG);
+    display.fillCircle(lx - 5, ly - 5, 6 + glint, C_WHITE);
+    display.fillCircle(rx - 5, ry - 5, 6 + glint, C_WHITE);
     return true;
   }
   if (shape == EYE_PRN_CUTE_WINK) {
-    display.fillCircle(lx, ly, 40, col);
-    display.fillCircle(lx + px, ly + py, 21, C_BG);
-    display.fillCircle(lx - 9 + px, ly - 10 + py, 8, C_WHITE);
-    drawEyelashes(lx, ly, 38, 38, true, col);
-    for (int t = -3; t <= 3; t++) {
-      display.drawCircle(rx, ry + 14 + t, 34, col);
+    display.fillCircle(lx, ly, 46, col);
+    display.fillCircle(lx + px, ly + py, 24, C_BG);
+    display.fillCircle(lx - 10 + px, ly - 11 + py, 9, C_WHITE);
+    drawEyelashes(lx, ly, 44, 44, true, col);
+    for (int tLine = -4; tLine <= 4; tLine++) {
+      display.drawCircle(rx, ry + 16 + tLine, 40, col);
     }
-    display.fillRect(rx - 40, ry + 16, 80, 40, C_BG);
-    display.drawLine(rx + 28, ry - 6, rx + 42, ry - 16, col);
-    display.drawLine(rx + 18, ry - 14, rx + 30, ry - 26, col);
+    display.fillRect(rx - 46, ry + 18, 92, 46, C_BG);
+    display.drawLine(rx + 32, ry - 6, rx + 48, ry - 18, col);
+    display.drawLine(rx + 20, ry - 16, rx + 34, ry - 30, col);
     return true;
   }
   if (shape == EYE_PRN_BOW_EYES) {
-    display.fillTriangle(120, 38, 94, 22, 94, 54, C_PINK);
-    display.fillTriangle(120, 38, 146, 22, 146, 54, C_PINK);
-    display.fillCircle(120, 38, 8, C_WHITE);
-    display.fillRoundRect(lx - 34, ly - 32, 68, 76, 30, col);
-    display.fillRoundRect(rx - 34, ry - 32, 68, 76, 30, col);
-    display.fillCircle(lx + px, ly + 6 + py, 20, C_BG);
-    display.fillCircle(rx + px, ry + 6 + py, 20, C_BG);
-    display.fillCircle(lx - 8 + px, ly - 4 + py, 8, C_WHITE);
-    display.fillCircle(rx - 8 + px, ry - 4 + py, 8, C_WHITE);
+    int bPulse = (int)(sin(t / 300.0f) * 2.0f);
+    display.fillTriangle(120, 36, 90, 18 - bPulse, 90, 54 + bPulse, C_PINK);
+    display.fillTriangle(120, 36, 150, 18 - bPulse, 150, 54 + bPulse, C_PINK);
+    display.fillCircle(120, 36, 9, C_WHITE);
+    display.fillRoundRect(lx - 40, ly - 36, 80, 88, 34, col);
+    display.fillRoundRect(rx - 40, ry - 36, 80, 88, 34, col);
+    display.fillCircle(lx + px, ly + 8 + py, 23, C_BG);
+    display.fillCircle(rx + px, ry + 8 + py, 23, C_BG);
+    display.fillCircle(lx - 9 + px, ly - 4 + py, 9, C_WHITE);
+    display.fillCircle(rx - 9 + px, ry - 4 + py, 9, C_WHITE);
     return true;
   }
   if (shape == EYE_PRN_PRINCESS_ARC) {
-    for (int t = -3; t <= 3; t++) {
-      display.drawCircle(lx, ly - 12 + t, 34, col);
-      display.drawCircle(rx, ry - 12 + t, 34, col);
+    for (int tLine = -4; tLine <= 4; tLine++) {
+      display.drawCircle(lx, ly - 14 + tLine, 40, col);
+      display.drawCircle(rx, ry - 14 + tLine, 40, col);
     }
-    display.fillRect(0, ly - 52, 240, 42, C_BG);
-    display.drawLine(lx - 26, ly + 12, lx - 36, ly + 26, col);
-    display.drawLine(lx, ly + 22, lx, ly + 36, col);
-    display.drawLine(rx + 26, ry + 12, rx + 36, ry + 26, col);
-    display.drawLine(rx, ry + 22, rx, ry + 36, col);
+    display.fillRect(0, ly - 60, 240, 48, C_BG);
+    display.drawLine(lx - 30, ly + 14, lx - 42, ly + 30, col);
+    display.drawLine(lx, ly + 26, lx, ly + 42, col);
+    display.drawLine(rx + 30, ry + 14, rx + 42, ry + 30, col);
+    display.drawLine(rx, ry + 26, rx, ry + 42, col);
     return true;
   }
   if (shape == EYE_PRN_ROYAL_GAZE) {
-    display.fillRoundRect(lx - 36, ly - 32, 72, 68, 28, col);
-    display.fillRoundRect(rx - 36, ry - 32, 72, 68, 28, col);
-    display.fillRect(lx - 40, ly - 36, 80, 18, C_BG);
-    display.fillRect(rx - 40, ry - 36, 80, 18, C_BG);
-    display.fillCircle(lx + px, ly + 4 + py, 19, C_BG);
-    display.fillCircle(rx + px, ry + 4 + py, 19, C_BG);
-    display.fillCircle(lx - 7 + px, ly - 4 + py, 7, C_WHITE);
-    display.fillCircle(rx - 7 + px, ry - 4 + py, 7, C_WHITE);
-    display.drawLine(lx - 36, ly - 18, lx - 50, ly - 28, col);
-    display.drawLine(rx + 36, ry - 18, rx + 50, ry - 28, col);
+    display.fillRoundRect(lx - 42, ly - 38, 84, 80, 32, col);
+    display.fillRoundRect(rx - 42, ry - 38, 84, 80, 32, col);
+    display.fillRect(lx - 46, ly - 42, 92, 21, C_BG);
+    display.fillRect(rx - 46, ry - 42, 92, 21, C_BG);
+    display.fillCircle(lx + px, ly + 5 + py, 22, C_BG);
+    display.fillCircle(rx + px, ry + 5 + py, 22, C_BG);
+    display.fillCircle(lx - 8 + px, ly - 4 + py, 8, C_WHITE);
+    display.fillCircle(rx - 8 + px, ry - 4 + py, 8, C_WHITE);
+    display.drawLine(lx - 42, ly - 20, lx - 58, ly - 32, col);
+    display.drawLine(rx + 42, ry - 20, rx + 58, ry - 32, col);
     return true;
   }
   if (shape == EYE_PRN_KISS) {
-    display.fillCircle(lx, ly - 6, 38, col);
-    display.fillCircle(lx + px, ly - 6 + py, 19, C_BG);
-    display.fillCircle(lx - 8 + px, ly - 14 + py, 7, C_WHITE);
-    for (int t = -3; t <= 3; t++) {
-      display.drawCircle(rx, ry + 8 + t, 32, col);
+    int hFloat = (int)(sin(t / 240.0f) * 4.0f);
+    display.fillCircle(lx, ly - 8, 44, col);
+    display.fillCircle(lx + px, ly - 8 + py, 22, C_BG);
+    display.fillCircle(lx - 9 + px, ly - 17 + py, 8, C_WHITE);
+    for (int tLine = -4; tLine <= 4; tLine++) {
+      display.drawCircle(rx, ry + 10 + tLine, 38, col);
     }
-    display.fillRect(rx - 38, ry + 10, 76, 38, C_BG);
-    drawHeartShape(120, 178, 14, C_PINK);
+    display.fillRect(rx - 44, ry + 12, 88, 44, C_BG);
+    drawHeartShape(120, 186 + hFloat, 17, C_PINK);
     return true;
   }
   if (shape == EYE_PRN_STAR_LASH) {
-    display.fillCircle(lx, ly, 40, col);
-    display.fillCircle(rx, ry, 40, col);
-    drawStarShape(lx + px, ly + py, 20, C_BG);
-    drawStarShape(rx + px, ry + py, 20, C_BG);
-    drawEyelashes(lx, ly, 38, 38, true, col);
-    drawEyelashes(rx, ry, 38, 38, false, col);
+    int sp = (int)(sin(t / 210.0f) * 3.0f);
+    display.fillCircle(lx, ly, 46, col);
+    display.fillCircle(rx, ry, 46, col);
+    drawStarShape(lx + px, ly + py, 23 + sp, C_BG);
+    drawStarShape(rx + px, ry + py, 23 + sp, C_BG);
+    drawEyelashes(lx, ly, 44, 44, true, col);
+    drawEyelashes(rx, ry, 44, 44, false, col);
     return true;
   }
   return false;
 }
+
 // =========================================================================
 // ПРОШИВКА KOT-BATON V7.4 — БЛОК 10 ИЗ 24: ГЛАЗА НИНДЗЯ-КОТА (60..69) И РЕНДЕР
 // =========================================================================
 bool drawSpecialEyesPairPart5(int shape, int lx, int ly, int rx, int ry, uint16_t col) {
-  int px = (int)((leftEye.x - (120 - EYE_SPACING)) * 0.65f);
-  int py = (int)((leftEye.y - EYE_CENTER_Y) * 0.65f);
+  unsigned long t = millis();
+  int px = (int)((leftEye.x - (120 - EYE_SPACING)) * 0.72f);
+  int py = (int)((leftEye.y - EYE_CENTER_Y) * 0.72f);
 
   // ================= 6: НИНДЗЯ-КОТ (60..69) =================
   if (shape == EYE_NIN_MASK_SLIT) {
-    display.drawRoundRect(10, ly - 32, 220, 64, 22, C_GRAY);
-    display.fillTriangle(lx - 34, ly - 14, lx + 32, ly + 10, lx - 24, ly + 22, col);
-    display.fillTriangle(rx + 34, ry - 14, rx - 32, ry + 10, rx + 24, ry + 22, col);
-    display.fillCircle(lx + px / 2, ly + 4, 8, C_BG);
-    display.fillCircle(rx + px / 2, ry + 4, 8, C_BG);
+    display.drawRoundRect(6, ly - 38, 228, 76, 26, C_GRAY);
+    display.drawRoundRect(8, ly - 36, 224, 72, 24, C_GRAY);
+    display.fillTriangle(lx - 40, ly - 17, lx + 38, ly + 12, lx - 28, ly + 26, col);
+    display.fillTriangle(rx + 40, ry - 17, rx - 38, ry + 12, rx + 28, ry + 26, col);
+    display.fillCircle(lx + px / 2, ly + 5, 10, C_BG);
+    display.fillCircle(rx + px / 2, ry + 5, 10, C_BG);
     return true;
   }
   if (shape == EYE_NIN_SHARINGAN) {
-    display.fillCircle(lx, ly, 40, C_RED);
-    display.fillCircle(rx, ry, 40, C_RED);
-    display.drawCircle(lx, ly, 24, C_BG);
-    display.drawCircle(rx, ry, 24, C_BG);
-    display.fillCircle(lx, ly, 10, C_BG);
-    display.fillCircle(rx, ry, 10, C_BG);
-    float a0 = millis() / 220.0f;
+    display.fillCircle(lx, ly, 46, C_RED);
+    display.fillCircle(rx, ry, 46, C_RED);
+    display.drawCircle(lx, ly, 28, C_BG);
+    display.drawCircle(rx, ry, 28, C_BG);
+    display.fillCircle(lx, ly, 11, C_BG);
+    display.fillCircle(rx, ry, 11, C_BG);
+    float a0 = t / 200.0f;
     for (int k = 0; k < 3; k++) {
       float a = a0 + k * 2.0944f;
-      display.fillCircle(lx + cos(a) * 24, ly + sin(a) * 24, 6, C_BG);
-      display.fillCircle(rx + cos(a) * 24, ry + sin(a) * 24, 6, C_BG);
+      display.fillCircle(lx + cos(a) * 28, ly + sin(a) * 28, 7, C_BG);
+      display.fillCircle(rx + cos(a) * 28, ry + sin(a) * 28, 7, C_BG);
     }
     return true;
   }
   if (shape == EYE_NIN_STEALTH) {
-    display.fillRoundRect(lx - 38, ly - 10, 76, 20, 8, col);
-    display.fillRoundRect(rx - 38, ry - 10, 76, 20, 8, col);
-    display.fillRect(lx - 4 + px, ly - 10, 8, 20, C_BG);
-    display.fillRect(rx - 4 + px, ry - 10, 8, 20, C_BG);
+    int scan = (int)(sin(t / 450.0f) * 14.0f);
+    display.fillRoundRect(lx - 44, ly - 12, 88, 24, 9, col);
+    display.fillRoundRect(rx - 44, ry - 12, 88, 24, 9, col);
+    display.fillRect(lx - 5 + scan, ly - 12, 10, 24, C_BG);
+    display.fillRect(rx - 5 + scan, ry - 12, 10, 24, C_BG);
     return true;
   }
   if (shape == EYE_NIN_SHURIKEN) {
-    display.fillCircle(lx, ly, 40, col);
-    display.fillCircle(rx, ry, 40, col);
-    display.fillTriangle(lx, ly - 26, lx + 8, ly, lx - 8, ly, C_BG);
-    display.fillTriangle(lx, ly + 26, lx + 8, ly, lx - 8, ly, C_BG);
-    display.fillTriangle(lx - 26, ly, lx, ly - 8, lx, ly + 8, C_BG);
-    display.fillTriangle(lx + 26, ly, lx, ly - 8, lx, ly + 8, C_BG);
-    display.fillTriangle(rx, ry - 26, rx + 8, ry, rx - 8, ry, C_BG);
-    display.fillTriangle(rx, ry + 26, rx + 8, ry, rx - 8, ry, C_BG);
-    display.fillTriangle(rx - 26, ry, rx, ry - 8, rx, ry + 8, C_BG);
-    display.fillTriangle(rx + 26, ry, rx, ry - 8, rx, ry + 8, C_BG);
+    int spin = (int)(sin(t / 180.0f) * 4.0f);
+    display.fillCircle(lx, ly, 46, col);
+    display.fillCircle(rx, ry, 46, col);
+    display.fillTriangle(lx, ly - 32, lx + 10, ly, lx - 10, ly, C_BG);
+    display.fillTriangle(lx, ly + 32, lx + 10, ly, lx - 10, ly, C_BG);
+    display.fillTriangle(lx - 32, ly + spin, lx, ly - 10, lx, ly + 10, C_BG);
+    display.fillTriangle(lx + 32, ly - spin, lx, ly - 10, lx, ly + 10, C_BG);
+    display.fillTriangle(rx, ry - 32, rx + 10, ry, rx - 10, ry, C_BG);
+    display.fillTriangle(rx, ry + 32, rx + 10, ry, rx - 10, ry, C_BG);
+    display.fillTriangle(rx - 32, ry + spin, rx, ry - 10, rx, ry + 10, C_BG);
+    display.fillTriangle(rx + 32, ry - spin, rx, ry - 10, rx, ry + 10, C_BG);
     return true;
   }
   if (shape == EYE_NIN_BANDANA) {
-    display.fillRect(10, 34, 220, 26, C_GRAY);
-    display.fillRoundRect(86, 36, 68, 22, 4, C_LIGHT);
-    display.drawLine(100, 47, 140, 47, C_BG);
-    display.fillRoundRect(lx - 34, ly - 24, 68, 64, 20, col);
-    display.fillRoundRect(rx - 34, ry - 24, 68, 64, 20, col);
-    display.fillCircle(lx + px, ly + 8 + py, 16, C_BG);
-    display.fillCircle(rx + px, ry + 8 + py, 16, C_BG);
+    display.fillRect(6, 26, 228, 30, C_GRAY);
+    display.fillRoundRect(80, 29, 80, 24, 5, C_LIGHT);
+    display.drawLine(96, 41, 144, 41, C_BG);
+    display.fillRoundRect(lx - 40, ly - 24, 80, 74, 24, col);
+    display.fillRoundRect(rx - 40, ry - 24, 80, 74, 24, col);
+    display.fillCircle(lx + px, ly + 10 + py, 19, C_BG);
+    display.fillCircle(rx + px, ry + 10 + py, 19, C_BG);
     return true;
   }
   if (shape == EYE_NIN_FOCUS) {
-    display.fillRoundRect(lx - 35, ly - 38, 70, 76, 26, col);
-    display.fillRoundRect(rx - 35, ry - 38, 70, 76, 26, col);
-    display.fillRoundRect(lx - 5 + px, ly - 30, 10, 60, 5, C_BG);
-    display.fillRoundRect(rx - 5 + px, ry - 30, 10, 60, 5, C_BG);
+    int slitW = 10 + (int)(sin(t / 280.0f) * 2.0f);
+    display.fillRoundRect(lx - 41, ly - 46, 82, 92, 30, col);
+    display.fillRoundRect(rx - 41, ry - 46, 82, 92, 30, col);
+    display.fillRoundRect(lx - slitW / 2 + px, ly - 36, slitW, 72, 5, C_BG);
+    display.fillRoundRect(rx - slitW / 2 + px, ry - 36, slitW, 72, 5, C_BG);
+    drawCatMuzzle(120, 190, col, true);
     return true;
   }
   if (shape == EYE_NIN_SHADOW_WINK) {
-    display.fillTriangle(lx - 36, ly - 16, lx + 34, ly + 8, lx - 26, ly + 24, col);
-    display.fillCircle(lx + 4, ly + 4, 8, C_BG);
-    for (int t = -3; t <= 3; t++) {
-      display.drawLine(rx - 34, ry + 12 + t, rx, ry - 14 + t, col);
-      display.drawLine(rx, ry - 14 + t, rx + 34, ry + 12 + t, col);
+    display.fillTriangle(lx - 42, ly - 19, lx + 40, ly + 10, lx - 30, ly + 28, col);
+    display.fillCircle(lx + 5, ly + 5, 10, C_BG);
+    for (int tLine = -4; tLine <= 4; tLine++) {
+      display.drawLine(rx - 40, ry + 14 + tLine, rx, ry - 16 + tLine, col);
+      display.drawLine(rx, ry - 16 + tLine, rx + 40, ry + 14 + tLine, col);
     }
     return true;
   }
   if (shape == EYE_NIN_DRAGON) {
-    display.fillTriangle(lx - 38, ly - 22, lx + 36, ly + 10, lx - 28, ly + 32, C_ORANGE);
-    display.fillTriangle(rx + 38, ry - 22, rx - 36, ry + 10, rx + 28, ry + 32, C_ORANGE);
-    display.fillRoundRect(lx - 4, ly - 16, 8, 36, 4, C_BG);
-    display.fillRoundRect(rx - 4, ry - 16, 8, 36, 4, C_BG);
+    int firePulse = (int)(sin(t / 220.0f) * 3.0f);
+    display.fillTriangle(lx - 44, ly - 26, lx + 42, ly + 12, lx - 32, ly + 38 + firePulse, C_ORANGE);
+    display.fillTriangle(rx + 44, ry - 26, rx - 42, ry + 12, rx + 32, ry + 38 + firePulse, C_ORANGE);
+    display.fillRoundRect(lx - 5, ly - 19, 10, 42, 5, C_BG);
+    display.fillRoundRect(rx - 5, ry - 19, 10, 42, 5, C_BG);
     return true;
   }
   if (shape == EYE_NIN_STRIKE) {
-    display.fillRoundRect(lx - 36, ly - 28, 72, 56, 16, col);
-    display.fillRoundRect(rx - 36, ry - 28, 72, 56, 16, col);
-    display.fillTriangle(lx - 40, ly - 32, lx + 40, ly - 32, lx + 40, ly + 6, C_BG);
-    display.fillTriangle(rx - 40, ry - 32, rx + 40, ry - 32, rx - 40, ry + 6, C_BG);
-    display.drawLine(24, 186, 216, 44, C_WHITE);
-    display.drawLine(25, 187, 217, 45, C_WHITE);
+    display.fillRoundRect(lx - 42, ly - 32, 84, 64, 18, col);
+    display.fillRoundRect(rx - 42, ry - 32, 84, 64, 18, col);
+    display.fillTriangle(lx - 46, ly - 36, lx + 46, ly - 36, lx + 46, ly + 7, C_BG);
+    display.fillTriangle(rx - 46, ry - 36, rx + 46, ry - 36, rx - 46, ry + 7, C_BG);
+    int slashOff = (int)((t / 15) % 18) - 9;
+    display.drawLine(18 + slashOff, 196, 222 + slashOff, 36, C_WHITE);
+    display.drawLine(19 + slashOff, 197, 223 + slashOff, 37, C_WHITE);
     return true;
   }
   if (shape == EYE_NIN_ZEN) {
-    for (int t = -3; t <= 3; t++) {
-      display.drawLine(lx - 36, ly + t, lx + 36, ly + t, col);
-      display.drawLine(rx - 36, ry + t, rx + 36, ry + t, col);
+    int zenPulse = (int)(sin(t / 350.0f) * 3.0f);
+    for (int tLine = -4; tLine <= 4; tLine++) {
+      display.drawLine(lx - 42, ly + tLine, lx + 42, ly + tLine, col);
+      display.drawLine(rx - 42, ry + tLine, rx + 42, ry + tLine, col);
     }
-    display.drawCircle(120, 46, 14, col);
+    display.drawCircle(120, 42, 16 + zenPulse, col);
     return true;
   }
 
@@ -1266,8 +1328,8 @@ void drawUltraProEye(Eye& e, bool isLeft) {
     uint16_t col = leftEye.color;
 
     if (leftEye.blinkFactor > 0.72f) {
-      display.fillRoundRect(lx - 36, ly - 4, 72, 8, 4, col);
-      display.fillRoundRect(rx - 36, ry - 4, 72, 8, 4, col);
+      display.fillRoundRect(lx - 42, ly - 5, 84, 10, 5, col);
+      display.fillRoundRect(rx - 42, ry - 5, 84, 10, 5, col);
       return;
     }
 
@@ -1280,8 +1342,8 @@ void drawUltraProEye(Eye& e, bool isLeft) {
   }
 
   if (e.shape == EYE_SLEEP) {
-    for (int t = -3; t <= 3; t++) {
-      display.drawCircle(cx, cy - 12 + t, 34, e.color);
+    for (int tLine = -3; tLine <= 3; tLine++) {
+      display.drawCircle(cx, cy - 12 + tLine, 34, e.color);
     }
     display.fillRect(cx - 42, cy - 52, 84, 42, C_BG);
     if (!isLeft) {
@@ -1379,6 +1441,7 @@ void drawSecretOverlay() {
     }
   }
 }
+
 // =========================================================================
 // ПРОШИВКА KOT-BATON V7.4 — БЛОК 11.1: ПОРТАЛ НАСТРОЙКИ WI-FI
 // =========================================================================
@@ -1505,28 +1568,28 @@ void startConfigPortal(int netCount) {
   display.fillRoundRect(8, 8, 224, 34, 8, C_CYAN);
   u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
   u8g2_for_adafruit_gfx.setForegroundColor(C_BG);
-  u8g2_for_adafruit_gfx.setCursor(32, 31);
-  u8g2_for_adafruit_gfx.print("НАСТРОЙКА WI-FI");
+  u8g2_for_adafruit_gfx.setCursor(58, 31);
+  u8g2_for_adafruit_gfx.print("WI-FI SETUP");
 
   display.fillRoundRect(8, 50, 224, 178, 12, C_DARK_CARD);
   display.drawRoundRect(8, 50, 224, 178, 12, C_YELLOW);
   u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
   u8g2_for_adafruit_gfx.setForegroundColor(C_LIGHT);
-  u8g2_for_adafruit_gfx.setCursor(18, 76);  u8g2_for_adafruit_gfx.print("Сеть Wi-Fi:");
+  u8g2_for_adafruit_gfx.setCursor(18, 76);  u8g2_for_adafruit_gfx.print("Wi-Fi SSID:");
   u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
   u8g2_for_adafruit_gfx.setForegroundColor(C_YELLOW);
   u8g2_for_adafruit_gfx.setCursor(18, 98);  u8g2_for_adafruit_gfx.print("KotBaton-Setup");
 
   u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
   u8g2_for_adafruit_gfx.setForegroundColor(C_LIGHT);
-  u8g2_for_adafruit_gfx.setCursor(18, 126); u8g2_for_adafruit_gfx.print("Пароль:");
+  u8g2_for_adafruit_gfx.setCursor(18, 126); u8g2_for_adafruit_gfx.print("Password:");
   u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
   u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
   u8g2_for_adafruit_gfx.setCursor(18, 148); u8g2_for_adafruit_gfx.print("12345678");
 
   u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
   u8g2_for_adafruit_gfx.setForegroundColor(C_CYAN);
-  u8g2_for_adafruit_gfx.setCursor(18, 184); u8g2_for_adafruit_gfx.print("Браузер: 192.168.4.1");
+  u8g2_for_adafruit_gfx.setCursor(18, 184); u8g2_for_adafruit_gfx.print("IP: 192.168.4.1");
   pushFrame();
 }
 
@@ -1540,8 +1603,8 @@ bool smartConnectWiFi(bool silentBackground) {
       display.fillScreen(C_BG);
       u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
       u8g2_for_adafruit_gfx.setForegroundColor(C_CYAN);
-      u8g2_for_adafruit_gfx.setCursor(26, 120);
-      u8g2_for_adafruit_gfx.print("Подключаю Wi-Fi...");
+      u8g2_for_adafruit_gfx.setCursor(55, 120);
+      u8g2_for_adafruit_gfx.print("Wi-Fi...");
       pushFrame();
     }
     WiFi.begin(wifiSsid.c_str(), wifiPass.c_str());
@@ -1556,8 +1619,8 @@ bool smartConnectWiFi(bool silentBackground) {
     display.fillScreen(C_BG);
     u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
     u8g2_for_adafruit_gfx.setForegroundColor(C_YELLOW);
-    u8g2_for_adafruit_gfx.setCursor(44, 120);
-    u8g2_for_adafruit_gfx.print("Поиск сетей...");
+    u8g2_for_adafruit_gfx.setCursor(52, 120);
+    u8g2_for_adafruit_gfx.print("Scan Wi-Fi...");
     pushFrame();
   }
   int n = WiFi.scanNetworks();
@@ -1567,8 +1630,8 @@ bool smartConnectWiFi(bool silentBackground) {
     WiFi.mode(WIFI_OFF);
     if (!silentBackground) {
       display.fillScreen(C_BG);
-      u8g2_for_adafruit_gfx.setCursor(48, 120);
-      u8g2_for_adafruit_gfx.print("Офлайн-режим");
+      u8g2_for_adafruit_gfx.setCursor(56, 120);
+      u8g2_for_adafruit_gfx.print("Offline mode");
       pushFrame();
       delay(900);
     }
@@ -1615,8 +1678,8 @@ void showWebAppAddressScreen() {
   display.fillRoundRect(8, 12, 224, 36, 10, C_CYAN);
   u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
   u8g2_for_adafruit_gfx.setForegroundColor(C_BG);
-  u8g2_for_adafruit_gfx.setCursor(38, 37);
-  u8g2_for_adafruit_gfx.print("ВЕБ-ПУЛЬТ ГОТОВ");
+  u8g2_for_adafruit_gfx.setCursor(62, 37);
+  u8g2_for_adafruit_gfx.print("WEB REMOTE");
 
   display.fillRoundRect(10, 60, 220, 126, 12, C_DARK_CARD);
   display.drawRoundRect(10, 60, 220, 126, 12, C_YELLOW);
@@ -1638,8 +1701,8 @@ void showWebAppAddressScreen() {
 
   pushFrame();
   playHappySound();
-  delay(3500);
 }
+
 // =========================================================================
 // ПРОШИВКА KOT-BATON V7.4 — БЛОК 12 ИЗ 24: ПОГОДА, ВОЗДУХ, БУРИ КР И ЦБ РФ
 // =========================================================================
@@ -3712,6 +3775,311 @@ void drawSystemPage() {
   u8g2_for_adafruit_gfx.setCursor(24, 214);
   u8g2_for_adafruit_gfx.print("http://kotbaton.local");
 }
+
+// =========================================================================
+// ПРОШИВКА KOT-BATON V7.4 — ДОП. БЛОК: ЭКРАН 16 (ЖИВАЯ ОТКРЫТКА / БИОМЫ)
+// =========================================================================
+#define TOTAL_BIOMES 6
+int biomeIndex = 0;
+int biomeBag[TOTAL_BIOMES];
+int biomeBagPos = 99;
+int lastShownBiome = -1;
+unsigned long lastBiomeSwitchTime = 0;
+
+String simWeatherMain = "Clear";
+String simWeatherDesc = "Ясно";
+float simTemp = 18.0f;
+
+const char* biomeNames[TOTAL_BIOMES] = {
+  "ЛЕСНАЯ ПОЛЯНА",
+  "ГОРЫ И ОЗЕРО",
+  "МАЯК У МОРЯ",
+  "МЕГАПОЛИС",
+  "УЮТНАЯ ДЕРЕВНЯ",
+  "ДАЛЬНИЙ КОСМОС"
+};
+
+void rollOfflineWeatherForBiome() {
+  int w = random(0, 4);
+  if (w == 0)      { simWeatherMain = "Clear";  simWeatherDesc = "Ясно";    simTemp = (float)random(15, 24); }
+  else if (w == 1) { simWeatherMain = "Clouds"; simWeatherDesc = "Облачно"; simTemp = (float)random(9, 17); }
+  else if (w == 2) { simWeatherMain = "Rain";   simWeatherDesc = "Дождь";   simTemp = (float)random(7, 15); }
+  else             { simWeatherMain = "Rain";   simWeatherDesc = "Снег";    simTemp = (float)random(-14, -2); }
+}
+
+int getNextUniqueBiome() {
+  if (biomeBagPos >= TOTAL_BIOMES) {
+    for (int i = 0; i < TOTAL_BIOMES; i++) biomeBag[i] = i;
+    for (int i = TOTAL_BIOMES - 1; i > 0; i--) {
+      int j = random(0, i + 1);
+      int tmp = biomeBag[i]; biomeBag[i] = biomeBag[j]; biomeBag[j] = tmp;
+    }
+    if (biomeBag[0] == lastShownBiome) {
+      int tmp = biomeBag[0]; biomeBag[0] = biomeBag[TOTAL_BIOMES - 1]; biomeBag[TOTAL_BIOMES - 1] = tmp;
+    }
+    biomeBagPos = 0;
+  }
+  lastShownBiome = biomeBag[biomeBagPos++];
+  lastBiomeSwitchTime = millis();
+  rollOfflineWeatherForBiome();
+  return lastShownBiome;
+}
+
+void drawLivePostcardPage() {
+  unsigned long t = millis();
+
+  if (lastBiomeSwitchTime == 0 || (t - lastBiomeSwitchTime > 45000UL)) {
+    biomeIndex = getNextUniqueBiome();
+  }
+
+  int hour = 12;
+  time_t now = time(nullptr);
+  if (now >= 1600000000) {
+    struct tm tmNow;
+    setenv("TZ", tzString.c_str(), 1);
+    tzset();
+    localtime_r(&now, &tmNow);
+    hour = tmNow.tm_hour;
+  } else {
+    hour = (t / 6000UL) % 24;
+  }
+
+  bool hasOnlineWeather = (!isOfflineMode && WiFi.status() == WL_CONNECTED);
+  String activeWeather = hasOnlineWeather ? weatherMain : simWeatherMain;
+  String activeDesc    = hasOnlineWeather ? weatherDesc : simWeatherDesc;
+  float activeTemp     = hasOnlineWeather ? temperature : simTemp;
+  bool isWinterSnow    = (activeDesc == "Снег" || activeTemp <= 0.0f);
+
+  int dayPhase = 2;
+  if (biomeIndex == 5)              dayPhase = 0;
+  else if (hour >= 22 || hour < 6)  dayPhase = 0;
+  else if (hour >= 6 && hour < 10)  dayPhase = 1;
+  else if (hour >= 18 && hour < 22) dayPhase = 3;
+
+  uint16_t sky1 = 0x03BF, sky2 = 0x05BF, sky3 = 0x5EBF;
+  if (dayPhase == 0)      { sky1 = 0x0005; sky2 = 0x082A; sky3 = 0x108F; }
+  else if (dayPhase == 1) { sky1 = 0x2992; sky2 = 0x9B54; sky3 = 0xFDAC; }
+  else if (dayPhase == 3) { sky1 = 0x380D; sky2 = 0xA986; sky3 = 0xFC60; }
+
+  if (biomeIndex != 5 && (activeWeather == "Clouds" || activeWeather == "Rain")) {
+    if (dayPhase == 0) { sky1 = 0x0842; sky2 = 0x10A3; sky3 = 0x18E4; }
+    else               { sky1 = 0x4228; sky2 = 0x632C; sky3 = 0x8430; }
+  }
+
+  display.fillRect(0, 0, 240, 56, sky1);
+  display.fillRect(0, 56, 240, 54, sky2);
+  display.fillRect(0, 110, 240, 55, sky3);
+
+  if (dayPhase == 0) {
+    for (int s = 0; s < 24; s++) {
+      int sx = (s * 47 + 13) % 232 + 4;
+      int sy = (s * 31 + 9) % 105 + 4;
+      if (((t / 350) + s) % 6 != 0) {
+        display.drawPixel(sx, sy, (s % 4 == 0) ? C_CYAN : C_WHITE);
+      }
+    }
+    if (biomeIndex != 5 && activeWeather != "Rain") {
+      display.fillCircle(196, 36, 13, C_YELLOW);
+      display.fillCircle(202, 32, 11, sky1);
+    }
+  } else if (activeWeather == "Clear") {
+    int sunY = (dayPhase == 2) ? 36 : 84;
+    uint16_t sunCol = (dayPhase == 2) ? C_YELLOW : C_ORANGE;
+    display.fillCircle(194, sunY, 20, (dayPhase == 2) ? 0xFE60 : 0xFA60);
+    display.fillCircle(194, sunY, 14, sunCol);
+  }
+
+  if (biomeIndex != 5 && (activeWeather == "Clouds" || activeWeather == "Rain")) {
+    for (int c = 0; c < 3; c++) {
+      int cx = ((t / (55 + c * 14)) + c * 88) % 290 - 40;
+      int cy = 24 + c * 22;
+      uint16_t clDark = (dayPhase == 0) ? 0x2104 : 0x7BEF;
+      uint16_t clMain = (dayPhase == 0) ? 0x39E7 : C_LIGHT;
+      display.fillRoundRect(cx, cy, 46, 14, 7, clDark);
+      display.fillCircle(cx + 12, cy - 2, 11, clMain);
+      display.fillCircle(cx + 26, cy - 4, 13, clMain);
+      display.fillCircle(cx + 38, cy, 9, clMain);
+    }
+  }
+
+  if (biomeIndex == 0) {
+    uint16_t hillBack = isWinterSnow ? 0x9CD3 : ((dayPhase == 0) ? 0x01C0 : 0x0480);
+    uint16_t hillFore = isWinterSnow ? C_WHITE : ((dayPhase == 0) ? 0x0280 : 0x0620);
+    uint16_t treeCol  = (dayPhase == 0) ? 0x0320 : 0x05E0;
+
+    display.fillCircle(55, 182, 74, hillBack);
+    display.fillCircle(185, 188, 84, hillBack);
+    display.fillRect(0, 156, 240, 84, hillFore);
+
+    const int tx[4] = { 26, 72, 170, 212 };
+    const int th[4] = { 58, 44, 62, 48 };
+    for (int i = 0; i < 4; i++) {
+      int x = tx[i], h = th[i], y = 160;
+      display.fillRect(x - 3, y - 6, 6, 10, 0x5140);
+      display.fillTriangle(x, y - h, x - 14, y - h + 22, x + 14, y - h + 22, treeCol);
+      display.fillTriangle(x, y - h + 14, x - 18, y - 16, x + 18, y - 16, treeCol);
+      display.fillTriangle(x, y - h + 26, x - 22, y - 4, x + 22, y - 4, treeCol);
+      if (isWinterSnow) {
+        display.fillTriangle(x, y - h, x - 8, y - h + 13, x + 8, y - h + 13, C_WHITE);
+      }
+    }
+
+    display.drawLine(112, 174, 128, 170, 0x6180);
+    display.drawLine(112, 170, 128, 174, 0x6180);
+    if (dayPhase == 0 || dayPhase == 3) {
+      int fl = (t / 95) % 5;
+      display.fillTriangle(113, 172, 127, 172, 120, 152 - fl, C_ORANGE);
+      display.fillTriangle(116, 172, 124, 172, 120, 160 - fl, C_YELLOW);
+      for (int f = 0; f < 6; f++) {
+        int fx = 32 + f * 36 + (int)(sin(t / 420.0f + f) * 11);
+        int fy = 132 + (int)(cos(t / 340.0f + f) * 9);
+        display.fillCircle(fx, fy, 2, C_YELLOW);
+      }
+    }
+  }
+  else if (biomeIndex == 1) {
+    uint16_t mtnBack = (dayPhase == 0) ? 0x18E5 : 0x4A69;
+    uint16_t mtnFore = (dayPhase == 0) ? 0x2968 : 0x6B6D;
+    display.fillTriangle(35, 148, 118, 46, 205, 148, mtnBack);
+    display.fillTriangle(118, 46, 94, 76, 142, 76, C_WHITE);
+
+    display.fillTriangle(-5, 148, 66, 62, 140, 148, mtnFore);
+    display.fillTriangle(105, 148, 176, 56, 245, 148, mtnFore);
+    display.fillTriangle(66, 62, 48, 86, 84, 86, C_WHITE);
+    display.fillTriangle(176, 56, 156, 82, 196, 82, C_WHITE);
+
+    uint16_t lakeCol = (dayPhase == 0) ? 0x0846 : ((dayPhase == 3) ? 0x6188 : 0x0356);
+    display.fillRect(0, 148, 240, 92, lakeCol);
+    for (int w = 0; w < 6; w++) {
+      int wy = 156 + w * 11;
+      int wx = 18 + ((w * 41 + (t / 45)) % 155);
+      display.drawFastHLine(wx, wy, 36, (dayPhase == 3) ? C_ORANGE : C_CYAN);
+    }
+    int boatX = 50 + ((t / 70) % 130);
+    display.fillTriangle(boatX - 12, 168, boatX + 12, 168, boatX + 7, 174, 0x8200);
+    display.fillTriangle(boatX, 152, boatX, 167, boatX + 10, 167, C_WHITE);
+  }
+  else if (biomeIndex == 2) {
+    uint16_t seaCol = (dayPhase == 0) ? 0x000E : 0x027B;
+    display.fillRect(0, 148, 240, 92, seaCol);
+    for (int w = 0; w < 6; w++) {
+      int wx = ((t / 32) + w * 48) % 240;
+      int wy = 156 + w * 13;
+      display.drawFastHLine(wx, wy, 26, C_CYAN);
+      display.drawFastHLine(wx + 6, wy - 1, 12, C_WHITE);
+    }
+
+    display.fillTriangle(10, 168, 52, 134, 102, 168, 0x2945);
+    display.fillRect(45, 74, 18, 62, C_WHITE);
+    display.fillRect(45, 88, 18, 12, C_RED);
+    display.fillRect(45, 112, 18, 12, C_RED);
+    display.fillRect(42, 72, 24, 3, C_GRAY);
+    display.fillRect(47, 62, 14, 10, C_YELLOW);
+    display.fillTriangle(43, 62, 65, 62, 54, 50, C_RED);
+
+    if (dayPhase == 0 || dayPhase == 3) {
+      int beamY = 75 + (int)(sin(t / 520.0f) * 48.0f);
+      display.fillTriangle(61, 67, 239, beamY - 22, 239, beamY + 22, C_YELLOW);
+    } else if (activeWeather == "Clear") {
+      int gx = ((t / 28) % 220) + 10;
+      int gy = 54 + (int)(sin(t / 200.0f) * 4);
+      display.drawLine(gx - 6, gy, gx, gy + 3, C_WHITE);
+      display.drawLine(gx, gy + 3, gx + 6, gy, C_WHITE);
+    }
+  }
+  else if (biomeIndex == 3) {
+    display.fillRect(0, 166, 240, 74, 0x1082);
+    const int bx[6] = { 6, 45, 84, 125, 164, 201 };
+    const int bw[6] = { 35, 35, 37, 35, 33, 34 };
+    const int bh[6] = { 82, 108, 70, 116, 92, 76 };
+    uint16_t bCol = (dayPhase == 0) ? 0x18E5 : 0x39E7;
+
+    for (int i = 0; i < 6; i++) {
+      int yTop = 168 - bh[i];
+      display.fillRect(bx[i], yTop, bw[i], bh[i], bCol);
+      if (i == 1 || i == 3) {
+        int ax = bx[i] + bw[i] / 2;
+        display.drawFastVLine(ax, yTop - 12, 12, C_LIGHT);
+        if ((t / 400) % 2 == 0) display.fillCircle(ax, yTop - 13, 2, C_RED);
+      }
+      for (int wy = yTop + 8; wy < 160; wy += 11) {
+        for (int wx = bx[i] + 6; wx < bx[i] + bw[i] - 7; wx += 9) {
+          bool lit = (dayPhase == 0 || dayPhase == 3) && (((wx + wy + i) % 3) != 0);
+          display.fillRect(wx, wy, 5, 6, lit ? C_YELLOW : 0x0841);
+        }
+      }
+    }
+    display.fillRect(0, 168, 240, 10, C_GRAY);
+    int car1 = (t / 12) % 240;
+    int car2 = 240 - ((t / 15) % 240);
+    display.fillRect(car1, 170, 8, 3, C_WHITE);
+    display.fillRect(car2, 174, 8, 3, C_RED);
+  }
+  else if (biomeIndex == 4) {
+    uint16_t groundCol = isWinterSnow ? C_WHITE : ((dayPhase == 0) ? 0x0220 : 0x0540);
+    display.fillRect(0, 154, 240, 86, groundCol);
+
+    display.fillRect(68, 118, 76, 46, 0x8200);
+    display.fillTriangle(60, 118, 106, 84, 152, 118, isWinterSnow ? C_LIGHT : C_RED);
+    display.fillRect(126, 88, 10, 22, C_GRAY);
+    for (int sm = 0; sm < 4; sm++) {
+      int sy = 82 - ((t / 85 + sm * 12) % 42);
+      int sx = 131 + (int)(sin(t / 280.0f + sm) * 6);
+      display.fillCircle(sx, sy, 2 + sm, C_LIGHT);
+    }
+    bool winLit = (dayPhase == 0 || dayPhase == 3 || isWinterSnow);
+    display.fillRect(94, 130, 24, 20, winLit ? C_YELLOW : C_CYAN);
+    display.drawFastVLine(106, 130, 20, 0x6180);
+    display.drawFastHLine(94, 140, 24, 0x6180);
+
+    display.drawFastVLine(184, 126, 38, C_GRAY);
+    display.fillCircle(184, 124, 5, winLit ? C_YELLOW : C_LIGHT);
+  }
+  else {
+    display.fillCircle(174, 72, 24, C_ORANGE);
+    display.fillCircle(168, 66, 18, C_YELLOW);
+    display.drawLine(138, 82, 210, 62, C_CYAN);
+    display.drawLine(140, 84, 208, 64, C_LIGHT);
+
+    display.fillCircle(120, 250, 108, 0x2968);
+    display.drawCircle(72, 174, 10, 0x18E5);
+    display.drawCircle(166, 180, 14, 0x18E5);
+    display.fillTriangle(36, 168, 44, 142, 52, 168, C_PINK);
+    display.fillTriangle(48, 168, 55, 150, 62, 168, C_CYAN);
+
+    int ux = ((t / 22) % 280) - 20;
+    int uy = 114 + (int)(sin(t / 300.0f) * 10);
+    display.fillEllipse(ux, uy, 14, 5, C_LIGHT);
+    display.fillCircle(ux, uy - 3, 6, C_CYAN);
+  }
+
+  if (biomeIndex != 5 && activeWeather == "Rain") {
+    for (int p = 0; p < 26; p++) {
+      int px = (p * 31 + (isWinterSnow ? (int)(sin(t / 300.0f + p) * 10) : 0)) % 236 + 2;
+      int py = ((t / (isWinterSnow ? 16 : 6)) + p * 29) % 202;
+      if (isWinterSnow) {
+        display.fillCircle(px, py, 2, C_WHITE);
+      } else {
+        display.drawLine(px, py, px - 2, py + 8, C_CYAN);
+      }
+    }
+  }
+
+  display.fillRoundRect(8, 202, 224, 32, 8, C_DARK_CARD);
+  display.drawRoundRect(8, 202, 224, 32, 8, C_CYAN);
+  u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
+  u8g2_for_adafruit_gfx.setForegroundColor(C_YELLOW);
+  u8g2_for_adafruit_gfx.setCursor(16, 223);
+  u8g2_for_adafruit_gfx.print(biomeNames[biomeIndex]);
+
+  char wInfo[16];
+  snprintf(wInfo, sizeof(wInfo), "%+.0f°C", activeTemp);
+  u8g2_for_adafruit_gfx.setForegroundColor(hasOnlineWeather ? C_WHITE : C_CYAN);
+  u8g2_for_adafruit_gfx.setCursor(172, 223);
+  u8g2_for_adafruit_gfx.print(wInfo);
+}
+
+
 // =========================================================================
 // ПРОШИВКА KOT-BATON V7.4 — БЛОК 22.1: ПРАЗДНИЧНЫЕ СКРИНСЕЙВЕРЫ (240x240)
 // =========================================================================
@@ -4680,7 +5048,7 @@ const char WEB_MID[] PROGMEM = R"rawliteral(</div><div id='aiErrBox' class='err-
 // =========================================================================
 // ПРОШИВКА KOT-BATON V7.4 — БЛОК 23.2: ВЕБ-ПУЛЬТ В PROGMEM (2/2)
 // =========================================================================
-const char WEB_TAIL[] PROGMEM = R"rawliteral(<div class='card'><div class='title'>Все 16 экранов (без автостарта) и заставки</div><div class='grid3'>
+const char WEB_TAIL[] PROGMEM = R"rawliteral(<div class='card'><div class='title'>Все 17 экранов и заставки</div><div class='grid3'>
 <button onclick="cmd('page=0')">0. Глаза</button>
 <button onclick="cmd('page=1')">1. Часы</button>
 <button onclick="cmd('page=2')">2. Погода (5)</button>
@@ -4697,7 +5065,9 @@ const char WEB_TAIL[] PROGMEM = R"rawliteral(<div class='card'><div class='title
 <button onclick="cmd('page=13')">13. Какой день</button>
 <button onclick="cmd('page=14')">14. Солнце</button>
 <button class='tama' onclick="cmd('page=15')">15. Система</button>
-<button class='tama' style='grid-column:span 2' onclick="cmd('saver=1')">Умная заставка (15 шт)</button>
+<button class='tama' onclick="cmd('page=16')">16. Открытка</button>
+<button class='accent' style='grid-column:span 3' onclick="cmd('page=0')">Выйти на основной экран (Глаза)</button>
+<button class='tama' style='grid-column:span 3' onclick="cmd('saver=1')">Умная заставка (15 шт)</button>
 </div></div>
 <div class='card'><div class='title'>Запуск действия (ИИ, игры и кубики)</div><div class='grid3'>
 <button class='accent' onclick="cmd('joke=1')">Новая шутка</button>
@@ -4781,6 +5151,7 @@ void handleAppPage() {
   server.sendContent(provStr);
   server.sendContent(tailEnd);
 }
+
 // =========================================================================
 // ПРОШИВКА KOT-BATON V7.4 — БЛОК 23.3: API-ОБРАБОТЧИКИ ВЕБ-ПУЛЬТА
 // =========================================================================
@@ -4798,13 +5169,14 @@ void handleWebCmd() {
 
   if (server.hasArg("page")) {
     int p = server.arg("page").toInt();
-    if (p >= 0 && p < 16) {
+    if (p >= 0 && p < 17) {
       if (currentPage == 1 && p == 1) clockSubMode = (clockSubMode + 1) % 2;
       else if (currentPage == 2 && p == 2) weatherSubPage = (weatherSubPage + 1) % 5;
       else if (currentPage == 7 && p == 7) calMonthOffset = (calMonthOffset + 1) % 12;
       else if (currentPage == 11 && p == 11) rateUsdRub = 0.0f;
       else if (currentPage == 13 && p == 13) dayInfoOffset++;
       else if (currentPage == 14 && p == 14) sunSubPage = (sunSubPage + 1) % 2;
+      else if (currentPage == 16 && p == 16) biomeIndex = getNextUniqueBiome();
       else {
         currentPage = p;
         clockSubMode = 0;
@@ -4817,6 +5189,7 @@ void handleWebCmd() {
         if (p == 8) diceD6Spin = false;
         if (p == 9) coinSpin = false;
         if (p == 10) { polyDiceSpin = false; fortuneCookieActive = false; }
+        if (p == 16) biomeIndex = getNextUniqueBiome();
       }
       playTapSound();
     }
@@ -5083,6 +5456,7 @@ unsigned long lastTapReleaseTime = 0;
 int tapCount = 0;
 bool longPressHandled = false;
 bool showingWebAddress = false;
+unsigned long webAddressShownTime = 0;
 int lastChimeHour = -1;
 
 void handleSingleTapAction() {
@@ -5109,6 +5483,7 @@ void handleSingleTapAction() {
   else if (currentPage == 11)   { rateUsdRub = 0.0f; lastRatesUpdate = 0; playTapSound(); }
   else if (currentPage == 13)   { dayInfoOffset++; playTapSound(); }
   else if (currentPage == 14)   { sunSubPage = (sunSubPage + 1) % 2; playTapSound(); }
+  else if (currentPage == 16)   { biomeIndex = getNextUniqueBiome(); playTapSound(); }
   else playTapSound();
 }
 
@@ -5164,7 +5539,6 @@ void handleTouchButton() {
     isSuperLongHandled = false;
   }
 
-  // Удержание 4.0 сек: экран адреса веб-пульта
   if (pinState && !isSuperLongHandled && (now - touchDownTime >= 4000UL)) {
     isSuperLongHandled = true;
     tapCount = 0;
@@ -5172,10 +5546,10 @@ void handleTouchButton() {
     lastUserInteraction = now;
     isAsleep = false;
     showingWebAddress = true;
+    webAddressShownTime = now;
     showWebAppAddressScreen();
   }
 
-  // Удержание 0.8 сек: переключение 16 экранов по кругу (БЕЗ автостарта игр/кубиков/ИИ)
   if (pinState && !longPressHandled && (now - touchDownTime >= 800UL)) {
     longPressHandled = true;
     tapCount = 0;
@@ -5197,7 +5571,14 @@ void handleTouchButton() {
       return;
     }
 
-    currentPage = (currentPage + 1) % 16;
+    if (currentPage == 16) {
+      currentPage = 0;
+      playHappySound();
+      prevStableState = pinState;
+      return;
+    }
+
+    currentPage = (currentPage + 1) % 17;
     if (currentPage == 1)      clockSubMode = 0;
     else if (currentPage == 2) weatherSubPage = 0;
     else if (currentPage == 3) aiPageOpenedTime = now;
@@ -5208,6 +5589,7 @@ void handleTouchButton() {
     else if (currentPage == 10) { polyDiceSpin = false; fortuneCookieActive = false; }
     else if (currentPage == 13) dayInfoOffset = 0;
     else if (currentPage == 14) sunSubPage = 0;
+    else if (currentPage == 16) biomeIndex = getNextUniqueBiome();
     playTapSound();
   }
 
@@ -5261,6 +5643,7 @@ void setup() {
   SPI.begin(TFT_SCLK, -1, TFT_MOSI, TFT_CS);
   tft.init(240, 240, SPI_MODE3);
   tft.setRotation(0);
+  tft.fillScreen(C_BG);
 
   u8g2_for_adafruit_gfx.begin(display);
   u8g2_for_adafruit_gfx.setFontMode(1);
@@ -5286,6 +5669,11 @@ void setup() {
     MDNS.begin("kotbaton");
     setupWebServerRoutes();
     showWebAppAddressScreen();
+    delay(3500);
+    display.fillScreen(C_BG);
+    drawUltraProEye(leftEye, true);
+    drawUltraProEye(rightEye, false);
+    pushFrame();
     getWeatherAndForecast();
     lastWeatherUpdate = millis();
   } else if (isOfflineMode) {
@@ -5303,7 +5691,6 @@ void setup() {
 void loop() {
   unsigned long now = millis();
 
-  // Фоновая попытка переподключения к сохранённому Wi-Fi раз в 10 минут
   static unsigned long lastWifiRetry = 0;
   if (!inConfigMode && isOfflineMode && !wifiSsid.isEmpty() && (now - lastWifiRetry > 600000UL)) {
     lastWifiRetry = now;
@@ -5331,11 +5718,14 @@ void loop() {
   updateCactusNeeds();
 
   if (showingWebAddress) {
-    delay(15);
-    return;
+    if (millis() - webAddressShownTime > 4000UL) {
+      showingWebAddress = false;
+    } else {
+      delay(15);
+      return;
+    }
   }
 
-  // Ночное приглушение яркости подсветки (21:30 - 06:30)
   static int lastNightState = -1;
   int currentNightState = isSilentNightTime() ? 1 : 0;
   if (currentNightState != lastNightState) {
@@ -5343,7 +5733,6 @@ void loop() {
     setScreenBrightness(currentNightState == 0);
   }
 
-  // Обработка фоновых запросов к нейросети (строго по запросу из чата или по 1 тапу)
   if (pendingChatRequest) {
     String q = pendingChatText;
     pendingChatText = "";
@@ -5378,13 +5767,11 @@ void loop() {
     lastUserInteraction = millis();
   }
 
-  // Автообновление погоды каждые 30 минут
   if (!isOfflineMode && WiFi.status() == WL_CONNECTED && (now - lastWeatherUpdate > 1800000UL)) {
     lastWeatherUpdate = now;
     getWeatherAndForecast();
   }
 
-  // Почасовой мелодичный сигнал днём (в новогодние дни играет «Ёлочка»)
   time_t nowSec = time(nullptr);
   if (nowSec >= 1600000000) {
     struct tm tNow;
@@ -5402,8 +5789,8 @@ void loop() {
   now = millis();
   unsigned long idleElapsed = (now >= lastUserInteraction) ? (now - lastUserInteraction) : 0;
 
-  // Автовозврат с любых экранов на глаза через 35 сек бездействия
-  if (!isAsleep && idleElapsed > 35000UL) {
+  // Автовозврат с любых экранов на глаза через 35 сек бездействия (кроме Экрана 16)
+  if (!isAsleep && currentPage != 16 && idleElapsed > 35000UL) {
     if (currentPage != 0 || clockSubMode != 0 || weatherSubPage != 0 || calMonthOffset != 0 || sunSubPage != 0 || dayInfoOffset != 0) {
       currentPage = 0;
       clockSubMode = 0;
@@ -5414,8 +5801,8 @@ void loop() {
     }
   }
 
-  // Переход в умный скринсейвер после 90 сек бездействия
-  if (!isAsleep && idleElapsed > 90000UL) {
+  // Переход в умный скринсейвер после 90 сек бездействия (кроме Экрана 16)
+  if (!isAsleep && currentPage != 16 && idleElapsed > 90000UL) {
     isAsleep = true;
     lastSaverSwitchTime = now;
     activeSaverId = getNextUniqueSaver(15);
@@ -5451,6 +5838,7 @@ void loop() {
     case 13: drawKindDayPage(); break;
     case 14: drawSunPage(); break;
     case 15: drawSystemPage(); break;
+    case 16: drawLivePostcardPage(); break;
     default: currentPage = 0; break;
   }
 
