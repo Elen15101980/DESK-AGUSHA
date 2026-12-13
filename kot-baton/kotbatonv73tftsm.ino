@@ -2191,34 +2191,68 @@ void fetchAiThought() {
   if (currentPage == 3) playHappySound();
 }
 // =========================================================================
-// ПРОШИВКА KOT-BATON V7.4 — БЛОК 14.1: ЭКРАН 3 (ЧАТ ИИ) И ПЕРЕМЕННЫЕ АРТА
+// ПРОШИВКА KOT-BATON V7.4 — БЛОК 14.1: ЭКРАН 3 (ЧАТ ИИ С АВТОПРОКРУТКОЙ)
 // =========================================================================
 unsigned long aiPageOpenedTime = 0;
+String lastWrappedAiText = "";
+int aiTotalTextLines = 0;
 
-void drawWrappedUtf8(String text, int x, int y, int maxWidth, int lineHeight, int maxLines) {
+int countWrappedLines(const String& text, int maxWidth) {
   String line = "";
   String word = "";
-  int linesDrawn = 0;
+  int linesCount = 0;
 
   for (unsigned int i = 0; i <= text.length(); i++) {
     char c = (i < text.length()) ? text.charAt(i) : ' ';
     if (c == ' ' || c == '\n' || i == text.length()) {
       String testLine = line.length() > 0 ? (line + " " + word) : word;
       if (u8g2_for_adafruit_gfx.getUTF8Width(testLine.c_str()) > maxWidth && line.length() > 0) {
-        u8g2_for_adafruit_gfx.setCursor(x, y + linesDrawn * lineHeight);
-        u8g2_for_adafruit_gfx.print(line);
-        linesDrawn++;
-        if (linesDrawn >= maxLines) return;
+        linesCount++;
         line = word;
       } else {
         line = testLine;
       }
       word = "";
       if (c == '\n' && line.length() > 0) {
-        u8g2_for_adafruit_gfx.setCursor(x, y + linesDrawn * lineHeight);
-        u8g2_for_adafruit_gfx.print(line);
-        linesDrawn++;
-        if (linesDrawn >= maxLines) return;
+        linesCount++;
+        line = "";
+      }
+    } else {
+      word += c;
+    }
+  }
+  if (line.length() > 0) linesCount++;
+  return max(1, linesCount);
+}
+
+void drawWrappedUtf8Scrolled(const String& text, int x, int baseY, int maxWidth, int lineHeight, int scrollOffsetPx, int clipTop, int clipBottom) {
+  String line = "";
+  String word = "";
+  int lineIndex = 0;
+
+  for (unsigned int i = 0; i <= text.length(); i++) {
+    char c = (i < text.length()) ? text.charAt(i) : ' ';
+    if (c == ' ' || c == '\n' || i == text.length()) {
+      String testLine = line.length() > 0 ? (line + " " + word) : word;
+      if (u8g2_for_adafruit_gfx.getUTF8Width(testLine.c_str()) > maxWidth && line.length() > 0) {
+        int drawY = baseY + lineIndex * lineHeight - scrollOffsetPx;
+        if (drawY >= clipTop && drawY <= clipBottom) {
+          u8g2_for_adafruit_gfx.setCursor(x, drawY);
+          u8g2_for_adafruit_gfx.print(line);
+        }
+        lineIndex++;
+        line = word;
+      } else {
+        line = testLine;
+      }
+      word = "";
+      if (c == '\n' && line.length() > 0) {
+        int drawY = baseY + lineIndex * lineHeight - scrollOffsetPx;
+        if (drawY >= clipTop && drawY <= clipBottom) {
+          u8g2_for_adafruit_gfx.setCursor(x, drawY);
+          u8g2_for_adafruit_gfx.print(line);
+        }
+        lineIndex++;
         line = "";
       }
     } else {
@@ -2226,15 +2260,53 @@ void drawWrappedUtf8(String text, int x, int y, int maxWidth, int lineHeight, in
     }
   }
 
-  if (line.length() > 0 && linesDrawn < maxLines) {
-    u8g2_for_adafruit_gfx.setCursor(x, y + linesDrawn * lineHeight);
-    u8g2_for_adafruit_gfx.print(line);
+  if (line.length() > 0) {
+    int drawY = baseY + lineIndex * lineHeight - scrollOffsetPx;
+    if (drawY >= clipTop && drawY <= clipBottom) {
+      u8g2_for_adafruit_gfx.setCursor(x, drawY);
+      u8g2_for_adafruit_gfx.print(line);
+    }
   }
 }
 
+void drawWrappedUtf8(String text, int x, int y, int maxWidth, int lineHeight, int maxLines) {
+  drawWrappedUtf8Scrolled(text, x, y, maxWidth, lineHeight, 0, y - lineHeight, y + (maxLines - 1) * lineHeight + 4);
+}
+
 void drawAiThoughtPage() {
-  if (aiPageOpenedTime == 0) aiPageOpenedTime = millis();
-  if (millis() - aiPageOpenedTime > 45000UL) {
+  unsigned long now = millis();
+  if (aiPageOpenedTime == 0) aiPageOpenedTime = now;
+
+  u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
+  if (aiThought != lastWrappedAiText) {
+    lastWrappedAiText = aiThought;
+    aiTotalTextLines = countWrappedLines(aiThought, 204);
+    aiPageOpenedTime = now;
+  }
+
+  const int lineHeight = 23;
+  const int visibleLines = 6;
+  int extraLines = max(0, aiTotalTextLines - visibleLines);
+  int maxScrollPx = extraLines * lineHeight;
+
+  // Вычисляем плавную вертикальную прокрутку: 2.5 сек пауза сверху -> плавный скролл -> 2.5 сек пауза снизу
+  int scrollOffset = 0;
+  unsigned long scrollDurationMs = (unsigned long)maxScrollPx * 45UL; // ~22 пикселя/сек
+  if (maxScrollPx > 0) {
+    unsigned long cycleMs = 2500UL + scrollDurationMs + 2500UL;
+    unsigned long phase = (now - aiPageOpenedTime) % cycleMs;
+    if (phase < 2500UL) {
+      scrollOffset = 0;
+    } else if (phase < 2500UL + scrollDurationMs) {
+      scrollOffset = (int)(((phase - 2500UL) * (unsigned long)maxScrollPx) / scrollDurationMs);
+    } else {
+      scrollOffset = maxScrollPx;
+    }
+  }
+
+  // Продлеваем время до автовозврата на глаза, если текст длинный, чтобы успеть дочитать
+  unsigned long pageTimeout = max(45000UL, scrollDurationMs + 10000UL);
+  if (now - aiPageOpenedTime > pageTimeout) {
     aiPageOpenedTime = 0;
     currentPage = 0;
     return;
@@ -2244,7 +2316,6 @@ void drawAiThoughtPage() {
   display.fillRoundRect(8, 8, 224, 34, 10, C_DARK_CARD);
   display.drawRoundRect(8, 8, 224, 34, 10, C_CYAN);
 
-  u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
   u8g2_for_adafruit_gfx.setForegroundColor(C_CYAN);
   u8g2_for_adafruit_gfx.setCursor(18, 31);
   u8g2_for_adafruit_gfx.print(isOfflineMode ? "ШУТКА ОТ КОТА" : "МЫСЛИ КОТА ИИ");
@@ -2252,9 +2323,16 @@ void drawAiThoughtPage() {
   display.fillRoundRect(8, 48, 224, 152, 12, C_DARK_CARD);
   display.drawRoundRect(8, 48, 224, 152, 12, C_BLUE);
 
-  u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
   u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
-  drawWrappedUtf8(aiThought, 16, 72, 208, 23, 6);
+  drawWrappedUtf8Scrolled(aiThought, 15, 72, 204, lineHeight, scrollOffset, 66, 195);
+
+  // Полоса прокрутки справа внутри рамки, если текст длинный
+  if (maxScrollPx > 0) {
+    int barTrackH = 136;
+    int barH = max(16, (visibleLines * barTrackH) / aiTotalTextLines);
+    int barY = 56 + (scrollOffset * (barTrackH - barH)) / maxScrollPx;
+    display.fillRoundRect(225, barY, 3, barH, 1, C_CYAN);
+  }
 
   if (lastAiError.length() > 0) {
     u8g2_for_adafruit_gfx.setFont(u8g2_font_6x12_t_cyrillic);
@@ -2301,6 +2379,7 @@ int getNextUniqueArtIdx() {
   lastShownArt = artBag[artBagPos++];
   return lastShownArt;
 }
+
 // =========================================================================
 // ПРОШИВКА KOT-BATON V7.4 — БЛОК 14.2: ЦВЕТНОЙ ПИКСЕЛЬ-АРТ 16x16 И ИИ
 // =========================================================================
@@ -2706,36 +2785,47 @@ void drawWeatherPage() {
   u8g2_for_adafruit_gfx.setCursor(196, 26);
   u8g2_for_adafruit_gfx.print(pgInd);
 
+  int16_t x1, y1;
+  uint16_t w, h;
+
   if (weatherSubPage == 0) {
-    // 0: СЕЙЧАС
-    display.drawBitmap(18, 54, getBigIcon(weatherMain), 32, 32,
+    // 0: СЕЙЧАС (Крупная температура FreeSansBold18pt7b x2)
+    display.drawBitmap(14, 54, getBigIcon(weatherMain), 32, 32,
                        weatherMain == "Clear" ? C_YELLOW : (weatherMain == "Rain" ? C_BLUE : C_LIGHT));
 
     char tStr[16];
-    snprintf(tStr, sizeof(tStr), "%+.0f°C", temperature);
+    snprintf(tStr, sizeof(tStr), "%+.0f", temperature);
     display.setFont(&FreeSansBold18pt7b);
+    display.setTextSize(2);
     display.setTextColor(C_WHITE);
-    display.setCursor(64, 84);
+    display.getTextBounds(tStr, 0, 0, &x1, &y1, &w, &h);
+    int tx = max(56, 214 - (int)w);
+    display.setCursor(tx, 93);
     display.print(tStr);
+    display.setTextSize(1);
     display.setFont(NULL);
+
+    // Крупный знак градуса ° справа от цифр
+    display.drawCircle(224, 53, 5, C_CYAN);
+    display.drawCircle(224, 53, 4, C_CYAN);
 
     display.fillRoundRect(8, 102, 224, 96, 12, C_DARK_CARD);
     display.drawRoundRect(8, 102, 224, 96, 12, C_BLUE);
 
     u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
     u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
-    u8g2_for_adafruit_gfx.setCursor(18, 132);
+    u8g2_for_adafruit_gfx.setCursor(18, 134);
     u8g2_for_adafruit_gfx.print(weatherDesc);
 
     char feelBuf[32];
     snprintf(feelBuf, sizeof(feelBuf), "Влаж: %d%%  Ощ: %+.0f°", humidity, feelsLike);
-    u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
+    u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
     u8g2_for_adafruit_gfx.setForegroundColor(C_YELLOW);
     u8g2_for_adafruit_gfx.setCursor(18, 178);
     u8g2_for_adafruit_gfx.print(feelBuf);
   }
   else if (weatherSubPage == 1) {
-    // 1: МЕТЕОСТАНЦИЯ
+    // 1: МЕТЕОСТАНЦИЯ (Цифры FreeSansBold12pt7b)
     u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
     u8g2_for_adafruit_gfx.setForegroundColor(C_YELLOW);
     u8g2_for_adafruit_gfx.setCursor(44, 58);
@@ -2744,9 +2834,19 @@ void drawWeatherPage() {
     display.fillRoundRect(10, 68, 220, 40, 8, C_DARK_CARD);
     u8g2_for_adafruit_gfx.setForegroundColor(C_GREEN);
     u8g2_for_adafruit_gfx.setCursor(18, 95);
-    u8g2_for_adafruit_gfx.print("Давл.: ");
-    u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
-    u8g2_for_adafruit_gfx.print(String(pressureMmHg) + " мм");
+    u8g2_for_adafruit_gfx.print("Давл.:");
+
+    display.setFont(&FreeSansBold12pt7b);
+    display.setTextColor(C_WHITE);
+    String pStr = String(pressureMmHg);
+    display.getTextBounds(pStr.c_str(), 0, 0, &x1, &y1, &w, &h);
+    display.setCursor(192 - (int)w, 96);
+    display.print(pStr);
+    display.setFont(NULL);
+
+    u8g2_for_adafruit_gfx.setForegroundColor(C_LIGHT);
+    u8g2_for_adafruit_gfx.setCursor(198, 95);
+    u8g2_for_adafruit_gfx.print("мм");
 
     display.fillRoundRect(10, 114, 220, 40, 8, C_DARK_CARD);
     u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
@@ -2760,12 +2860,22 @@ void drawWeatherPage() {
     u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
     u8g2_for_adafruit_gfx.setForegroundColor(C_ORANGE);
     u8g2_for_adafruit_gfx.setCursor(18, 187);
-    u8g2_for_adafruit_gfx.print("Ветер: ");
-    u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
-    u8g2_for_adafruit_gfx.print(String(windSpeedMs, 1) + " " + getWindDirText(windDirDeg));
+    u8g2_for_adafruit_gfx.print("Ветер:");
+
+    display.setFont(&FreeSansBold12pt7b);
+    display.setTextColor(C_WHITE);
+    String wStr = String(windSpeedMs, 1);
+    display.getTextBounds(wStr.c_str(), 0, 0, &x1, &y1, &w, &h);
+    display.setCursor(192 - (int)w, 188);
+    display.print(wStr);
+    display.setFont(NULL);
+
+    u8g2_for_adafruit_gfx.setForegroundColor(C_YELLOW);
+    u8g2_for_adafruit_gfx.setCursor(198, 187);
+    u8g2_for_adafruit_gfx.print(getWindDirText(windDirDeg));
   }
   else if (weatherSubPage == 2) {
-    // 2: ПРОГНОЗ НА 3 ДНЯ
+    // 2: ПРОГНОЗ НА 3 ДНЯ (Температура FreeSansBold12pt7b)
     u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
     u8g2_for_adafruit_gfx.setForegroundColor(C_YELLOW);
     u8g2_for_adafruit_gfx.setCursor(32, 58);
@@ -2781,17 +2891,24 @@ void drawWeatherPage() {
 
       String ic = fcast[i].iconType;
       uint16_t mc = (ic == "Clear") ? C_YELLOW : (ic == "Rain" ? C_BLUE : C_LIGHT);
-      display.drawBitmap(98, y + 12, getMiniIcon(ic), 16, 16, mc);
+      display.drawBitmap(92, y + 12, getMiniIcon(ic), 16, 16, mc);
 
       char rng[16];
-      snprintf(rng, sizeof(rng), "%+d °C", fcast[i].temp);
-      u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
-      u8g2_for_adafruit_gfx.setCursor(136, y + 27);
-      u8g2_for_adafruit_gfx.print(rng);
+      snprintf(rng, sizeof(rng), "%+d", fcast[i].temp);
+      display.setFont(&FreeSansBold12pt7b);
+      display.setTextColor(C_WHITE);
+      display.getTextBounds(rng, 0, 0, &x1, &y1, &w, &h);
+      display.setCursor(194 - (int)w, y + 28);
+      display.print(rng);
+      display.setFont(NULL);
+
+      u8g2_for_adafruit_gfx.setForegroundColor(C_LIGHT);
+      u8g2_for_adafruit_gfx.setCursor(198, y + 27);
+      u8g2_for_adafruit_gfx.print("°C");
     }
   }
   else if (weatherSubPage == 3) {
-    // 3: ВОЗДУХ И УФ
+    // 3: ВОЗДУХ И УФ (Показатели FreeSansBold12pt7b)
     u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
     u8g2_for_adafruit_gfx.setForegroundColor(C_YELLOW);
     u8g2_for_adafruit_gfx.setCursor(45, 58);
@@ -2806,26 +2923,40 @@ void drawWeatherPage() {
     display.fillRoundRect(10, 68, 220, 62, 10, C_DARK_CARD);
     u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
     u8g2_for_adafruit_gfx.setForegroundColor(C_LIGHT);
-    u8g2_for_adafruit_gfx.setCursor(20, 88);
+    u8g2_for_adafruit_gfx.setCursor(18, 87);
     u8g2_for_adafruit_gfx.print("PM2.5: " + String(airPm25, 1) + " мкг/м3");
+
+    display.setFont(&FreeSansBold12pt7b);
+    display.setTextColor(airAqi <= 40 ? C_GREEN : C_ORANGE);
+    display.setCursor(18, 120);
+    display.print("AQI " + String(airAqi));
+    display.setFont(NULL);
+
     u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
-    u8g2_for_adafruit_gfx.setForegroundColor(airAqi <= 40 ? C_GREEN : C_ORANGE);
-    u8g2_for_adafruit_gfx.setCursor(20, 118);
-    u8g2_for_adafruit_gfx.print("AQI: " + String(airAqi) + " " + String(aqiTxt));
+    u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
+    u8g2_for_adafruit_gfx.setCursor(132, 119);
+    u8g2_for_adafruit_gfx.print(aqiTxt);
 
     const char* uvAdv = (uvIndexMax >= 6.0f) ? "Очки!" : ((uvIndexMax >= 3.0f) ? "Средн." : "Норма");
     display.fillRoundRect(10, 138, 220, 62, 10, C_DARK_CARD);
     u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
     u8g2_for_adafruit_gfx.setForegroundColor(C_LIGHT);
-    u8g2_for_adafruit_gfx.setCursor(20, 158);
+    u8g2_for_adafruit_gfx.setCursor(18, 157);
     u8g2_for_adafruit_gfx.print("УФ-индекс (сейчас)");
+
+    display.setFont(&FreeSansBold12pt7b);
+    display.setTextColor(uvIndexMax < 3.0f ? C_GREEN : C_YELLOW);
+    display.setCursor(18, 190);
+    display.print("UV " + String(uvIndexMax, 1));
+    display.setFont(NULL);
+
     u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
-    u8g2_for_adafruit_gfx.setForegroundColor(uvIndexMax < 3.0f ? C_GREEN : C_YELLOW);
-    u8g2_for_adafruit_gfx.setCursor(20, 188);
-    u8g2_for_adafruit_gfx.print(String(uvIndexMax, 1) + " — " + String(uvAdv));
+    u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
+    u8g2_for_adafruit_gfx.setCursor(132, 189);
+    u8g2_for_adafruit_gfx.print(uvAdv);
   }
   else {
-    // 4: МАГНИТНЫЕ БУРИ (NOAA Kp)
+    // 4: МАГНИТНЫЕ БУРИ (Kp FreeSansBold12pt7b)
     u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
     u8g2_for_adafruit_gfx.setForegroundColor(C_YELLOW);
     u8g2_for_adafruit_gfx.setCursor(32, 58);
@@ -2840,10 +2971,16 @@ void drawWeatherPage() {
     display.fillRoundRect(10, 70, 220, 128, 12, C_DARK_CARD);
     display.drawRoundRect(10, 70, 220, 128, 12, geomagKp >= 5.0f ? C_RED : C_GREEN);
 
+    display.setFont(&FreeSansBold12pt7b);
+    display.setTextColor(C_CYAN);
+    display.setCursor(18, 102);
+    display.print("Kp " + String(geomagKp, 1));
+    display.setFont(NULL);
+
     u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
-    u8g2_for_adafruit_gfx.setForegroundColor(C_CYAN);
-    u8g2_for_adafruit_gfx.setCursor(20, 98);
-    u8g2_for_adafruit_gfx.print("Kp: " + String(geomagKp, 1) + "/9 " + String(kpStatus));
+    u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
+    u8g2_for_adafruit_gfx.setCursor(124, 100);
+    u8g2_for_adafruit_gfx.print(kpStatus);
 
     for (int b = 1; b <= 9; b++) {
       int bx = 22 + (b - 1) * 22;
@@ -2859,6 +2996,7 @@ void drawWeatherPage() {
   u8g2_for_adafruit_gfx.setCursor(16, 228);
   u8g2_for_adafruit_gfx.print("1 тап — след. вкладка");
 }
+
 // =========================================================================
 // ПРОШИВКА KOT-BATON V7.4 — БЛОК 17 ИЗ 24: ЭКРАН 5 (КНБ) И ЭКРАН 6 (КАКТУС)
 // =========================================================================
@@ -3390,6 +3528,9 @@ void drawCurrencyPage() {
     { "¥ CNY", rateCnyRub, C_YELLOW }
   };
 
+  int16_t x1, y1;
+  uint16_t w, h;
+
   for (int i = 0; i < 3; i++) {
     int y = 46 + i * 54;
     display.fillRoundRect(10, y, 220, 46, 10, C_DARK_CARD);
@@ -3397,15 +3538,28 @@ void drawCurrencyPage() {
 
     u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
     u8g2_for_adafruit_gfx.setForegroundColor(items[i].col);
-    u8g2_for_adafruit_gfx.setCursor(18, y + 30);
+    u8g2_for_adafruit_gfx.setCursor(16, y + 30);
     u8g2_for_adafruit_gfx.print(items[i].code);
 
-    char valBuf[24];
-    if (items[i].val > 0.0f) snprintf(valBuf, sizeof(valBuf), "%.2f ₽", items[i].val);
-    else snprintf(valBuf, sizeof(valBuf), "Нет данных");
-    u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
-    u8g2_for_adafruit_gfx.setCursor(108, y + 30);
-    u8g2_for_adafruit_gfx.print(valBuf);
+    if (items[i].val > 0.0f) {
+      char valBuf[16];
+      snprintf(valBuf, sizeof(valBuf), "%.2f", items[i].val);
+      display.setFont(&FreeSansBold18pt7b);
+      display.setTextSize(1);
+      display.setTextColor(C_WHITE);
+      display.getTextBounds(valBuf, 0, 0, &x1, &y1, &w, &h);
+      display.setCursor(206 - (int)w, y + 35);
+      display.print(valBuf);
+      display.setFont(NULL);
+
+      u8g2_for_adafruit_gfx.setForegroundColor(C_LIGHT);
+      u8g2_for_adafruit_gfx.setCursor(210, y + 30);
+      u8g2_for_adafruit_gfx.print("₽");
+    } else {
+      u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
+      u8g2_for_adafruit_gfx.setCursor(116, y + 30);
+      u8g2_for_adafruit_gfx.print("Нет данных");
+    }
   }
 
   u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
@@ -3455,7 +3609,7 @@ void drawMoonPage() {
   else if (phase < 0.78) phaseName = "3-я четверть";
   else phaseName = "Старая Луна";
 
-  int cx = 120, cy = 104, r = 42;
+  int cx = 120, cy = 98, r = 40;
   display.fillCircle(cx, cy, r, 0x2104);
   display.drawCircle(cx, cy, r, C_LIGHT);
 
@@ -3473,17 +3627,18 @@ void drawMoonPage() {
   u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
   u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
   int pw = u8g2_for_adafruit_gfx.getUTF8Width(phaseName);
-  u8g2_for_adafruit_gfx.setCursor((240 - pw) / 2, 178);
+  u8g2_for_adafruit_gfx.setCursor((240 - pw) / 2, 168);
   u8g2_for_adafruit_gfx.print(phaseName);
 
-  u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
+  u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
   u8g2_for_adafruit_gfx.setForegroundColor(C_CYAN);
   char infoBuf[32];
-  snprintf(infoBuf, sizeof(infoBuf), "Свет: %d%% • День: %d/29", illumPct, lunarDay);
+  snprintf(infoBuf, sizeof(infoBuf), "Свет: %d%% • День %d", illumPct, lunarDay);
   int iw = u8g2_for_adafruit_gfx.getUTF8Width(infoBuf);
-  u8g2_for_adafruit_gfx.setCursor((240 - iw) / 2, 208);
+  u8g2_for_adafruit_gfx.setCursor((240 - iw) / 2, 204);
   u8g2_for_adafruit_gfx.print(infoBuf);
 }
+
 // =========================================================================
 // ПРОШИВКА KOT-BATON V7.4 — БЛОК 20.1: 366 ПРАЗДНИКОВ (ЯНВАРЬ — ИЮНЬ)
 // =========================================================================
@@ -3711,6 +3866,9 @@ void drawSunPage() {
   u8g2_for_adafruit_gfx.setCursor(22, 29);
   u8g2_for_adafruit_gfx.print(sunSubPage == 0 ? "СОЛНЦЕ И ДЕНЬ" : "ФОТОЧАС");
 
+  int16_t x1, y1;
+  uint16_t w, h;
+
   if (sunSubPage == 0) {
     char bSr[8], bSn[8], bSs[8];
     sprintf(bSr, "%02d:%02d", sr / 60, sr % 60);
@@ -3719,27 +3877,34 @@ void drawSunPage() {
 
     display.fillRoundRect(10, 46, 220, 44, 8, C_DARK_CARD);
     u8g2_for_adafruit_gfx.setForegroundColor(C_YELLOW);
-    u8g2_for_adafruit_gfx.setCursor(18, 75); u8g2_for_adafruit_gfx.print("Восход:");
-    u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
-    u8g2_for_adafruit_gfx.setCursor(148, 75); u8g2_for_adafruit_gfx.print(bSr);
+    u8g2_for_adafruit_gfx.setCursor(16, 75); u8g2_for_adafruit_gfx.print("Восход:");
+    display.setFont(&FreeSansBold18pt7b); display.setTextColor(C_WHITE);
+    display.getTextBounds(bSr, 0, 0, &x1, &y1, &w, &h);
+    display.setCursor(222 - (int)w, 80); display.print(bSr);
+    display.setFont(NULL);
 
     display.fillRoundRect(10, 96, 220, 44, 8, C_DARK_CARD);
     u8g2_for_adafruit_gfx.setForegroundColor(C_ORANGE);
-    u8g2_for_adafruit_gfx.setCursor(18, 125); u8g2_for_adafruit_gfx.print("Зенит:");
-    u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
-    u8g2_for_adafruit_gfx.setCursor(148, 125); u8g2_for_adafruit_gfx.print(bSn);
+    u8g2_for_adafruit_gfx.setCursor(16, 125); u8g2_for_adafruit_gfx.print("Зенит:");
+    display.setFont(&FreeSansBold18pt7b); display.setTextColor(C_WHITE);
+    display.getTextBounds(bSn, 0, 0, &x1, &y1, &w, &h);
+    display.setCursor(222 - (int)w, 130); display.print(bSn);
+    display.setFont(NULL);
 
     display.fillRoundRect(10, 146, 220, 44, 8, C_DARK_CARD);
     u8g2_for_adafruit_gfx.setForegroundColor(C_PINK);
-    u8g2_for_adafruit_gfx.setCursor(18, 175); u8g2_for_adafruit_gfx.print("Закат:");
-    u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
-    u8g2_for_adafruit_gfx.setCursor(148, 175); u8g2_for_adafruit_gfx.print(bSs);
+    u8g2_for_adafruit_gfx.setCursor(16, 175); u8g2_for_adafruit_gfx.print("Закат:");
+    display.setFont(&FreeSansBold18pt7b); display.setTextColor(C_WHITE);
+    display.getTextBounds(bSs, 0, 0, &x1, &y1, &w, &h);
+    display.setCursor(222 - (int)w, 180); display.print(bSs);
+    display.setFont(NULL);
 
     char lenStr[28];
     snprintf(lenStr, sizeof(lenStr), "День: %d ч %02d м", lenToday / 60, lenToday % 60);
-    u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
+    u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
     u8g2_for_adafruit_gfx.setForegroundColor(C_CYAN);
-    u8g2_for_adafruit_gfx.setCursor(44, 210);
+    int lw = u8g2_for_adafruit_gfx.getUTF8Width(lenStr);
+    u8g2_for_adafruit_gfx.setCursor((240 - lw) / 2, 212);
     u8g2_for_adafruit_gfx.print(lenStr);
   } else {
     int dawn = calcSolarEventMin(y, m, d, cityLat, cityLon, tzMin, 96.0, true);
@@ -3751,29 +3916,29 @@ void drawSunPage() {
     display.fillRoundRect(10, 46, 220, 46, 8, C_DARK_CARD);
     u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
     u8g2_for_adafruit_gfx.setForegroundColor(C_YELLOW);
-    u8g2_for_adafruit_gfx.setCursor(18, 66); u8g2_for_adafruit_gfx.print("Утр. золотой час");
-    u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
-    u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
+    u8g2_for_adafruit_gfx.setCursor(18, 63); u8g2_for_adafruit_gfx.print("Утр. золотой час");
+    display.setFont(&FreeSansBold12pt7b); display.setTextColor(C_WHITE);
     sprintf(buf, "%02d:%02d - %02d:%02d", sr / 60, sr % 60, ghAm / 60, ghAm % 60);
-    u8g2_for_adafruit_gfx.setCursor(18, 86); u8g2_for_adafruit_gfx.print(buf);
+    display.setCursor(18, 86); display.print(buf);
+    display.setFont(NULL);
 
     display.fillRoundRect(10, 98, 220, 46, 8, C_DARK_CARD);
     u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
     u8g2_for_adafruit_gfx.setForegroundColor(C_ORANGE);
-    u8g2_for_adafruit_gfx.setCursor(18, 118); u8g2_for_adafruit_gfx.print("Веч. золотой час");
-    u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
-    u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
+    u8g2_for_adafruit_gfx.setCursor(18, 115); u8g2_for_adafruit_gfx.print("Веч. золотой час");
+    display.setFont(&FreeSansBold12pt7b); display.setTextColor(C_WHITE);
     sprintf(buf, "%02d:%02d - %02d:%02d", ghPm / 60, ghPm % 60, ss / 60, ss % 60);
-    u8g2_for_adafruit_gfx.setCursor(18, 138); u8g2_for_adafruit_gfx.print(buf);
+    display.setCursor(18, 138); display.print(buf);
+    display.setFont(NULL);
 
     display.fillRoundRect(10, 150, 220, 46, 8, C_DARK_CARD);
     u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
     u8g2_for_adafruit_gfx.setForegroundColor(C_CYAN);
-    u8g2_for_adafruit_gfx.setCursor(18, 170); u8g2_for_adafruit_gfx.print("Сумерки (гражд.)");
-    u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
-    u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
+    u8g2_for_adafruit_gfx.setCursor(18, 167); u8g2_for_adafruit_gfx.print("Сумерки (гражд.)");
+    display.setFont(&FreeSansBold12pt7b); display.setTextColor(C_WHITE);
     sprintf(buf, "%02d:%02d - %02d:%02d", dawn / 60, dawn % 60, dusk / 60, dusk % 60);
-    u8g2_for_adafruit_gfx.setCursor(18, 190); u8g2_for_adafruit_gfx.print(buf);
+    display.setCursor(18, 190); display.print(buf);
+    display.setFont(NULL);
   }
 
   u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
@@ -3793,39 +3958,45 @@ void drawSystemPage() {
   display.fillRoundRect(10, 44, 220, 46, 8, C_DARK_CARD);
   u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
   u8g2_for_adafruit_gfx.setForegroundColor(C_GREEN);
-  u8g2_for_adafruit_gfx.setCursor(18, 63);
+  u8g2_for_adafruit_gfx.setCursor(18, 62);
   if (!isOfflineMode && WiFi.status() == WL_CONNECTED) {
     String ssid = WiFi.SSID();
     if (ssid.length() > 14) ssid = ssid.substring(0, 14);
     u8g2_for_adafruit_gfx.print("Wi-Fi: " + ssid);
+    u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
     u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
-    u8g2_for_adafruit_gfx.setCursor(18, 83);
+    u8g2_for_adafruit_gfx.setCursor(18, 84);
     u8g2_for_adafruit_gfx.print(WiFi.localIP().toString());
   } else {
     u8g2_for_adafruit_gfx.setForegroundColor(C_ORANGE);
+    u8g2_for_adafruit_gfx.setCursor(18, 62);
     u8g2_for_adafruit_gfx.print("Режим: Офлайн");
+    u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
     u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
-    u8g2_for_adafruit_gfx.setCursor(18, 83);
+    u8g2_for_adafruit_gfx.setCursor(18, 84);
     u8g2_for_adafruit_gfx.print("192.168.4.1");
   }
 
   float cpuTemp = temperatureRead();
   uint32_t freeKb = ESP.getFreeHeap() / 1024;
   display.fillRoundRect(10, 96, 220, 44, 8, C_DARK_CARD);
+  u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
   u8g2_for_adafruit_gfx.setForegroundColor(C_YELLOW);
-  u8g2_for_adafruit_gfx.setCursor(18, 123);
+  u8g2_for_adafruit_gfx.setCursor(16, 125);
   char hwBuf[32];
-  snprintf(hwBuf, sizeof(hwBuf), "CPU: %.0f°C  RAM: %luK", cpuTemp, (unsigned long)freeKb);
+  snprintf(hwBuf, sizeof(hwBuf), "CPU:%.0f°C  RAM:%luK", cpuTemp, (unsigned long)freeKb);
   u8g2_for_adafruit_gfx.print(hwBuf);
 
   unsigned long upSec = millis() / 1000UL;
   display.fillRoundRect(10, 146, 220, 44, 8, C_DARK_CARD);
+  u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
   u8g2_for_adafruit_gfx.setForegroundColor(C_CYAN);
-  u8g2_for_adafruit_gfx.setCursor(18, 173);
+  u8g2_for_adafruit_gfx.setCursor(16, 175);
   char upBuf[32];
-  snprintf(upBuf, sizeof(upBuf), "Работает: %luч %02luм", upSec / 3600UL, (upSec % 3600UL) / 60UL);
+  snprintf(upBuf, sizeof(upBuf), "Аптайм: %luч %02luм", upSec / 3600UL, (upSec % 3600UL) / 60UL);
   u8g2_for_adafruit_gfx.print(upBuf);
 
+  u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
   u8g2_for_adafruit_gfx.setForegroundColor(C_LIGHT);
   u8g2_for_adafruit_gfx.setCursor(24, 214);
   u8g2_for_adafruit_gfx.print("http://kotbaton.local");
@@ -8135,7 +8306,7 @@ void handleSingleTapAction() {
   else if (currentPage == 16)   { forcedHolidayCode = 0; biomeIndex = getNextUniqueBiome(); lastPostcardAutoSwitch = millis(); playTapSound(); }
   else playTapSound();
 }
-
+ 
 
 void handleDoubleTapAction() {
   if (currentPage == 6) {
