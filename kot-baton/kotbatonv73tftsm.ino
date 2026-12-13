@@ -3838,22 +3838,47 @@ void drawSystemPage() {
 
 int biomeIndex = 0;
 int lastBiomeShown = -1;
-int biomeBag[11], biomeBagPos = 99;
+int biomeBag[12], biomeBagPos = 99, biomeBagSize = 0;
 uint8_t forcedHolidayCode = 0;
 int8_t  forcedDayPhase = -1;
 int8_t  forcedSeason   = -1;
 int8_t  forcedWeather  = -1;
+unsigned long lastPostcardAutoSwitch = 0;
+const unsigned long POSTCARD_AUTO_INTERVAL_MS = 90000UL; // Автосмена открыток каждые 90 сек
+
+uint8_t getTodayPostcardHoliday() {
+  if (forcedHolidayCode > 0) return forcedHolidayCode;
+  time_t now = time(nullptr);
+  if (now < 1600000000) return 0;
+  struct tm t;
+  setenv("TZ", tzString.c_str(), 1);
+  tzset();
+  localtime_r(&now, &t);
+  uint8_t day = t.tm_mday;
+  uint8_t month = t.tm_mon + 1;
+
+  if (month == 12 || (month == 1 && day <= 8 && day != 7)) return 1; // Новый год
+  if (month == 1 && day == 7)  return 2; // Рождество
+  if (month == 2 && day == 23) return 3; // 23 Февраля
+  if (month == 3 && day == 8)  return 4; // 8 Марта
+  if (month == 5 && day == 1)  return 5; // 1 Мая
+  if (month == 5 && day == 9)  return 6; // 9 Мая
+  return 0;
+}
 
 int getNextUniqueBiome() {
-  forcedHolidayCode = 0;
-  if (biomeBagPos >= 11) {
-    for (int i = 0; i < 11; i++) biomeBag[i] = i;
-    for (int i = 10; i > 0; i--) {
+  uint8_t activeHol = getTodayPostcardHoliday();
+  int targetSize = (activeHol > 0) ? 12 : 11;
+
+  if (biomeBagPos >= biomeBagSize || biomeBagSize != targetSize) {
+    biomeBagSize = targetSize;
+    for (int i = 0; i < biomeBagSize; i++) biomeBag[i] = i;
+    for (int i = biomeBagSize - 1; i > 0; i--) {
       int j = random(0, i + 1);
       int tmp = biomeBag[i]; biomeBag[i] = biomeBag[j]; biomeBag[j] = tmp;
     }
-    if (biomeBag[0] == lastBiomeShown) {
-      int tmp = biomeBag[0]; biomeBag[0] = biomeBag[10]; biomeBag[10] = tmp;
+    if (biomeBag[0] == lastBiomeShown && biomeBagSize > 1) {
+      int tmp = biomeBag[0]; biomeBag[0] = biomeBag[biomeBagSize - 1]; biomeBag[biomeBagSize - 1] = tmp;
     }
     biomeBagPos = 0;
   }
@@ -3868,17 +3893,6 @@ uint16_t blend565(uint8_t k, uint16_t c1, uint16_t c2) {
   uint8_t g = g1 + (((int)g2 - g1) * k) / 255;
   uint8_t b = b1 + (((int)b2 - b1) * k) / 255;
   return (r << 11) | (g << 5) | b;
-}
-
-uint8_t getHolidayCode(uint8_t day, uint8_t month) {
-  if (forcedHolidayCode > 0) return forcedHolidayCode;
-  if (month == 12 || (month == 1 && day <= 8 && day != 7)) return 1;
-  if (month == 1 && day == 7)  return 2;
-  if (month == 2 && day == 23) return 3;
-  if (month == 3 && day == 8)  return 4;
-  if (month == 5 && day == 1)  return 5;
-  if (month == 5 && day == 9)  return 6;
-  return 0;
 }
 
 uint8_t getPostcardSeason(uint8_t month) {
@@ -6515,19 +6529,16 @@ void drawHoliday6_May9(uint8_t hour, uint32_t ms) {
 
 void drawLivePostcardScene(uint8_t mode, uint8_t hour, uint8_t minute, uint8_t day, uint8_t month, bool isRain) {
   uint32_t ms = millis();
-  uint8_t hCode = getHolidayCode(day, month);
-  static int lastShownMode = -1;
-  static bool holidayDismissed = false;
-  if (forcedHolidayCode > 0) holidayDismissed = false;
-  else if (lastShownMode != (int)mode) { if (lastShownMode != -1) holidayDismissed = true; lastShownMode = mode; }
+  uint8_t hCode = getTodayPostcardHoliday();
 
-  if (hCode > 0 && !holidayDismissed) {
-    if (hCode == 1)      { drawHoliday1_NewYear(ms); return; }
-    else if (hCode == 2) { drawHoliday2_Christmas(hour, ms); return; }
-    else if (hCode == 3) { drawHoliday3_Feb23(ms); return; }
-    else if (hCode == 4) { drawHoliday4_Mar8(ms); return; }
-    else if (hCode == 5) { drawHoliday5_May1(ms); return; }
-    else if (hCode == 6) { drawHoliday6_May9(hour, ms); return; }
+  if (forcedHolidayCode > 0 || (mode == 11 && hCode > 0)) {
+    uint8_t showHol = (forcedHolidayCode > 0) ? forcedHolidayCode : hCode;
+    if (showHol == 1)      { drawHoliday1_NewYear(ms); return; }
+    else if (showHol == 2) { drawHoliday2_Christmas(hour, ms); return; }
+    else if (showHol == 3) { drawHoliday3_Feb23(ms); return; }
+    else if (showHol == 4) { drawHoliday4_Mar8(ms); return; }
+    else if (showHol == 5) { drawHoliday5_May1(ms); return; }
+    else if (showHol == 6) { drawHoliday6_May9(hour, ms); return; }
   }
 
   uint8_t biome = mode % 11;
@@ -6556,18 +6567,27 @@ void drawLivePostcardScene(uint8_t mode, uint8_t hour, uint8_t minute, uint8_t d
 }
 
 void drawLivePostcardPage() {
+  uint32_t ms = millis();
+  if (lastPostcardAutoSwitch == 0) lastPostcardAutoSwitch = ms;
+
+  if (forcedHolidayCode == 0 && (ms - lastPostcardAutoSwitch >= POSTCARD_AUTO_INTERVAL_MS)) {
+    lastPostcardAutoSwitch = ms;
+    biomeIndex = getNextUniqueBiome();
+  }
+
   uint8_t hour = 12, minute = 0, day = 13, month = 12;
   time_t now = time(nullptr);
   if (now >= 1600000000) {
     struct tm t; setenv("TZ", tzString.c_str(), 1); tzset(); localtime_r(&now, &t);
     hour = t.tm_hour; minute = t.tm_min; day = t.tm_mday; month = t.tm_mon + 1;
   } else {
-    hour = ((millis() / 3333UL) % 24); minute = (millis() / 55UL) % 60;
+    hour = ((ms / 3333UL) % 24); minute = (ms / 55UL) % 60;
   }
   bool isRain = (forcedWeather >= 0) ? (forcedWeather == 1) : (!isOfflineMode && weatherMain == "Rain");
   drawLivePostcardScene((uint8_t)biomeIndex, hour, minute, day, month, isRain);
 }
 #undef spr
+
 
 
 
@@ -8112,9 +8132,10 @@ void handleSingleTapAction() {
   else if (currentPage == 11)   { rateUsdRub = 0.0f; lastRatesUpdate = 0; playTapSound(); }
   else if (currentPage == 13)   { dayInfoOffset++; playTapSound(); }
   else if (currentPage == 14)   { sunSubPage = (sunSubPage + 1) % 2; playTapSound(); }
-  else if (currentPage == 16)   { biomeIndex = getNextUniqueBiome(); playTapSound(); }
+  else if (currentPage == 16)   { forcedHolidayCode = 0; biomeIndex = getNextUniqueBiome(); lastPostcardAutoSwitch = millis(); playTapSound(); }
   else playTapSound();
 }
+
 
 void handleDoubleTapAction() {
   if (currentPage == 6) {
