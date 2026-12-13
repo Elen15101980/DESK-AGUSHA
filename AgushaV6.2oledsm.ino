@@ -2957,7 +2957,8 @@ void drawTodayInfoPage() {
 
   int idx = getDayOfYear366(m, d);
   char rawBuf[120];
-  strncpy_P(rawBuf, (PGM_P)pgm_read_ptr(&yearEvents366[idx]), sizeof(rawBuf) - 1);
+  strncpy(rawBuf, yearEvents366[idx], sizeof(rawBuf) - 1);
+
   rawBuf[sizeof(rawBuf) - 1] = '\0';
 
   char* sep = strchr(rawBuf, '|');
@@ -3043,6 +3044,8 @@ int calcSolarEventMin(int y, int m, int d, float lat, float lon, int tzMin, doub
   bool leap = ((y % 4 == 0 && y % 100 != 0) || (y % 400 == 0));
   int doy = dBefore[constrain(m - 1, 0, 11)] + d + ((leap && m > 2) ? 1 : 0);
 
+  float safeLat = constrain(lat, -89.0f, 89.0f);
+
   double g = (2.0 * PI / (leap ? 366.0 : 365.0)) * (doy - 1);
   double eqTime = 229.18 * (0.000075 + 0.001868 * cos(g) - 0.032077 * sin(g)
                             - 0.014615 * cos(2 * g) - 0.040849 * sin(2 * g));
@@ -3050,24 +3053,30 @@ int calcSolarEventMin(int y, int m, int d, float lat, float lon, int tzMin, doub
                 - 0.006758 * cos(2 * g) + 0.000907 * sin(2 * g)
                 - 0.002697 * cos(3 * g) + 0.001480 * sin(3 * g);
 
-  double latRad = lat * PI / 180.0;
-  double cosHa = (cos(zenithDeg * PI / 180.0) / (cos(latRad) * cos(decl))) - tan(latRad) * tan(decl);
-  if (cosHa > 1.0) cosHa = 1.0;
-  if (cosHa < -1.0) cosHa = -1.0;
+  double latRad = safeLat * PI / 180.0;
+  double denom = cos(latRad) * cos(decl);
+  if (fabs(denom) < 0.0001) denom = 0.0001;
+
+  double cosHa = (cos(zenithDeg * PI / 180.0) / denom) - tan(latRad) * tan(decl);
+  cosHa = constrain(cosHa, -1.0, 1.0);
   double haDeg = acos(cosHa) * 180.0 / PI;
 
   double utcMin = isRise ? (720.0 - 4.0 * (lon + haDeg) - eqTime) : (720.0 - 4.0 * (lon - haDeg) - eqTime);
-  return ((int)round(utcMin) + tzMin + 1440) % 1440;
+  int res = ((int)round(utcMin) + tzMin) % 1440;
+  if (res < 0) res += 1440;
+  return res;
 }
 
 void drawSunInfoPage() {
   struct tm t;
-  int y = 2026, m = 12, d = 11, curMin = 720, tzMin = 300;
-  if (getFastLocalTime(&t)) {
+  int y = 2026, m = 12, d = 13, curMin = 720, tzMin = 300;
+  time_t now = time(nullptr);
+  if (now >= 1600000000) {
+    struct tm utc;
+    gmtime_r(&now, &utc);
+    localtime_r(&now, &t);
     y = t.tm_year + 1900; m = t.tm_mon + 1; d = t.tm_mday;
     curMin = t.tm_hour * 60 + t.tm_min;
-    time_t now = time(nullptr);
-    struct tm utc; gmtime_r(&now, &utc);
     tzMin = (t.tm_hour - utc.tm_hour) * 60 + (t.tm_min - utc.tm_min);
     if (tzMin < -720) tzMin += 1440;
     if (tzMin > 720) tzMin -= 1440;
@@ -3075,8 +3084,8 @@ void drawSunInfoPage() {
 
   int sr = calcSolarEventMin(y, m, d, cityLat, cityLon, tzMin, 90.833, true);
   int ss = calcSolarEventMin(y, m, d, cityLat, cityLon, tzMin, 90.833, false);
-  int sn = (sr + ((ss >= sr) ? (ss - sr) : (ss + 1440 - sr)) / 2) % 1440;
   int lenToday = (ss >= sr) ? (ss - sr) : (ss + 1440 - sr);
+  int sn = (sr + lenToday / 2) % 1440;
 
   u8g2_for_adafruit_gfx.setFont(u8g2_font_6x12_t_cyrillic);
   u8g2_for_adafruit_gfx.setFontMode(1);
@@ -3094,7 +3103,6 @@ void drawSunInfoPage() {
     u8g2_for_adafruit_gfx.setCursor(24, 9);
     u8g2_for_adafruit_gfx.print("СОЛНЦЕ И ДЕНЬ");
 
-    // Дуга солнца над горизонтом
     int cx = 64, hy = 30, rx = 50, ry = 15;
     display.drawFastHLine(10, hy, 108, C_WHITE);
     for (int a = 0; a <= 180; a += 9) {
@@ -3114,23 +3122,23 @@ void drawSunInfoPage() {
     }
 
     char bSr[8], bSn[8], bSs[8];
-    sprintf(bSr, "%02d:%02d", sr / 60, sr % 60);
-    sprintf(bSn, "%02d:%02d", sn / 60, sn % 60);
-    sprintf(bSs, "%02d:%02d", ss / 60, ss % 60);
+    snprintf(bSr, sizeof(bSr), "%02d:%02d", sr / 60, sr % 60);
+    snprintf(bSn, sizeof(bSn), "%02d:%02d", sn / 60, sn % 60);
+    snprintf(bSs, sizeof(bSs), "%02d:%02d", ss / 60, ss % 60);
 
     u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
     u8g2_for_adafruit_gfx.setCursor(2, 41);  u8g2_for_adafruit_gfx.print(bSr);
     u8g2_for_adafruit_gfx.setCursor(49, 41); u8g2_for_adafruit_gfx.print(bSn);
     u8g2_for_adafruit_gfx.setCursor(96, 41); u8g2_for_adafruit_gfx.print(bSs);
 
-    char bLen[32];
-    sprintf(bLen, "День:%02dч%02dм (%+dм)", lenToday / 60, lenToday % 60, diffMin);
+    char bLen[36];
+    snprintf(bLen, sizeof(bLen), "День:%02dч%02dм (%+dм)", lenToday / 60, lenToday % 60, diffMin);
     u8g2_for_adafruit_gfx.setCursor(4, 52);
     u8g2_for_adafruit_gfx.print(bLen);
 
     int remMin = isDay ? (ss - curMin) : ((curMin < sr) ? (sr - curMin) : (1440 - curMin + sr));
-    char bRem[32];
-    sprintf(bRem, "%s: %02dч%02dм", isDay ? "До заката" : "До рассвета", remMin / 60, remMin % 60);
+    char bRem[36];
+    snprintf(bRem, sizeof(bRem), "%s: %02dч%02dм", isDay ? "До заката" : "До рассвета", remMin / 60, remMin % 60);
     u8g2_for_adafruit_gfx.setCursor(4, 63);
     u8g2_for_adafruit_gfx.print(bRem);
 
@@ -3147,17 +3155,17 @@ void drawSunInfoPage() {
     u8g2_for_adafruit_gfx.print("СУМЕРКИ И ФОТОЧАС");
 
     u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
-    char buf[32];
-    sprintf(buf, "Сумерки: %02d:%02d-%02d:%02d", dawn / 60, dawn % 60, dusk / 60, dusk % 60);
+    char buf[40];
+    snprintf(buf, sizeof(buf), "Сумерки: %02d:%02d-%02d:%02d", dawn / 60, dawn % 60, dusk / 60, dusk % 60);
     u8g2_for_adafruit_gfx.setCursor(2, 23); u8g2_for_adafruit_gfx.print(buf);
 
-    sprintf(buf, "Фоточас УТРО до %02d:%02d", ghAm / 60, ghAm % 60);
+    snprintf(buf, sizeof(buf), "Фоточас УТРО до %02d:%02d", ghAm / 60, ghAm % 60);
     u8g2_for_adafruit_gfx.setCursor(2, 36); u8g2_for_adafruit_gfx.print(buf);
 
-    sprintf(buf, "Фоточас ВЕЧ  с  %02d:%02d", ghPm / 60, ghPm % 60);
+    snprintf(buf, sizeof(buf), "Фоточас ВЕЧ  с  %02d:%02d", ghPm / 60, ghPm % 60);
     u8g2_for_adafruit_gfx.setCursor(2, 49); u8g2_for_adafruit_gfx.print(buf);
 
-    sprintf(buf, "Ночь: %02dч %02dм (1т:назад)", nightLen / 60, nightLen % 60);
+    snprintf(buf, sizeof(buf), "Ночь: %02dч %02dм (1т:назад)", nightLen / 60, nightLen % 60);
     u8g2_for_adafruit_gfx.setCursor(2, 62); u8g2_for_adafruit_gfx.print(buf);
   }
 }
@@ -3211,41 +3219,33 @@ void drawSystemMonitorPage() {
   u8g2_for_adafruit_gfx.print(buf);
 }
 
+
 // =========================================================================
-// БЛОК 14Д: ЖИВАЯ ОТКРЫТКА — ПЕЙЗАЖ ВРЕМЁН ГОДА (ПОШАГОВАЯ ОТРИСОВКА)
+// БЛОК 14Д-1: ЖИВАЯ ОТКРЫТКА — УПРАВЛЕНИЕ, ЗЕМЛЯ И НЕБО (V6.6)
 // =========================================================================
-int postcardSeason = 0; // 0: Зима, 1: Весна, 2: Лето, 3: Осень
+int postcardSeason = 0;         // 0: Зима, 1: Весна, 2: Лето, 3: Осень
+int postcardNightOverride = -1; // -1: авто по часам, 0: день, 1: ночь
 unsigned long postcardStartTime = 0;
 bool postcardInitialized = false;
+bool postcardDoneSoundPlayed = false;
 
 void startLivePostcard(int seasonIdx) {
   postcardSeason = (seasonIdx + 4) % 4;
   postcardStartTime = millis();
   postcardInitialized = true;
+  postcardDoneSoundPlayed = false;
 }
 
-void drawLivePostcardPage() {
-  unsigned long now = millis();
-  if (!postcardInitialized) {
-    struct tm t;
-    int m = 12;
-    if (getFastLocalTime(&t)) m = t.tm_mon + 1;
-    int autoSeason = (m == 12 || m <= 2) ? 0 : (m <= 5 ? 1 : (m <= 8 ? 2 : 3));
-    startLivePostcard(autoSeason);
-  }
+bool isPostcardNightNow() {
+  if (postcardNightOverride == 0) return false;
+  if (postcardNightOverride == 1) return true;
+  struct tm t;
+  if (!getFastLocalTime(&t)) return false;
+  return (t.tm_hour >= 21 || t.tm_hour < 7);
+}
 
-  int step = min(100, (int)((now - postcardStartTime) / 120UL));
-
-  display.fillRect(0, 0, 128, 11, C_WHITE);
-  u8g2_for_adafruit_gfx.setFont(u8g2_font_6x12_t_cyrillic);
-  u8g2_for_adafruit_gfx.setFontMode(1);
-  u8g2_for_adafruit_gfx.setForegroundColor(C_BG);
-  const char* sNames[4] = { "ОТКРЫТКА: ЗИМА", "ОТКРЫТКА: ВЕСНА", "ОТКРЫТКА: ЛЕТО", "ОТКРЫТКА: ОСЕНЬ" };
-  u8g2_for_adafruit_gfx.setCursor(4, 9);
-  u8g2_for_adafruit_gfx.print(sNames[postcardSeason]);
-  u8g2_for_adafruit_gfx.setCursor(102, 9);
-  u8g2_for_adafruit_gfx.print(String(step) + "%");
-
+void drawPostcardBaseAndSky(int step, bool isNight, unsigned long now) {
+  // Рамка (0..15%)
   int frameW = map(min(step, 10), 0, 10, 0, 126);
   display.drawFastHLine(1, 13, frameW, C_WHITE);
   display.drawFastHLine(127 - frameW, 62, frameW, C_WHITE);
@@ -3255,120 +3255,254 @@ void drawLivePostcardPage() {
     display.drawFastVLine(126, 62 - frameH, frameH, C_WHITE);
   }
 
+  // Рельеф и земля (12..30%)
   if (step >= 12) {
-    int hillLim = map(min(step, 32), 12, 32, 3, 124);
+    int hillLim = map(min(step, 30), 12, 30, 3, 124);
     for (int x = 3; x <= hillLim; x++) {
-      int hy = 46 - (int)(sin(x * 0.055f) * 5.0f + cos(x * 0.025f) * 3.0f);
-      display.drawPixel(x, hy, C_WHITE);
-      if (postcardSeason == 0 && (x % 3 == 0)) {
+      int hy = 46 - (int)(sin(x * 0.05f) * 2.0f);
+      if (postcardSeason == 2 && x >= 60) display.drawPixel(x, 48, C_WHITE);
+      else display.drawPixel(x, hy, C_WHITE);
+
+      if (postcardSeason == 0 && (x % 2 == 0)) {
         display.drawFastVLine(x, hy + 1, 60 - hy, C_WHITE);
       }
     }
   }
 
-  if (step >= 28) {
-    if (postcardSeason == 0) {
-      display.fillCircle(22, 24, 6, C_WHITE);
-      if (step >= 34) display.fillCircle(25, 22, 5, C_BG);
-      if (step >= 40) { display.drawPixel(42, 19, C_WHITE); display.drawPixel(60, 22, C_WHITE); display.drawPixel(85, 18, C_WHITE); }
-    } else if (postcardSeason == 1 || postcardSeason == 2) {
-      int rSun = map(min(step, 38), 28, 38, 1, 6);
-      display.fillCircle(106, 23, rSun, C_WHITE);
-      if (step >= 40) {
-        display.drawLine(95, 23, 98, 23, C_WHITE);
-        display.drawLine(106, 32, 106, 35, C_WHITE);
-        display.drawLine(98, 30, 100, 28, C_WHITE);
-      }
-      if (step >= 44) {
-        display.fillCircle(30, 23, 4, C_WHITE);
-        display.fillCircle(35, 22, 5, C_WHITE);
-        display.fillCircle(41, 23, 4, C_WHITE);
-      }
-    } else {
-      display.fillCircle(32, 22, 5, C_WHITE);
-      display.fillCircle(38, 20, 6, C_WHITE);
-      display.fillCircle(45, 22, 5, C_WHITE);
-      if (step >= 42) {
-        display.drawLine(75, 20, 78, 18, C_WHITE); display.drawLine(78, 18, 81, 20, C_WHITE);
-        display.drawLine(86, 23, 89, 21, C_WHITE); display.drawLine(89, 21, 92, 23, C_WHITE);
+  // Небо: День / Ночь (25..45%, строго Y: 16..31)
+  if (step < 25) return;
+
+  if (isNight) {
+    display.fillCircle(20, 21, 5, C_WHITE);
+    if (step >= 30) display.fillCircle(23, 19, 4, C_BG);
+    if (step >= 35) {
+      bool tw = ((now / 400) % 2 == 0);
+      display.drawPixel(48, 17, C_WHITE);
+      display.drawPixel(78, 19, C_WHITE);
+      display.drawPixel(115, 17, C_WHITE);
+      if (tw) {
+        display.drawFastHLine(62, 18, 3, C_WHITE); display.drawFastVLine(63, 17, 3, C_WHITE);
+        display.drawFastHLine(98, 20, 3, C_WHITE); display.drawFastVLine(99, 19, 3, C_WHITE);
       }
     }
-  }
-
-  if (step >= 48) {
-    if (postcardSeason == 0) {
-      int treeH = map(min(step, 64), 48, 64, 2, 18);
-      for (int layer = 0; layer < 3; layer++) {
-        int ly = 44 - layer * 5;
-        if (44 - ly <= treeH) {
-          int w = 8 - layer * 2;
-          display.fillTriangle(26, ly - 6, 26 - w, ly, 26 + w, ly, C_WHITE);
-        }
-      }
-      if (step >= 62) {
-        display.drawRect(76, 38, 18, 12, C_WHITE);
-        display.fillTriangle(74, 38, 85, 30, 96, 38, C_WHITE);
-        display.fillRect(83, 43, 4, 4, C_WHITE);
-      }
-      if (step >= 72) {
-        int smokeShift = (now / 350) % 3;
-        display.drawPixel(90, 29 - smokeShift, C_WHITE);
-        display.drawPixel(92, 26 - smokeShift, C_WHITE);
-      }
-    } else {
-      int trunkH = map(min(step, 58), 48, 58, 1, 14);
-      display.fillRect(36, 46 - trunkH, 4, trunkH, C_WHITE);
-      if (step >= 60) {
-        int crownR = map(min(step, 74), 60, 74, 2, 10);
-        if (postcardSeason == 3) {
-          display.drawCircle(38, 30, crownR, C_WHITE);
-          display.drawCircle(31, 33, max(1, crownR - 3), C_WHITE);
-          display.drawCircle(45, 33, max(1, crownR - 3), C_WHITE);
-        } else {
-          display.fillCircle(38, 30, crownR, C_WHITE);
-          display.fillCircle(31, 33, max(1, crownR - 3), C_WHITE);
-          display.fillCircle(45, 33, max(1, crownR - 3), C_WHITE);
-        }
-      }
+  } else if (postcardSeason != 3) {
+    // Солнце для Зимы, Весны и Лета (X:97..118)
+    int rSun = map(min(step, 35), 25, 35, 1, 5);
+    display.fillCircle(108, 21, rSun, C_WHITE);
+    if (step >= 36) {
+      int rs = ((now / 350) % 2);
+      display.drawLine(97 - rs, 21, 100, 21, C_WHITE);
+      display.drawLine(108, 29, 108, 32 + rs, C_WHITE);
+      display.drawLine(100, 27, 102, 25, C_WHITE);
+      display.drawLine(114, 27, 116, 29, C_WHITE);
+    }
+    if (postcardSeason != 0 && step >= 40) {
+      int cx = 42 + ((now / 320) % 18);
+      display.fillCircle(cx, 21, 4, C_WHITE);
+      display.fillCircle(cx + 5, 19, 5, C_WHITE);
+      display.fillCircle(cx + 11, 21, 4, C_WHITE);
+    }
+  } else {
+    // Осень днём: туча и клин птиц
+    int cx = 42 + ((now / 350) % 10);
+    display.fillCircle(cx, 20, 4, C_WHITE);
+    display.fillCircle(cx + 5, 18, 5, C_WHITE);
+    display.fillCircle(cx + 11, 20, 4, C_WHITE);
+    if (step >= 38) {
+      int bx = 74 + ((now / 220) % 20);
+      int w = ((now / 180) % 2);
+      display.drawLine(bx, 20, bx + 3, 18 + w, C_WHITE); display.drawLine(bx + 3, 18 + w, bx + 6, 20, C_WHITE);
+      display.drawLine(bx + 9, 23, bx + 12, 21 + w, C_WHITE); display.drawLine(bx + 12, 21 + w, bx + 15, 23, C_WHITE);
     }
   }
-
-  if (step >= 75) {
-    if (postcardSeason == 0) {
-      for (int i = 0; i < 8; i++) {
-        int sx = 10 + ((i * 17 + (now / 180)) % 110);
-        int sy = 15 + ((i * 11 + (now / 120)) % 44);
+}
+// =========================================================================
+// БЛОК 14Д-2: ЖИВАЯ ОТКРЫТКА — СЦЕНЫ ЗИМЫ И ВЕСНЫ
+// =========================================================================
+void drawPostcardWinterSpring(int step, bool isNight, unsigned long now) {
+  if (postcardSeason == 0) {
+    // --- ЗИМА: Ёлка (X:11..29), снеговик (X:45..56), домик (X:80..104) ---
+    int treeH = map(min(step, 60), 45, 60, 2, 18);
+    for (int l = 0; l < 3; l++) {
+      int ly = 44 - l * 5;
+      if (44 - ly <= treeH) {
+        int w = 9 - l * 2;
+        display.fillTriangle(20, ly - 6, 20 - w, ly, 20 + w, ly, C_WHITE);
+      }
+    }
+    if (step >= 56) {
+      display.fillCircle(50, 42, 4, C_WHITE);
+      display.fillCircle(50, 35, 3, C_WHITE);
+      display.drawPixel(49, 34, C_BG); display.drawPixel(51, 34, C_BG);
+      display.drawFastHLine(51, 35, 3, C_WHITE);
+      display.drawLine(45, 37, 47, 39, C_WHITE); display.drawLine(53, 39, 56, 36, C_WHITE);
+    }
+    if (step >= 64) {
+      display.drawRect(82, 36, 20, 11, C_WHITE);
+      display.fillTriangle(80, 36, 92, 27, 104, 36, C_WHITE);
+      if (isNight) {
+        display.fillRect(88, 40, 5, 5, C_WHITE);
+        display.drawFastVLine(90, 40, 5, C_BG); display.drawFastHLine(88, 42, 5, C_BG);
+      } else {
+        display.drawRect(88, 40, 5, 5, C_WHITE);
+      }
+      display.fillRect(97, 29, 3, 5, C_WHITE);
+    }
+    if (step >= 72) {
+      int sm = (now / 300) % 4;
+      display.drawPixel(98, 27 - sm, C_WHITE);
+      display.drawPixel(100, 24 - sm, C_WHITE);
+    }
+    if (step >= 75) {
+      for (int i = 0; i < 10; i++) {
+        int sx = 6 + ((i * 23 + (int)(sin(now / 400.0f + i) * 3.0f)) % 116);
+        int sy = 15 + ((i * 11 + (now / 130)) % 44);
         display.drawPixel(sx, sy, C_WHITE);
       }
-    } else if (postcardSeason == 1) {
-      display.drawLine(62, 46, 54, 54, C_WHITE);
-      display.drawLine(54, 54, 68, 60, C_WHITE);
-      if (step >= 88) {
-        display.fillCircle(85, 53, 2, C_WHITE);
-        display.drawFastVLine(85, 55, 4, C_WHITE);
-        display.fillCircle(98, 51, 2, C_WHITE);
-        display.drawFastVLine(98, 53, 4, C_WHITE);
-      }
-    } else if (postcardSeason == 2) {
-      display.drawLine(68, 45, 58, 53, C_WHITE);
-      display.drawLine(58, 53, 76, 60, C_WHITE);
-      display.drawLine(63, 48, 70, 48, C_WHITE);
-      if (step >= 88) {
-        int bx = 82 + (int)(sin(now / 300.0f) * 10.0f);
-        int by = 38 + (int)(cos(now / 220.0f) * 3.0f);
-        display.drawPixel(bx, by, C_WHITE);
-        display.drawPixel(bx - 1, by - 1, C_WHITE);
-        display.drawPixel(bx + 1, by - 1, C_WHITE);
-      }
-    } else {
-      for (int i = 0; i < 6; i++) {
-        int lx = 26 + ((i * 15 + (now / 140)) % 85);
-        int ly = 26 + ((i * 9 + (now / 110)) % 32);
-        display.drawLine(lx, ly, lx + 2, ly + 1, C_WHITE);
+    }
+  } else {
+    // --- ВЕСНА: Дерево (X:15..39), ручей (X:44..74), подснежники (X:88..107) ---
+    int trunkH = map(min(step, 56), 45, 56, 1, 14);
+    display.fillRect(25, 45 - trunkH, 4, trunkH, C_WHITE);
+    if (step >= 58) {
+      int cr = map(min(step, 70), 58, 70, 2, 9);
+      display.fillCircle(27, 29, cr, C_WHITE);
+      display.fillCircle(20, 32, max(1, cr - 3), C_WHITE);
+      display.fillCircle(34, 32, max(1, cr - 3), C_WHITE);
+      display.drawPixel(25, 27, C_BG); display.drawPixel(30, 30, C_BG);
+    }
+    if (step >= 65) {
+      display.drawLine(56, 46, 44, 60, C_WHITE);
+      display.drawLine(74, 46, 62, 60, C_WHITE);
+    }
+    if (step >= 75) {
+      int tBoat = (now / 260) % 8;
+      int bx = 64 - tBoat, by = 49 + tBoat;
+      display.drawLine(bx - 4, by, bx + 4, by, C_WHITE);
+      display.drawLine(bx - 3, by + 1, bx + 3, by + 1, C_WHITE);
+      display.fillTriangle(bx, by - 4, bx, by - 1, bx + 3, by - 1, C_WHITE);
+
+      display.drawFastVLine(88, 50, 5, C_WHITE); display.fillCircle(89, 50, 2, C_WHITE);
+      display.drawFastVLine(106, 49, 5, C_WHITE); display.fillCircle(107, 49, 2, C_WHITE);
+
+      if (isNight && ((now / 280) % 2 == 0)) {
+        display.drawPixel(84, 40, C_WHITE);
+        display.drawPixel(98, 38, C_WHITE);
+        display.drawPixel(112, 42, C_WHITE);
       }
     }
   }
 }
+// =========================================================================
+// БЛОК 14Д-3: ЖИВАЯ ОТКРЫТКА — ЛЕТО, ОСЕНЬ И ГЛАВНЫЙ ДИСПЕТЧЕР
+// =========================================================================
+void drawPostcardSummerAutumn(int step, bool isNight, unsigned long now) {
+  if (postcardSeason == 2) {
+    // --- ЛЕТО: Дерево (X:12..36), бабочка/светлячки (X:42..54), парусник (X:72..112) ---
+    int trunkH = map(min(step, 56), 45, 56, 1, 14);
+    display.fillRect(22, 46 - trunkH, 4, trunkH, C_WHITE);
+    if (step >= 58) {
+      int cr = map(min(step, 70), 58, 70, 2, 9);
+      display.fillCircle(24, 29, cr, C_WHITE);
+      display.fillCircle(17, 32, max(1, cr - 3), C_WHITE);
+      display.fillCircle(31, 32, max(1, cr - 3), C_WHITE);
+    }
+    if (step >= 64) {
+      int waveOff = (now / 250) % 6;
+      for (int wx = 64 + waveOff; wx < 118; wx += 14) {
+        display.drawFastHLine(wx, 52, 5, C_WHITE);
+        display.drawFastHLine(wx - 2, 56, 6, C_WHITE);
+      }
+    }
+    if (step >= 75) {
+      int boatX = 92 + (int)(sin(now / 700.0f) * 14.0f);
+      display.fillTriangle(boatX - 6, 47, boatX + 6, 47, boatX + 4, 50, C_WHITE);
+      display.fillTriangle(boatX, 39, boatX, 46, boatX + 5, 46, C_WHITE);
+      display.fillTriangle(boatX - 1, 41, boatX - 1, 46, boatX - 4, 46, C_WHITE);
+      if (isNight && ((now / 350) % 2 == 0)) display.drawPixel(boatX, 37, C_WHITE);
+
+      if (isNight) {
+        if ((now / 250) % 2 == 0) display.drawPixel(45, 41, C_WHITE);
+        if ((now / 330) % 2 == 1) display.drawPixel(52, 39, C_WHITE);
+      } else {
+        int flX = 48 + (int)(sin(now / 260.0f) * 5.0f);
+        int flY = 41 + (int)(cos(now / 210.0f) * 2.0f);
+        bool flap = ((now / 110) % 2 == 0);
+        display.drawPixel(flX, flY, C_WHITE);
+        display.drawPixel(flX - 1, flap ? flY - 1 : flY, C_WHITE);
+        display.drawPixel(flX + 1, flap ? flY - 1 : flY, C_WHITE);
+      }
+    }
+  } else {
+    // --- ОСЕНЬ: Дерево (X:15..39), грибок (X:44..53), ёжик (Y:55) ---
+    int trunkH = map(min(step, 56), 45, 56, 1, 14);
+    display.fillRect(25, 45 - trunkH, 4, trunkH, C_WHITE);
+    if (step >= 58) {
+      int cr = map(min(step, 70), 58, 70, 2, 9);
+      display.drawCircle(27, 29, cr, C_WHITE);
+      display.drawCircle(20, 32, max(1, cr - 3), C_WHITE);
+      display.drawCircle(34, 32, max(1, cr - 3), C_WHITE);
+    }
+    if (step >= 68) {
+      display.fillRect(47, 42, 3, 4, C_WHITE);
+      display.fillTriangle(44, 42, 53, 42, 48, 38, C_WHITE);
+    }
+    if (step >= 75) {
+      int hx = 58 + ((now / 150) % 52);
+      int hy = 55;
+      display.fillCircle(hx, hy, 4, C_WHITE);
+      display.fillRect(hx - 4, hy + 1, 9, 4, C_BG);
+      display.drawFastHLine(hx - 4, hy + 1, 9, C_WHITE);
+      display.fillTriangle(hx + 3, hy - 1, hx + 7, hy + 1, hx + 3, hy + 1, C_WHITE);
+      display.fillCircle(hx - 1, hy - 5, 2, C_WHITE);
+      display.drawPixel(hx - 2, hy + 2, C_WHITE); display.drawPixel(hx + 2, hy + 2, C_WHITE);
+
+      for (int i = 0; i < 6; i++) {
+        int rx = 18 + ((i * 19 + (now / 90)) % 95);
+        int ry = 24 + ((i * 11 + (now / 70)) % 24);
+        display.drawLine(rx, ry, rx - 1, ry + 2, C_WHITE);
+      }
+    }
+  }
+}
+
+void drawLivePostcardPage() {
+  unsigned long now = millis();
+  if (!postcardInitialized) {
+    struct tm t;
+    int m = 12;
+    if (getFastLocalTime(&t)) m = t.tm_mon + 1;
+    startLivePostcard((m == 12 || m <= 2) ? 0 : (m <= 5 ? 1 : (m <= 8 ? 2 : 3)));
+  }
+
+  bool isNight = isPostcardNightNow();
+  int step = min(100, (int)((now - postcardStartTime) / 100UL));
+  if (step == 100 && !postcardDoneSoundPlayed) {
+    postcardDoneSoundPlayed = true;
+    playNote(1318, 60);
+  }
+
+  // Шапка
+  display.fillRect(0, 0, 128, 11, C_WHITE);
+  u8g2_for_adafruit_gfx.setFont(u8g2_font_6x12_t_cyrillic);
+  u8g2_for_adafruit_gfx.setFontMode(1);
+  u8g2_for_adafruit_gfx.setForegroundColor(C_BG);
+  const char* sDay[4]   = { "ЗИМА • ДЕНЬ", "ВЕСНА • ДЕНЬ", "ЛЕТО • ДЕНЬ", "ОСЕНЬ • ДЕНЬ" };
+  const char* sNight[4] = { "ЗИМА • НОЧЬ", "ВЕСНА • НОЧЬ", "ЛЕТО • НОЧЬ", "ОСЕНЬ • НОЧЬ" };
+  u8g2_for_adafruit_gfx.setCursor(4, 9);
+  u8g2_for_adafruit_gfx.print(isNight ? sNight[postcardSeason] : sDay[postcardSeason]);
+  u8g2_for_adafruit_gfx.setCursor(101, 9);
+  u8g2_for_adafruit_gfx.print(String(step) + "%");
+
+  // Поэтапная сборка сцены
+  drawPostcardBaseAndSky(step, isNight, now);
+  if (step >= 45) {
+    if (postcardSeason <= 1) drawPostcardWinterSpring(step, isNight, now);
+    else drawPostcardSummerAutumn(step, isNight, now);
+  }
+}
+
+
 
 // =========================================================================
 // ПРОШИВКА AGUSHA V6.3 — БЛОК 15А (ЧАСТЬ 1/2): УМНЫЙ АРКАНОИД И SPACE INVADERS
@@ -4539,7 +4673,7 @@ void setupWebServerRoutes() {
 }
 
 // =========================================================================
-// ПРОШИВКА AGUSHA V6.4 — БЛОК 16.4 ИЗ 20: СЕНСОР, ПАСХАЛКИ И ПРОБУЖДЕНИЕ
+// ПРОШИВКА AGUSHA V6.6 — БЛОК 16.4 ИЗ 20: СЕНСОР, ПАСХАЛКИ И ПРОБУЖДЕНИЕ
 // =========================================================================
 unsigned long superCatUntil = 0;
 bool diagScreenActive = false;
@@ -4633,14 +4767,16 @@ void handleSingleTapAction() {
   else if (currentPage == 11)   { rateUsdRub = 0.0; lastRatesUpdate = 0; playTapSound(); }
   else if (currentPage == 14)   { sunSubPage = (sunSubPage + 1) % 2; playTapSound(); }
   else if (currentPage == 16)   { startLivePostcard(postcardSeason + 1); playTapSound(); }
-
   else playTapSound();
 }
 
 void handleDoubleTapAction() {
   if (currentPage == 6) boostCactusLight();
   else if (currentPage == 10) rollDicePoly(true);
-  else {
+  else if (currentPage == 16) {
+    postcardNightOverride = isPostcardNightNow() ? 0 : 1;
+    playTapSound();
+  } else {
     setOledContrast(!highBrightness);
     playTapSound();
   }
@@ -4652,6 +4788,10 @@ void handleTripleTapAction() {
     activeFortune = String(FPSTR(cookieFortunes[random(0, 15)]));
     fortuneUntil = millis() + 4500UL;
     playSecretMelody();
+  } else if (currentPage == 16) {
+    postcardNightOverride = -1;
+    startLivePostcard(postcardSeason);
+    playHappySound();
   } else {
     currentPage = 0;
     setRobotCharacter(robotCharacter + 1);
@@ -4695,7 +4835,7 @@ void processTouchSensor() {
     playR2D2Sound();
   }
 
-  // Удержание 0.8 сек: переключение 16 экранов по кругу
+  // Удержание 0.8 сек: переключение 17 экранов по кругу
   if (pinState && !isLongPressHandled && (now - pressStartTime >= LONG_PRESS_TIME)) {
     isLongPressHandled = true;
     tapCounter = 0;
@@ -4747,6 +4887,8 @@ void processTouchSensor() {
     else handleTripleTapAction();
   }
   prevStableState = pinState;
+}
+
 }
 
 // =========================================================================
