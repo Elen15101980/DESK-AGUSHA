@@ -229,7 +229,7 @@ void playRandomMelody() {
 // =========================================================================
 // ПРОШИВКА AGUSHA V6.4 — БЛОК 4 ИЗ 20: 7 ХАРАКТЕРОВ (70 МОРДОЧЕК)
 // =========================================================================
-#define TOTAL_PAGES 16
+#define TOTAL_PAGES 17
 
 int currentPage = 0, clockSubPage = 0, weatherSubPage = 0, sunSubPage = 0;
 int tapCounter = 0, lastChimeHour = -1;
@@ -2411,11 +2411,13 @@ void drawAiThoughtPage() {
     if (cachedScrollWidth < 40) cachedScrollWidth = lastScrolledText.length() * 8;
   }
 
-  display.fillRect(0, 0, 128, 12, C_WHITE);
+    display.fillRect(0, 0, 128, 12, C_WHITE);
   u8g2_for_adafruit_gfx.setFont(u8g2_font_6x12_t_cyrillic);
+  u8g2_for_adafruit_gfx.setFontMode(1);
   u8g2_for_adafruit_gfx.setForegroundColor(C_BG);
   u8g2_for_adafruit_gfx.setCursor(16, 10);
   u8g2_for_adafruit_gfx.print(isOfflineMode ? "ШУТКА ОТ AGUSHA" : "ОТВЕТ ОТ AGUSHA");
+
 
   // Рамка бегущей строки по центру экрана
   display.drawRoundRect(2, 15, 124, 34, 4, C_WHITE);
@@ -2954,10 +2956,18 @@ void drawTodayInfoPage() {
   const char* monGen[12]   = {"янв","фев","мар","апр","мая","июн","июл","авг","сен","окт","ноя","дек"};
 
   int idx = getDayOfYear366(m, d);
-  String rawEntry = String(FPSTR(yearEvents366[idx]));
-  int sep = rawEntry.indexOf('|');
-  String evType = (sep > 0) ? rawEntry.substring(0, sep) : "СЕГОДНЯ";
-  String evTitle = (sep > 0) ? rawEntry.substring(sep + 1) : rawEntry;
+  char rawBuf[120];
+  strncpy_P(rawBuf, (PGM_P)pgm_read_ptr(&yearEvents366[idx]), sizeof(rawBuf) - 1);
+  rawBuf[sizeof(rawBuf) - 1] = '\0';
+
+  char* sep = strchr(rawBuf, '|');
+  const char* evType = "СЕГОДНЯ";
+  const char* evTitle = rawBuf;
+  if (sep != nullptr) {
+    *sep = '\0';
+    evType = rawBuf;
+    evTitle = sep + 1;
+  }
 
   // Верхняя шапка с датой и типом события
   display.fillRect(0, 0, 128, 11, C_WHITE);
@@ -2965,17 +2975,15 @@ void drawTodayInfoPage() {
   u8g2_for_adafruit_gfx.setFontMode(1);
   u8g2_for_adafruit_gfx.setForegroundColor(C_BG);
 
-  char headBuf[36];
-  sprintf(headBuf, "%d %s (%s) • %s", d, monGen[m - 1], shortDays[wday], evType.c_str());
+  char headBuf[40];
+  snprintf(headBuf, sizeof(headBuf), "%d %s (%s) • %s", d, monGen[m - 1], shortDays[wday], evType);
   u8g2_for_adafruit_gfx.setCursor(3, 9);
   u8g2_for_adafruit_gfx.print(headBuf);
 
-  // Красивая двойная декоративная рамка с угловыми акцентами для текста события
+  // Декоративная рамка
   int rx = 1, ry = 13, rw = 126, rh = 50;
   display.drawRoundRect(rx, ry, rw, rh, 6, C_WHITE);
   display.drawRoundRect(rx + 2, ry + 2, rw - 4, rh - 4, 4, C_WHITE);
-
-  // Декоративные угловые точки и верхний/нижний мини-орнамент
   display.fillRect(rx + 4, ry + 4, 2, 2, C_WHITE);
   display.fillRect(rx + rw - 6, ry + 4, 2, 2, C_WHITE);
   display.fillRect(rx + 4, ry + rh - 6, 2, 2, C_WHITE);
@@ -2983,23 +2991,37 @@ void drawTodayInfoPage() {
   display.drawFastHLine(44, ry + 4, 40, C_BG);
   display.fillCircle(64, ry + 4, 1, C_WHITE);
 
-  // Разбивка названия праздника по словам с центрированием внутри рамки
-  String words[12];
-  int wCount = 0, start = 0;
-  for (int i = 0; i <= (int)evTitle.length() && wCount < 12; i++) {
-    if (i == (int)evTitle.length() || evTitle[i] == ' ') {
-      if (i > start) words[wCount++] = evTitle.substring(start, i);
-      start = i + 1;
-    }
-  }
-
-  String lines[3] = {"", "", ""};
+  // Лёгкая разбивка текста на 3 строки без расхода стека
+  char lines[3][48] = {"", "", ""};
   int curLine = 0;
-  for (int i = 0; i < wCount; i++) {
-    String test = lines[curLine].isEmpty() ? words[i] : (lines[curLine] + " " + words[i]);
-    if (u8g2_for_adafruit_gfx.getUTF8Width(test.c_str()) <= 114) lines[curLine] = test;
-    else if (curLine < 2) { curLine++; lines[curLine] = words[i]; }
-    else lines[curLine] += " " + words[i];
+  char wordBuf[32];
+  const char* p = evTitle;
+
+  while (*p != '\0') {
+    while (*p == ' ') p++;
+    if (*p == '\0') break;
+    int wLen = 0;
+    while (*p != ' ' && *p != '\0' && wLen < (int)sizeof(wordBuf) - 1) {
+      wordBuf[wLen++] = *p++;
+    }
+    wordBuf[wLen] = '\0';
+
+    char testLine[48];
+    if (lines[curLine][0] == '\0') {
+      snprintf(testLine, sizeof(testLine), "%s", wordBuf);
+    } else {
+      snprintf(testLine, sizeof(testLine), "%s %s", lines[curLine], wordBuf);
+    }
+
+    if (u8g2_for_adafruit_gfx.getUTF8Width(testLine) <= 114) {
+      strcpy(lines[curLine], testLine);
+    } else if (curLine < 2) {
+      curLine++;
+      snprintf(lines[curLine], sizeof(lines[curLine]), "%s", wordBuf);
+    } else {
+      strncat(lines[curLine], " ", sizeof(lines[curLine]) - strlen(lines[curLine]) - 1);
+      strncat(lines[curLine], wordBuf, sizeof(lines[curLine]) - strlen(lines[curLine]) - 1);
+    }
   }
 
   int lineCount = curLine + 1;
@@ -3007,11 +3029,12 @@ void drawTodayInfoPage() {
   int startY = ry + (rh - totalTextH) / 2 + 10;
   u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
   for (int i = 0; i < lineCount; i++) {
-    int lw = u8g2_for_adafruit_gfx.getUTF8Width(lines[i].c_str());
+    int lw = u8g2_for_adafruit_gfx.getUTF8Width(lines[i]);
     u8g2_for_adafruit_gfx.setCursor((128 - lw) / 2, startY + i * 12);
     u8g2_for_adafruit_gfx.print(lines[i]);
   }
 }
+
 // =========================================================================
 // ПРОШИВКА AGUSHA V6.2 — БЛОК 14Г-1 ИЗ 20: СОЛНЦЕ И ФОТОЧАС (OLED 128x64)
 // =========================================================================
@@ -3187,6 +3210,166 @@ void drawSystemMonitorPage() {
   u8g2_for_adafruit_gfx.setCursor(2, 62);
   u8g2_for_adafruit_gfx.print(buf);
 }
+
+// =========================================================================
+// БЛОК 14Д: ЖИВАЯ ОТКРЫТКА — ПЕЙЗАЖ ВРЕМЁН ГОДА (ПОШАГОВАЯ ОТРИСОВКА)
+// =========================================================================
+int postcardSeason = 0; // 0: Зима, 1: Весна, 2: Лето, 3: Осень
+unsigned long postcardStartTime = 0;
+bool postcardInitialized = false;
+
+void startLivePostcard(int seasonIdx) {
+  postcardSeason = (seasonIdx + 4) % 4;
+  postcardStartTime = millis();
+  postcardInitialized = true;
+}
+
+void drawLivePostcardPage() {
+  unsigned long now = millis();
+  if (!postcardInitialized) {
+    struct tm t;
+    int m = 12;
+    if (getFastLocalTime(&t)) m = t.tm_mon + 1;
+    int autoSeason = (m == 12 || m <= 2) ? 0 : (m <= 5 ? 1 : (m <= 8 ? 2 : 3));
+    startLivePostcard(autoSeason);
+  }
+
+  int step = min(100, (int)((now - postcardStartTime) / 120UL));
+
+  display.fillRect(0, 0, 128, 11, C_WHITE);
+  u8g2_for_adafruit_gfx.setFont(u8g2_font_6x12_t_cyrillic);
+  u8g2_for_adafruit_gfx.setFontMode(1);
+  u8g2_for_adafruit_gfx.setForegroundColor(C_BG);
+  const char* sNames[4] = { "ОТКРЫТКА: ЗИМА", "ОТКРЫТКА: ВЕСНА", "ОТКРЫТКА: ЛЕТО", "ОТКРЫТКА: ОСЕНЬ" };
+  u8g2_for_adafruit_gfx.setCursor(4, 9);
+  u8g2_for_adafruit_gfx.print(sNames[postcardSeason]);
+  u8g2_for_adafruit_gfx.setCursor(102, 9);
+  u8g2_for_adafruit_gfx.print(String(step) + "%");
+
+  int frameW = map(min(step, 10), 0, 10, 0, 126);
+  display.drawFastHLine(1, 13, frameW, C_WHITE);
+  display.drawFastHLine(127 - frameW, 62, frameW, C_WHITE);
+  if (step >= 5) {
+    int frameH = map(min(step, 15), 5, 15, 0, 49);
+    display.drawFastVLine(1, 13, frameH, C_WHITE);
+    display.drawFastVLine(126, 62 - frameH, frameH, C_WHITE);
+  }
+
+  if (step >= 12) {
+    int hillLim = map(min(step, 32), 12, 32, 3, 124);
+    for (int x = 3; x <= hillLim; x++) {
+      int hy = 46 - (int)(sin(x * 0.055f) * 5.0f + cos(x * 0.025f) * 3.0f);
+      display.drawPixel(x, hy, C_WHITE);
+      if (postcardSeason == 0 && (x % 3 == 0)) {
+        display.drawFastVLine(x, hy + 1, 60 - hy, C_WHITE);
+      }
+    }
+  }
+
+  if (step >= 28) {
+    if (postcardSeason == 0) {
+      display.fillCircle(22, 24, 6, C_WHITE);
+      if (step >= 34) display.fillCircle(25, 22, 5, C_BG);
+      if (step >= 40) { display.drawPixel(42, 19, C_WHITE); display.drawPixel(60, 22, C_WHITE); display.drawPixel(85, 18, C_WHITE); }
+    } else if (postcardSeason == 1 || postcardSeason == 2) {
+      int rSun = map(min(step, 38), 28, 38, 1, 6);
+      display.fillCircle(106, 23, rSun, C_WHITE);
+      if (step >= 40) {
+        display.drawLine(95, 23, 98, 23, C_WHITE);
+        display.drawLine(106, 32, 106, 35, C_WHITE);
+        display.drawLine(98, 30, 100, 28, C_WHITE);
+      }
+      if (step >= 44) {
+        display.fillCircle(30, 23, 4, C_WHITE);
+        display.fillCircle(35, 22, 5, C_WHITE);
+        display.fillCircle(41, 23, 4, C_WHITE);
+      }
+    } else {
+      display.fillCircle(32, 22, 5, C_WHITE);
+      display.fillCircle(38, 20, 6, C_WHITE);
+      display.fillCircle(45, 22, 5, C_WHITE);
+      if (step >= 42) {
+        display.drawLine(75, 20, 78, 18, C_WHITE); display.drawLine(78, 18, 81, 20, C_WHITE);
+        display.drawLine(86, 23, 89, 21, C_WHITE); display.drawLine(89, 21, 92, 23, C_WHITE);
+      }
+    }
+  }
+
+  if (step >= 48) {
+    if (postcardSeason == 0) {
+      int treeH = map(min(step, 64), 48, 64, 2, 18);
+      for (int layer = 0; layer < 3; layer++) {
+        int ly = 44 - layer * 5;
+        if (44 - ly <= treeH) {
+          int w = 8 - layer * 2;
+          display.fillTriangle(26, ly - 6, 26 - w, ly, 26 + w, ly, C_WHITE);
+        }
+      }
+      if (step >= 62) {
+        display.drawRect(76, 38, 18, 12, C_WHITE);
+        display.fillTriangle(74, 38, 85, 30, 96, 38, C_WHITE);
+        display.fillRect(83, 43, 4, 4, C_WHITE);
+      }
+      if (step >= 72) {
+        int smokeShift = (now / 350) % 3;
+        display.drawPixel(90, 29 - smokeShift, C_WHITE);
+        display.drawPixel(92, 26 - smokeShift, C_WHITE);
+      }
+    } else {
+      int trunkH = map(min(step, 58), 48, 58, 1, 14);
+      display.fillRect(36, 46 - trunkH, 4, trunkH, C_WHITE);
+      if (step >= 60) {
+        int crownR = map(min(step, 74), 60, 74, 2, 10);
+        if (postcardSeason == 3) {
+          display.drawCircle(38, 30, crownR, C_WHITE);
+          display.drawCircle(31, 33, max(1, crownR - 3), C_WHITE);
+          display.drawCircle(45, 33, max(1, crownR - 3), C_WHITE);
+        } else {
+          display.fillCircle(38, 30, crownR, C_WHITE);
+          display.fillCircle(31, 33, max(1, crownR - 3), C_WHITE);
+          display.fillCircle(45, 33, max(1, crownR - 3), C_WHITE);
+        }
+      }
+    }
+  }
+
+  if (step >= 75) {
+    if (postcardSeason == 0) {
+      for (int i = 0; i < 8; i++) {
+        int sx = 10 + ((i * 17 + (now / 180)) % 110);
+        int sy = 15 + ((i * 11 + (now / 120)) % 44);
+        display.drawPixel(sx, sy, C_WHITE);
+      }
+    } else if (postcardSeason == 1) {
+      display.drawLine(62, 46, 54, 54, C_WHITE);
+      display.drawLine(54, 54, 68, 60, C_WHITE);
+      if (step >= 88) {
+        display.fillCircle(85, 53, 2, C_WHITE);
+        display.drawFastVLine(85, 55, 4, C_WHITE);
+        display.fillCircle(98, 51, 2, C_WHITE);
+        display.drawFastVLine(98, 53, 4, C_WHITE);
+      }
+    } else if (postcardSeason == 2) {
+      display.drawLine(68, 45, 58, 53, C_WHITE);
+      display.drawLine(58, 53, 76, 60, C_WHITE);
+      display.drawLine(63, 48, 70, 48, C_WHITE);
+      if (step >= 88) {
+        int bx = 82 + (int)(sin(now / 300.0f) * 10.0f);
+        int by = 38 + (int)(cos(now / 220.0f) * 3.0f);
+        display.drawPixel(bx, by, C_WHITE);
+        display.drawPixel(bx - 1, by - 1, C_WHITE);
+        display.drawPixel(bx + 1, by - 1, C_WHITE);
+      }
+    } else {
+      for (int i = 0; i < 6; i++) {
+        int lx = 26 + ((i * 15 + (now / 140)) % 85);
+        int ly = 26 + ((i * 9 + (now / 110)) % 32);
+        display.drawLine(lx, ly, lx + 2, ly + 1, C_WHITE);
+      }
+    }
+  }
+}
+
 // =========================================================================
 // ПРОШИВКА AGUSHA V6.3 — БЛОК 15А (ЧАСТЬ 1/2): УМНЫЙ АРКАНОИД И SPACE INVADERS
 // =========================================================================
@@ -4042,6 +4225,8 @@ const char WEB_TAIL[] PROGMEM = R"rawliteral(<div class='card'><div class='title
 <button class='accent' onclick="cmd('page=13')">13. Какой день</button>
 <button class='accent' onclick="cmd('page=14')">14. Солнце</button>
 <button class='tama' onclick="cmd('page=15')">15. Система</button>
+<button class='accent' onclick="cmd('page=16')">16. Открытка</button>
+
 <button class='tama' style='grid-column:span 2' onclick="cmd('saver=1')">Умная заставка (8 игр)</button>
 </div></div>
 <div class='card'><div class='title'>Свой рисунок для ИИ</div>
@@ -4447,6 +4632,8 @@ void handleSingleTapAction() {
   else if (currentPage == 10)   rollDicePoly(false);
   else if (currentPage == 11)   { rateUsdRub = 0.0; lastRatesUpdate = 0; playTapSound(); }
   else if (currentPage == 14)   { sunSubPage = (sunSubPage + 1) % 2; playTapSound(); }
+  else if (currentPage == 16)   { startLivePostcard(postcardSeason + 1); playTapSound(); }
+
   else playTapSound();
 }
 
@@ -4532,6 +4719,8 @@ void processTouchSensor() {
     else if (currentPage == 9)    coinSpin = false;
     else if (currentPage == 10)   dicePolySpin = false;
     else if (currentPage == 14)   sunSubPage = 0;
+    else if (currentPage == 16)   postcardInitialized = false;
+
     playTapSound();
   }
 
@@ -4753,6 +4942,8 @@ void loop() {
       case 13: drawTodayInfoPage(); break;
       case 14: drawSunInfoPage(); break;
       case 15: drawSystemMonitorPage(); break;
+      case 16: drawLivePostcardPage(); break;
+
       default: currentPage = 0; drawEmoPage(); break;
     }
   }
