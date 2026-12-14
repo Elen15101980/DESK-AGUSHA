@@ -208,7 +208,7 @@ void playRandomMelody() {
 }
 // === КОНЕЦ БЛОКА 3 ===
 // =========================================================================
-// БЛОК 4 ИЗ 20: 7 ХАРАКТЕРОВ (70 МОРДОЧЕК) И НАВИГАЦИЯ ПО 16 ЭКРАНАМ
+// БЛОК 4 ИЗ 20: 8 ХАРАКТЕРОВ (80 МОРДОЧЕК) И НАВИГАЦИЯ ПО 16 ЭКРАНАМ
 // =========================================================================
 /*
  * ПОРЯДОК ЭКРАНОВ (TOTAL_PAGES = 16):
@@ -307,7 +307,7 @@ unsigned long lastScreensaverSwitch = 0;
 #define R_SHY_ARCHES    158
 #define R_BUTTERFLY_LUV 159
 
-// 6. KOTOBOT (160..169)
+// 6. КОТ-ОБЖОРА (160..169)
 #define K_CAT_CLASSIC   160
 #define K_CAT_PURR      161
 #define K_CAT_BEG_FISH  162
@@ -318,6 +318,18 @@ unsigned long lastScreensaverSwitch = 0;
 #define K_CAT_SPOOKED   167
 #define K_CAT_YARN_BALL 168
 #define K_CAT_KING      169
+
+// 7. МУЛЬТЯШКА (170..179)
+#define M_TOON_SMILE    170
+#define M_TOON_TEETH    171
+#define M_TOON_DERP     172
+#define M_TOON_CRY      173
+#define M_TOON_BULGE    174
+#define M_TOON_TIRED    175
+#define M_TOON_SMUG     176
+#define M_TOON_NOSE     177
+#define M_TOON_ZIGZAG   178
+#define M_TOON_LAUGH    179
 
 #define MOOD_SURPRISED      J_MEGA_SHOCK
 #define MOOD_STAR_EYES      J_STAR_BURST
@@ -331,7 +343,8 @@ unsigned long lastScreensaverSwitch = 0;
 #define CHAR_CYBORG   4
 #define CHAR_ROMANTIC 5
 #define CHAR_CAT      6
-#define TOTAL_CHARS   7
+#define CHAR_CARTOON  7
+#define TOTAL_CHARS   8
 
 int robotCharacter = CHAR_CAT;
 int currentMood = K_CAT_CLASSIC;
@@ -346,7 +359,8 @@ const int CHAR_MOODS[TOTAL_CHARS][10] = {
   { S_BUBBLE_DOZE, S_DEEP_ZZZ, S_MEGA_YAWN, S_PUPPY_SAD, S_WATERFALL_CRY, S_HEAVY_LIDS, S_CRESCENT_NAP, S_HALF_AWAKE, S_FLAT_TIRED, S_TREMBLE_TEAR },
   { C_VISOR_SCAN, C_CYCLOPS_OPTIC, C_BATTERY_DUO, C_CROSSHAIR, C_CYBER_SHADES, C_SQUARE_BOT, C_RADAR_DISH, C_BINARY_10, C_CRYPTO_DOLLAR, C_LASER_SLITS },
   { R_HEART_PULSE, R_BLUSH_LASHES, R_KISS_BLOW, R_ROYAL_TIARA, R_UWU_BIG, R_NESTED_HEARTS, R_ARROW_HEART, R_STARRY_GAZE, R_SHY_ARCHES, R_BUTTERFLY_LUV },
-  { K_CAT_CLASSIC, K_CAT_PURR, K_CAT_BEG_FISH, K_CAT_ANGRY_HIS, K_CAT_SLEEP_CUR, K_CAT_WINK_3, K_CAT_HEART_EYE, K_CAT_SPOOKED, K_CAT_YARN_BALL, K_CAT_KING }
+  { K_CAT_CLASSIC, K_CAT_PURR, K_CAT_BEG_FISH, K_CAT_ANGRY_HIS, K_CAT_SLEEP_CUR, K_CAT_WINK_3, K_CAT_HEART_EYE, K_CAT_SPOOKED, K_CAT_YARN_BALL, K_CAT_KING },
+  { M_TOON_SMILE, M_TOON_TEETH, M_TOON_DERP, M_TOON_CRY, M_TOON_BULGE, M_TOON_TIRED, M_TOON_SMUG, M_TOON_NOSE, M_TOON_ZIGZAG, M_TOON_LAUGH }
 };
 
 int charOrderBag[TOTAL_CHARS];
@@ -411,6 +425,7 @@ int getNextCharacterMood() {
   return nextM;
 }
 // === КОНЕЦ БЛОКА 4 ===
+
 // =========================================================================
 // БЛОК 5 ИЗ 20: ФИЗИКА ГЛАЗ И НАСТРОЙКИ В NVS
 // =========================================================================
@@ -1593,6 +1608,12 @@ void drawCatEarsAndWhiskers(uint16_t earColor) {
   display.drawLine(64, 54, 69, 58, C_WHITE); display.drawLine(69, 58, 73, 55, C_WHITE);
 }
 
+void drawCatNoseAndMouth() {
+  display.fillTriangle(60, 48, 68, 48, 64, 52, C_WHITE);
+  display.drawLine(64, 52, 59, 56, C_WHITE); display.drawLine(59, 56, 55, 53, C_WHITE);
+  display.drawLine(64, 52, 69, 56, C_WHITE); display.drawLine(69, 56, 73, 53, C_WHITE);
+}
+
 void drawFrecklesAndBlush() {
   display.fillRect(6, 44, 16, 4, C_WHITE);
   display.fillRect(106, 44, 16, 4, C_WHITE);
@@ -1605,6 +1626,8 @@ void drawMiniHeartAt(int cx, int cy, int r, uint16_t col) {
   display.fillCircle(cx + r / 2, cy, r / 2 + 1, col);
   display.fillTriangle(cx - r - 1, cy + 1, cx + r + 1, cy + 1, cx, cy + r + 2, col);
 }
+
+
 // === КОНЕЦ БЛОКА 10 ===
 // =========================================================================
 // БЛОК 11А ИЗ 20: 70 МОРДОЧЕК (ХАРАКТЕРЫ 0..3: ДРУЖЕЛЮБ, ВЕСЕЛЬЧАК, ВОРЧУН, СОНЯ)
@@ -1851,7 +1874,7 @@ void drawEmoPage() {
   }
 // === КОНЕЦ БЛОКА 11А ===
 // =========================================================================
-// БЛОК 11Б ИЗ 20: 70 МОРДОЧЕК (ХАРАКТЕРЫ 4..6 И ОВЕРЛЕИ drawEmoPage)
+// БЛОК 11Б ИЗ 20 (ЧАСТЬ 1): ХАРАКТЕРЫ 4 (КИБОРГ) И 5 (РОМАНТИК)
 // =========================================================================
   // ================= 4. КИБОРГ (140..149) =================
   else if (currentMood == C_VISOR_SCAN) {
@@ -1955,51 +1978,263 @@ void drawEmoPage() {
     drawUltraProEye(leftEye, true); drawUltraProEye(rightEye, false);
     display.drawBitmap(56, (sin(now / 150.0) > 0) ? 0 : 4, bmp_butterfly, 16, 16, C_WHITE);
   }
-
-  // ================= 6. KOTOBOT (160..169) =================
+// === КОНЕЦ ЧАСТИ 1 БЛОКА 11Б ===
+// =========================================================================
+// БЛОК 11Б ИЗ 20 (ЧАСТЬ 2): ХАРАКТЕР 6 (КОТ-ОБЖОРА, 160..169)
+// =========================================================================
+  // ================= 6. КОТ-ОБЖОРА (160..169: БЕЗ УШЕК И УСОВ, НОСИК И РОТИК) =================
   else if (currentMood == K_CAT_CLASSIC) {
-    drawCatEarsAndWhiskers(C_WHITE);
-    int slitW = 5 + (int)(sin(now / 400.0) * 2.0);
-    for (int i = 0; i < 2; i++) { int cx = (i == 0) ? 34 : 94; display.fillCircle(cx, 33, 13, C_WHITE); display.fillRoundRect(cx - slitW / 2 + (int)(leftEye.pupilX * 0.5), 22, slitW, 22, slitW / 2, C_BG); }
-  } else if (currentMood == K_CAT_PURR) {
-    drawCatEarsAndWhiskers(C_WHITE);
+    // 0. Облизывается на рыбку: зрачки следят за рыбкой, язычок облизывает ротик
+    drawCatNoseAndMouth();
+    int fx = 94 + (int)(sin(now / 320.0f) * 14.0f);
+    int lookX = (fx - 94) / 3;
     for (int i = 0; i < 2; i++) {
       int cx = (i == 0) ? 34 : 94;
-      for (int t = 0; t < 3; t++) { display.drawLine(cx - 13, 37 + t, cx, 25 + t, C_WHITE); display.drawLine(cx, 25 + t, cx + 13, 37 + t, C_WHITE); }
+      display.fillCircle(cx, 25, 15, C_WHITE);
+      display.fillCircle(cx + lookX, 29, 6, C_BG);
     }
-    drawMiniHeartAt(64, 5, 5, C_WHITE);
+    if ((now / 350) % 2 == 0) {
+      display.fillRoundRect(68, 53, 8, 7, 3, C_WHITE);
+    }
+    display.drawBitmap(fx, 53, bmp_tiny_fish, 8, 8, C_WHITE);
+  } else if (currentMood == K_CAT_PURR) {
+    // 1. Набил полные щёки и ритмично жуёт вкусняшку
+    drawCatNoseAndMouth();
+    int chew = (int)(sin(now / 160.0f) * 2.5f);
+    for (int i = 0; i < 2; i++) {
+      int cx = (i == 0) ? 34 : 94;
+      int ey = 25 - abs(chew) / 2;
+      for (int t = 0; t < 4; t++) {
+        display.drawLine(cx - 15, ey + 7 + t, cx, ey - 7 + t, C_WHITE);
+        display.drawLine(cx, ey - 7 + t, cx + 15, ey + 7 + t, C_WHITE);
+      }
+    }
+    display.fillCircle(19, 46, 8 + chew, C_WHITE);
+    display.fillCircle(109, 46, 8 - chew, C_WHITE);
   } else if (currentMood == K_CAT_BEG_FISH) {
-    drawCatEarsAndWhiskers(C_WHITE);
-    for (int i = 0; i < 2; i++) { int cx = (i == 0) ? 34 : 94; display.fillCircle(cx, 33, 13, C_WHITE); display.fillCircle(cx, 33, 8, C_BG); display.fillCircle(cx + 3, 29, 3, C_WHITE); }
-    display.fillTriangle(94, 56, 110, 50, 110, 62, C_WHITE); display.fillTriangle(110, 56, 120, 52, 120, 60, C_WHITE);
+    // 2. Просит добавки: зрачки переводят взгляд с тебя на пустую миску
+    drawCatNoseAndMouth();
+    int lookDown = ((now / 700) % 2 == 0) ? 0 : 4;
+    for (int i = 0; i < 2; i++) {
+      int cx = (i == 0) ? 34 : 94;
+      display.fillCircle(cx, 26, 16, C_WHITE);
+      display.fillCircle(cx + lookDown, 25 + lookDown, 9, C_BG);
+      display.fillCircle(cx + 3 + lookDown, 21 + lookDown, 3, C_WHITE);
+    }
+    int shake = ((now / 150) % 2 == 0 && lookDown > 0) ? 1 : 0;
+    display.drawLine(90 + shake, 56, 114 + shake, 56, C_WHITE);
+    display.drawLine(87 + shake, 62, 117 + shake, 62, C_WHITE);
+    display.drawLine(90 + shake, 56, 87 + shake, 62, C_WHITE);
+    display.drawLine(114 + shake, 56, 117 + shake, 62, C_WHITE);
   } else if (currentMood == K_CAT_ANGRY_HIS) {
-    display.fillTriangle(2, 22, 20, 8, 34, 16, C_WHITE); display.fillTriangle(126, 22, 108, 8, 94, 16, C_WHITE);
-    for (int i = 0; i < 2; i++) { int cx = (i == 0) ? 34 : 94; display.fillCircle(cx, 34, 12, C_WHITE); display.fillRect(cx - 2, 23, 4, 22, C_BG); }
-    for (int k = 0; k < 8; k++) { display.drawLine(18, 24 + k, 52, 32 + k, C_BG); display.drawLine(76, 32 + k, 110, 24 + k, C_BG); }
-    display.drawFastHLine(48, 52, 32, C_WHITE); display.fillTriangle(52, 52, 58, 52, 55, 60, C_WHITE); display.fillTriangle(70, 52, 76, 52, 73, 60, C_WHITE);
+    // 3. Охраняет связку сосисок: зрачки быстро сканируют по сторонам
+    drawCatNoseAndMouth();
+    int scanX = (int)(sin(now / 190.0f) * 6.0f);
+    for (int i = 0; i < 2; i++) {
+      int cx = (i == 0) ? 34 : 94;
+      display.fillCircle(cx, 28, 14, C_WHITE);
+      display.fillRect(cx - 2 + scanX, 16, 4, 24, C_BG);
+    }
+    for (int k = 0; k < 9; k++) {
+      display.drawLine(16, 16 + k, 52, 26 + k, C_BG);
+      display.drawLine(76, 26 + k, 112, 16 + k, C_BG);
+    }
+    display.fillRoundRect(8, 55, 15, 6, 3, C_WHITE);
+    display.fillRoundRect(25, 55, 15, 6, 3, C_WHITE);
   } else if (currentMood == K_CAT_SLEEP_CUR) {
-    drawCatEarsAndWhiskers(C_WHITE);
-    display.fillRoundRect(18, 33, 34, 4, 2, C_WHITE); display.fillRoundRect(76, 33, 34, 4, 2, C_WHITE);
-    display.drawBitmap(108, 1, bmp_zzz, 16, 16, C_WHITE);
+    // 4. Объелся и сладко спит: сонное дыхание век и всплывающие Zzz
+    drawCatNoseAndMouth();
+    int breath = (int)(sin(now / 500.0f) * 2.0f);
+    display.fillRoundRect(16, 28 + breath, 36, 4, 2, C_WHITE);
+    display.fillRoundRect(76, 28 + breath, 36, 4, 2, C_WHITE);
+    display.drawBitmap(108, 2 + ((now / 400) % 4), bmp_zzz, 16, 16, C_WHITE);
   } else if (currentMood == K_CAT_WINK_3) {
-    drawCatEarsAndWhiskers(C_WHITE);
-    display.fillCircle(34, 33, 13, C_WHITE); display.fillRoundRect(31, 23, 6, 20, 3, C_BG);
-    display.fillRoundRect(76, 32, 36, 4, 2, C_WHITE);
+    // 5. Подмигивает с пончиком: открытый глаз моргает, пончик покачивается
+    drawCatNoseAndMouth();
+    bool blink = ((now % 2600) < 160);
+    if (blink) {
+      display.fillRoundRect(16, 26, 36, 4, 2, C_WHITE);
+    } else {
+      display.fillCircle(34, 26, 15, C_WHITE);
+      display.fillRoundRect(31, 15, 6, 22, 3, C_BG);
+    }
+    display.fillRoundRect(76, 26, 36, 4, 2, C_WHITE);
+    int dy = 53 + (int)(sin(now / 280.0f) * 2.0f);
+    display.fillCircle(104, dy, 8, C_WHITE);
+    display.fillCircle(104, dy, 3, C_BG);
   } else if (currentMood == K_CAT_HEART_EYE) {
-    drawCatEarsAndWhiskers(C_WHITE);
-    drawMiniHeartAt(34, 29, 10, C_WHITE); drawMiniHeartAt(94, 29, 10, C_WHITE);
+    // 6. Влюблён в горячую пиццу: сердца пульсируют, над пиццей поднимается пар
+    drawCatNoseAndMouth();
+    int pulse = (sin(now / 150.0f) > 0) ? 2 : 0;
+    drawMiniHeartAt(34, 23, 12 + pulse, C_WHITE);
+    drawMiniHeartAt(94, 23, 12 + pulse, C_WHITE);
+    display.fillTriangle(94, 61, 116, 49, 116, 62, C_WHITE);
+    display.drawPixel(109, 55, C_BG); display.drawPixel(112, 58, C_BG);
+    int steam = (now / 220) % 4;
+    display.drawPixel(104, 48 - steam, C_WHITE);
+    display.drawPixel(110, 46 - steam, C_WHITE);
   } else if (currentMood == K_CAT_SPOOKED) {
-    drawCatEarsAndWhiskers(C_WHITE);
-    for (int i = 0; i < 2; i++) { int cx = (i == 0) ? 34 : 94; display.fillCircle(cx, 33, 13, C_WHITE); display.fillCircle(cx, 33, 3, C_BG); }
+    // 7. Увидел огромный торт со свечкой: зрачки дрожат от восторга, огонёк мерцает
+    drawCatNoseAndMouth();
+    int jitter = ((now / 90) % 2 == 0) ? -1 : 1;
+    for (int i = 0; i < 2; i++) {
+      int cx = (i == 0) ? 34 : 94;
+      display.fillCircle(cx, 26, 16, C_WHITE);
+      display.fillCircle(cx + 3 + jitter, 28, 4, C_BG);
+    }
+    display.fillRect(92, 53, 22, 9, C_WHITE);
+    display.drawFastHLine(92, 57, 22, C_BG);
+    display.drawFastVLine(103, 48, 5, C_WHITE);
+    int flameX = 103 + (int)(sin(now / 110.0f) * 1.5f);
+    display.fillCircle(flameX, 45, ((now / 140) % 2 == 0) ? 2 : 1, C_WHITE);
   } else if (currentMood == K_CAT_YARN_BALL) {
-    drawCatEarsAndWhiskers(C_WHITE);
-    int bx = 64 + (int)(sin(now / 350.0) * 36.0);
-    for (int i = 0; i < 2; i++) { int cx = (i == 0) ? 34 : 94; display.fillCircle(cx, 32, 12, C_WHITE); display.fillCircle(cx + (bx - 64) / 7, 34, 4, C_BG); }
-    display.fillCircle(bx, 60, 4, C_WHITE);
+    // 8. Охотится за прыгающей пельмешкой: глаза точно сопровождают траекторию
+    drawCatNoseAndMouth();
+    int bx = 64 + (int)(sin(now / 320.0f) * 38.0f);
+    int by = 60 - abs((int)(sin(now / 160.0f) * 4.0f));
+    int lookX = (bx - 64) / 6;
+    int lookY = (by - 58) / 2;
+    for (int i = 0; i < 2; i++) {
+      int cx = (i == 0) ? 34 : 94;
+      display.fillCircle(cx, 25, 14, C_WHITE);
+      display.fillCircle(cx + lookX, 28 + lookY, 5, C_BG);
+    }
+    display.fillRoundRect(bx - 6, by - 3, 12, 6, 3, C_WHITE);
   } else if (currentMood == K_CAT_KING) {
-    drawCatEarsAndWhiskers(C_WHITE);
-    display.drawBitmap(56, 0, bmp_crown, 16, 16, C_WHITE);
-    for (int i = 0; i < 2; i++) { int cx = (i == 0) ? 34 : 94; display.fillCircle(cx, 33, 12, C_WHITE); display.fillCircle(cx, 33, 6, C_BG); display.fillCircle(cx + 3, 30, 2, C_WHITE); }
+    // 9. Шеф-повар / Король кухни: поварской колпак покачивается, глаза сияют
+    drawCatNoseAndMouth();
+    int hatY = (int)(sin(now / 350.0f) * 1.5f);
+    display.fillRect(54, 5 + hatY, 20, 9, C_WHITE);
+    display.fillCircle(55, 4 + hatY, 4, C_WHITE);
+    display.fillCircle(64, 3 + hatY, 5, C_WHITE);
+    display.fillCircle(73, 4 + hatY, 4, C_WHITE);
+    int spark = ((now / 300) % 2 == 0) ? 1 : 0;
+    for (int i = 0; i < 2; i++) {
+      int cx = (i == 0) ? 34 : 94;
+      display.fillCircle(cx, 28, 14, C_WHITE);
+      display.fillCircle(cx, 28, 6, C_BG);
+      display.fillCircle(cx + 3 + spark, 25, 2, C_WHITE);
+    }
+  }
+// === КОНЕЦ ЧАСТИ 2 БЛОКА 11Б ===
+
+// =========================================================================
+// БЛОК 11Б ИЗ 20 (ЧАСТЬ 3): ХАРАКТЕР 7 (МУЛЬТЯШКА, 170..179) И ФИНАЛ
+// =========================================================================
+  // ================= 7. МУЛЬТЯШКА (170..179: СБЛИЖЕННЫЕ ГЛАЗА И ЖИВАЯ МИМИКА) =================
+  else if (currentMood == M_TOON_SMILE) {
+    // 0. Широкая улыбка с язычком и бегающими зрачками
+    int lx = (int)(sin(now / 320.0f) * 4.0f);
+    for (int i = 0; i < 2; i++) {
+      int cx = (i == 0) ? 47 : 81;
+      display.fillRoundRect(cx - 16, 12, 32, 26, 12, C_WHITE);
+      display.fillCircle(cx + lx, 25, 5, C_BG);
+      display.drawLine(cx - 12, 7, cx + 12, 7, C_WHITE);
+    }
+    display.drawCircle(64, 44, 12, C_WHITE); display.fillRect(50, 31, 28, 13, C_BG);
+    display.fillRoundRect(60, 51, 8, 7 + ((now / 260) % 2), 3, C_WHITE);
+  } else if (currentMood == M_TOON_TEETH) {
+    // 1. Сжатые от напряжения зубы и вздрагивающие брови
+    int vib = ((now / 90) % 2 == 0) ? -1 : 1;
+    for (int i = 0; i < 2; i++) {
+      int cx = (i == 0) ? 47 : 81;
+      display.fillRoundRect(cx - 16, 13, 32, 24, 11, C_WHITE);
+      display.fillCircle(cx + (i == 0 ? 4 : -4), 25, 4, C_BG);
+    }
+    display.drawLine(32, 10 + vib, 48, 6 + vib, C_WHITE);
+    display.drawLine(80, 6 + vib, 96, 10 + vib, C_WHITE);
+    display.drawRoundRect(42 + vib, 43, 44, 15, 5, C_WHITE);
+    display.drawFastHLine(42 + vib, 50, 44, C_WHITE);
+    for (int x = 50; x < 84; x += 7) display.drawFastVLine(x + vib, 43, 15, C_WHITE);
+  } else if (currentMood == M_TOON_DERP) {
+    // 2. Раскосые вращающиеся зрачки и язык набок
+    float a = now / 200.0f;
+    for (int i = 0; i < 2; i++) {
+      int cx = (i == 0) ? 47 : 81;
+      int dir = (i == 0) ? 1 : -1;
+      display.fillRoundRect(cx - 16, 12, 32, 26, 12, C_WHITE);
+      display.fillCircle(cx + (int)(cos(a * dir) * 5), 25 + (int)(sin(a * dir) * 4), 5, C_BG);
+    }
+    display.drawLine(46, 46, 64, 51, C_WHITE); display.drawLine(64, 51, 82, 46, C_WHITE);
+    int tx = 50 + (int)(sin(now / 240.0f) * 3.0f);
+    display.fillRoundRect(tx, 50, 9, 9, 4, C_WHITE);
+  } else if (currentMood == M_TOON_CRY) {
+    // 3. Громкий плач со слезами по бокам
+    int pulse = ((now / 160) % 2 == 0) ? 2 : 0;
+    for (int i = 0; i < 2; i++) {
+      int cx = (i == 0) ? 47 : 81;
+      display.drawCircle(cx, 24, 13, C_WHITE);
+      display.fillRect(cx - 14, 24, 28, 15, C_BG);
+    }
+    int drop = (now / 110) % 8;
+    display.fillCircle(24, 24 + drop, 2, C_WHITE);
+    display.fillCircle(104, 24 + drop, 2, C_WHITE);
+    display.fillRoundRect(48 - pulse, 34, 32 + pulse * 2, 24, 11, C_WHITE);
+    display.fillRoundRect(53, 46, 22, 10, 5, C_BG);
+  } else if (currentMood == M_TOON_BULGE) {
+    // 4. Выпученные глаза «на стебельках» от шока
+    int ext = 10 + (int)((sin(now / 260.0f) + 1.0f) * 14.0f);
+    display.drawRoundRect(30, 14, 46 + ext, 16, 7, C_WHITE);
+    display.fillRoundRect(34, 28, 46 + ext, 16, 7, C_WHITE);
+    display.fillCircle(72 + ext, 36, 5, C_BG);
+    display.drawCircle(46, 54, 5, C_WHITE);
+  } else if (currentMood == M_TOON_TIRED) {
+    // 5. Уставший прищур с полувеками
+    int lid = 14 + (int)((sin(now / 500.0f) + 1.0f) * 3.0f);
+    for (int i = 0; i < 2; i++) {
+      int cx = (i == 0) ? 47 : 81;
+      display.fillRoundRect(cx - 16, 13, 32, 24, 11, C_WHITE);
+      display.fillCircle(cx, 28, 4, C_BG);
+      display.fillRect(cx - 17, 12, 34, lid, C_BG);
+      display.drawFastHLine(cx - 16, 12 + lid, 32, C_WHITE);
+    }
+    display.drawLine(50, 52, 78, 50, C_WHITE);
+  } else if (currentMood == M_TOON_SMUG) {
+    // 6. Хитрый прищур с одной поднятой бровью
+    int browUp = (int)((sin(now / 320.0f) + 1.0f) * 3.0f);
+    display.fillRect(32, 9, 28, 3, C_WHITE);
+    display.fillRect(68, 9 - browUp, 28, 3, C_WHITE);
+    for (int i = 0; i < 2; i++) {
+      int cx = (i == 0) ? 47 : 81;
+      display.fillRoundRect(cx - 16, 15, 32, 20, 8, C_WHITE);
+      display.fillCircle(cx + 5, 25, 4, C_BG);
+      display.fillRect(cx - 17, 14, 34, 8, C_BG);
+      display.drawFastHLine(cx - 16, 22, 32, C_WHITE);
+    }
+    display.drawLine(48, 50, 74, 50, C_WHITE); display.drawLine(74, 50, 82, 44, C_WHITE);
+  } else if (currentMood == M_TOON_NOSE) {
+    // 7. Мультяшный носик-картошка между глазами и улыбка
+    int lx = (int)(sin(now / 350.0f) * 3.0f);
+    for (int i = 0; i < 2; i++) {
+      int cx = (i == 0) ? 47 : 81;
+      display.fillRoundRect(cx - 15, 11, 30, 24, 11, C_WHITE);
+      display.fillCircle(cx + lx, 23, 4, C_BG);
+    }
+    display.fillCircle(64, 37, 6, C_BG);
+    display.drawCircle(64, 37, 5, C_WHITE);
+    display.drawCircle(64, 48, 12, C_WHITE); display.fillRect(50, 35, 28, 13, C_BG);
+  } else if (currentMood == M_TOON_ZIGZAG) {
+    // 8. Волнение: сдвинутые брови и дрожащий зигзаг-рот
+    int j = ((now / 100) % 2 == 0) ? 0 : 1;
+    display.drawLine(34, 8, 52, 13, C_WHITE); display.drawLine(76, 13, 94, 8, C_WHITE);
+    for (int i = 0; i < 2; i++) {
+      int cx = (i == 0) ? 47 : 81;
+      display.fillRoundRect(cx - 15, 14, 30, 22, 10, C_WHITE);
+      display.fillCircle(cx + (i == 0 ? 5 : -5), 25, 4, C_BG);
+    }
+    display.drawLine(44, 50 + j, 54, 46 - j, C_WHITE); display.drawLine(54, 46 - j, 64, 52 + j, C_WHITE);
+    display.drawLine(64, 52 + j, 74, 46 - j, C_WHITE); display.drawLine(74, 46 - j, 84, 50 + j, C_WHITE);
+  } else if (currentMood == M_TOON_LAUGH) {
+    // 9. Мультяшный хохот: жмурящиеся дуги и прыгающий открытый рот
+    int hop = abs((int)(sin(now / 150.0f) * 3.0f));
+    for (int i = 0; i < 2; i++) {
+      int cx = (i == 0) ? 47 : 81;
+      display.drawCircle(cx, 24 - hop, 13, C_WHITE);
+      display.fillRect(cx - 14, 24 - hop, 28, 15, C_BG);
+    }
+    display.fillCircle(64, 38 + hop, 16, C_WHITE);
+    display.fillRect(46, 21 + hop, 36, 17, C_BG);
+    display.fillCircle(64, 50 + hop, 6, C_BG);
   }
 
   // --- ОВЕРЛЕИ ПАСХАЛОК И ХАРАКТЕРОВ ---
@@ -2008,9 +2243,6 @@ void drawEmoPage() {
     if ((now / 120) % 2 == 0) display.drawRect(0, 0, 128, 64, C_WHITE);
     display.fillRect(4, 51, 120, 12, C_BG); display.drawRect(4, 51, 120, 12, C_WHITE);
     u8g2_for_adafruit_gfx.setFont(u8g2_font_6x12_t_cyrillic); u8g2_for_adafruit_gfx.setFontMode(1); u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
-// =========================================================================
-// БЛОК 11Б (ОКОНЧАНИЕ): ОВЕРЛЕИ drawEmoPage()
-// =========================================================================
     u8g2_for_adafruit_gfx.setCursor(14, 60); u8g2_for_adafruit_gfx.print("ТУРБО-МУРЧАНИЕ!");
   } else if (now < charBannerUntil) {
     display.fillRect(2, 51, 124, 12, C_BG); display.drawRect(2, 51, 124, 12, C_WHITE);
@@ -2022,7 +2254,8 @@ void drawEmoPage() {
     if (robotCharacter == CHAR_SLEEPY)   u8g2_for_adafruit_gfx.print("ХАРАКТЕР: СОНЯ");
     if (robotCharacter == CHAR_CYBORG)   u8g2_for_adafruit_gfx.print("ХАРАКТЕР: КИБОРГ");
     if (robotCharacter == CHAR_ROMANTIC) u8g2_for_adafruit_gfx.print("ХАРАКТЕР: РОМАНТИК");
-    if (robotCharacter == CHAR_CAT)      u8g2_for_adafruit_gfx.print("ХАРАКТЕР: KOTOBOT");
+    if (robotCharacter == CHAR_CAT)      u8g2_for_adafruit_gfx.print("ХАРАКТЕР: КОТ-ОБЖОРА");
+    if (robotCharacter == CHAR_CARTOON)  u8g2_for_adafruit_gfx.print("ХАРАКТЕР: МУЛЬТЯШКА");
   }
 
   struct tm tFri;
@@ -2036,6 +2269,7 @@ void drawEmoPage() {
   }
 }
 // === КОНЕЦ БЛОКА 11Б ===
+
 // =========================================================================
 // БЛОК 12А ИЗ 20: ЧАСЫ И МИРОВОЕ ВРЕМЯ (ЭКРАН 1, OLED 128x64)
 // =========================================================================
@@ -4371,7 +4605,9 @@ const char WEB_TAIL[] PROGMEM = R"rawliteral(<div id='p1' class='pane'>
 <button class='tama' onclick="cmd('char=3')">Соня</button>
 <button class='tama' onclick="cmd('char=4')">Киборг</button>
 <button class='tama' onclick="cmd('char=5')">Романтик</button>
-<button class='accent' style='grid-column:span 2' onclick="cmd('char=6')">KotoBot (10 фирменных мордочек)</button>
+<button class='tama' onclick="cmd('char=6')">Кот-Обжора</button>
+<button class='accent' onclick="cmd('char=7')">Мультяшка</button>
+
 </div></div>
 <div class='card'><div class='title'>Управление Живой открыткой (Экран 3)</div><div class='grid'>
 <button class='accent' onclick="cmd('card_next=1')">Следующий сюжет</button>
