@@ -1,5 +1,5 @@
 // =========================================================================
-// KOT-BATON V5.9 (TFT 1.8" 160x128 + ESP32-WROOM-32 + ДИНАМИК 20x30 + 2 ТАЧА)
+// KOT-BATON V6.0 (TFT 1.8" 160x128 + ESP32-WROOM-32 + ДИНАМИК 20x30 + 2 ТАЧА)
 // ЧАСТЬ 1 ИЗ 3: ПАРАМЕТРЫ, ГЕОМЕТРИЯ И УВЕЛИЧЕННЫЕ СЪЁМНЫЕ УШКИ
 // =========================================================================
 
@@ -183,17 +183,15 @@ module shell(){
     if(abs(dy) < 5.5 || abs(dz) < 8.5)
      translate([-ow_o/2 + wall/2, spk_y + dy, spk_z + dz]) rotate([0,90,0]) cylinder(h=wall + 2.6, d=2.0, center=true);
 
-   // 3. Разъёмы питания на задней стенке + цековка 1.2 мм
-   translate([3.5, 13.5, od_o - 0.5]) oval_frame(44.0, 15.5, 2.4, 3.0);
-
+   // 3. Разъёмы питания на задней стенке (толстая жёсткая стенка 2.6 мм + входные фаски 0.6 мм)
    translate([usb1_x, usb1_y, od_o - wall/2]) oval_frame(usb1_w, usb1_h, wall + 3.5, 1.8);
-   translate([usb1_x, usb1_y, od_o - 1.25])   oval_frame(usb1_w + 0.8, usb1_h + 0.8, 1.0, 2.1);
+   translate([usb1_x, usb1_y, od_o - 0.30])   oval_frame(usb1_w + 1.4, usb1_h + 1.4, 1.2, 2.3);
 
    translate([usb2_x, usb2_y, od_o - wall/2]) oval_frame(usb2_w, usb2_h, wall + 3.5, 1.6);
-   translate([usb2_x, usb2_y, od_o - 1.25])   oval_frame(usb2_w + 0.8, usb2_h + 0.8, 1.0, 1.9);
+   translate([usb2_x, usb2_y, od_o - 0.30])   oval_frame(usb2_w + 1.4, usb2_h + 1.4, 1.2, 2.1);
 
    translate([dc_x, dc_y, od_o - wall/2]) oval_frame(dc_w, dc_h, wall + 3.5, 1.2);
-   translate([dc_x, dc_y, od_o - 1.25])   oval_frame(dc_w + 0.8, dc_h + 0.8, 1.0, 1.5);
+   translate([dc_x, dc_y, od_o - 0.30])   oval_frame(dc_w + 1.4, dc_h + 1.4, 1.2, 1.7);
 
    // 4. Вентиляционные прорези внутри хвоста
    for(vx=[-2.0, 3.6, 9.2, 14.8, 20.4, 26.0])
@@ -494,16 +492,16 @@ if (assemble_view) {
  translate([0, tft_pcb_y - tft_h/4 + 0.4, sl_z_bot + 0.2]) tft_retainer();
 
 } else {
- x_col2 = print_shell ? (ow_o + 16) : 0;
- x_col3 = x_col2 + 64;
+ x_col2 = print_shell ? (ow_o + 18) : 0;
+ x_col3 = x_col2 + 80; // Чистый зазор > 16 мм между крышкой и деталями второй колонки
 
  if(print_shell){
   translate([0, 0, ih + wall]) rotate([180, 0, 0]) shell();
   if(show_mockups) translate([0, 0, ih + wall]) rotate([180, 0, 0]) electronics_mockups();
  }
- if(print_base)    translate([x_col3, -0.6, -(wall - 0.55)]) rotate([90,0,0]) base();
- if(print_ears)    translate([x_col2, 62, 0]) ears_pair();
- if(print_feet)    translate([x_col2 - 7, 38, 0]) feet();
+ if(print_base)    translate([x_col3, 15, -(wall - 0.55)]) rotate([90,0,0]) base();
+ if(print_ears)    translate([x_col2, 64, 0]) ears_pair();
+ if(print_feet)    translate([x_col2 - 7, 40, 0]) feet();
  if(print_bezel)   translate([x_col2, 10, 0]) bezel();
  if(print_tft_ret) translate([x_col2, -26, 0]) tft_retainer();
 }
