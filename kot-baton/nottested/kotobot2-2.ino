@@ -1089,6 +1089,7 @@ bool refreshGigaChatToken(int timeoutMs) {
 }
 
 String askAiAssistant(String prompt, int timeoutMs, bool bypassCooldown = false, int maxTokens = 320) {
+  (void)maxTokens;
   unsigned long now = millis();
   if (isOfflineMode) { lastAiError = "Автономный режим (без Wi-Fi)"; return ""; }
   if (WiFi.status() != WL_CONNECTED) { lastAiError = "Нет Wi-Fi"; return ""; }
@@ -1145,7 +1146,10 @@ String askAiAssistant(String prompt, int timeoutMs, bool bypassCooldown = false,
     body["messages"][0]["role"] = "user";
     body["messages"][0]["content"] = prompt;
     body["temperature"] = 0.85;
-    body["max_tokens"] = min(maxTokens, 350);
+    body["max_tokens"] = 512;
+    if (aiProvider == 0) {
+      body["thinking"]["type"] = "disabled";
+    }
 
     int code = http.POST(JSON.stringify(body));
     String payload = http.getString();
@@ -1158,6 +1162,10 @@ String askAiAssistant(String prompt, int timeoutMs, bool bypassCooldown = false,
         String result = "";
         if (JSON.typeof(resp["choices"][0]["message"]["content"]) == "string") {
           result = (const char*)resp["choices"][0]["message"]["content"];
+        }
+        result.trim();
+        if (result.isEmpty() && JSON.typeof(resp["choices"][0]["message"]["reasoning_content"]) == "string") {
+          result = (const char*)resp["choices"][0]["message"]["reasoning_content"];
         }
         int tStart = result.indexOf("<think>");
         int tEnd = result.indexOf("</think>");
