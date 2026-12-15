@@ -1888,6 +1888,8 @@ void drawSecretOverlay() {
 #define CONFIG_AP_PASS "12345678"
 bool inConfigMode = false;
 String scannedNetworksHtml = "";
+unsigned long configPortalStartTime = 0;
+const unsigned long CONFIG_PORTAL_TIMEOUT_MS = 90000UL; // 1.5 минуты (90 сек)
 
 String htmlEscape(const String& s) {
   String out;
@@ -1902,7 +1904,6 @@ String htmlEscape(const String& s) {
   }
   return out;
 }
-
 
 bool isLikelyCaptiveSsid(String ssid) {
   ssid.toLowerCase();
@@ -1936,6 +1937,60 @@ bool hasRealInternetAccess() {
   return false;
 }
 
+void drawConfigPortalScreen(int secLeft) {
+  display.fillScreen(C_BG);
+  display.fillRoundRect(8, 8, 224, 34, 8, C_CYAN);
+  display.setFont(NULL);
+  display.setTextSize(2);
+  display.setTextColor(C_BG, C_CYAN);
+  display.setCursor(54, 17);
+  display.print("WI-FI SETUP");
+
+  display.fillRoundRect(8, 50, 224, 178, 12, C_DARK_CARD);
+  display.drawRoundRect(8, 50, 224, 178, 12, C_YELLOW);
+
+  display.setTextSize(1);
+  display.setTextColor(C_LIGHT, C_DARK_CARD);
+  display.setCursor(18, 62);
+  display.print("Wi-Fi SSID:");
+
+  display.setTextSize(2);
+  display.setTextColor(C_YELLOW, C_DARK_CARD);
+  display.setCursor(18, 76);
+  display.print("KotBaton-Setup");
+
+  display.setTextSize(1);
+  display.setTextColor(C_LIGHT, C_DARK_CARD);
+  display.setCursor(18, 106);
+  display.print("Password:");
+
+  display.setTextSize(2);
+  display.setTextColor(C_WHITE, C_DARK_CARD);
+  display.setCursor(18, 120);
+  display.print("12345678");
+
+  display.setTextSize(2);
+  display.setTextColor(C_CYAN, C_DARK_CARD);
+  display.setCursor(18, 154);
+  display.print("192.168.4.1");
+
+  display.drawFastHLine(16, 182, 208, C_GRAY);
+  u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
+  u8g2_for_adafruit_gfx.setForegroundColor(C_GREEN);
+  u8g2_for_adafruit_gfx.setCursor(18, 204);
+  if (WiFi.softAPgetStationNum() > 0) {
+    u8g2_for_adafruit_gfx.print("Телефон подключен...");
+  } else {
+    u8g2_for_adafruit_gfx.print("Офлайн через: " + String(secLeft) + " с");
+  }
+  u8g2_for_adafruit_gfx.setForegroundColor(C_LIGHT);
+  u8g2_for_adafruit_gfx.setCursor(18, 222);
+  u8g2_for_adafruit_gfx.print("Тап — сразу офлайн");
+
+  display.setTextSize(1);
+  pushFrame();
+}
+
 void handleConfigRoot() {
   String html = F("<!DOCTYPE html><html lang='ru'><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
                   "<title>Кот-Батон Wi-Fi Setup</title><style>body{font-family:sans-serif;max-width:420px;margin:20px auto;padding:20px;background:#0c1929;color:#e8f4fc;}"
@@ -1955,7 +2010,6 @@ void handleConfigRoot() {
   server.sendHeader("Connection", "close");
   server.send(200, "text/html", html);
 }
-
 void handleConfigSave() {
   if (!server.hasArg("ssid") || server.arg("ssid").length() == 0) {
     server.send(400, "text/plain", "Выберите сеть из списка"); return;
@@ -2003,44 +2057,8 @@ void startConfigPortal(int netCount) {
   server.onNotFound(handleConfigRoot);
   server.begin();
 
-  display.fillScreen(C_BG);
-  display.fillRoundRect(8, 8, 224, 34, 8, C_CYAN);
-  display.setFont(NULL);
-  display.setTextSize(2);
-  display.setTextColor(C_BG, C_CYAN);
-  display.setCursor(54, 17);
-  display.print("WI-FI SETUP");
-
-  display.fillRoundRect(8, 50, 224, 178, 12, C_DARK_CARD);
-  display.drawRoundRect(8, 50, 224, 178, 12, C_YELLOW);
-
-  display.setTextSize(1);
-  display.setTextColor(C_LIGHT, C_DARK_CARD);
-  display.setCursor(18, 64);
-  display.print("Wi-Fi SSID:");
-
-  display.setTextSize(2);
-  display.setTextColor(C_YELLOW, C_DARK_CARD);
-  display.setCursor(18, 80);
-  display.print("KotBaton-Setup");
-
-  display.setTextSize(1);
-  display.setTextColor(C_LIGHT, C_DARK_CARD);
-  display.setCursor(18, 114);
-  display.print("Password:");
-
-  display.setTextSize(2);
-  display.setTextColor(C_WHITE, C_DARK_CARD);
-  display.setCursor(18, 130);
-  display.print("12345678");
-
-  display.setTextSize(2);
-  display.setTextColor(C_CYAN, C_DARK_CARD);
-  display.setCursor(18, 174);
-  display.print("192.168.4.1");
-
-  display.setTextSize(1);
-  pushFrame();
+  configPortalStartTime = millis();
+  drawConfigPortalScreen(CONFIG_PORTAL_TIMEOUT_MS / 1000);
 }
 
 bool smartConnectWiFi(bool silentBackground) {
@@ -2118,9 +2136,20 @@ bool smartConnectWiFi(bool silentBackground) {
     delay(150);
   }
 
-  if (silentBackground) {
+  if (silentBackground || !wifiSsid.isEmpty()) {
     isOfflineMode = true;
     WiFi.mode(WIFI_OFF);
+    if (!silentBackground) {
+      display.fillScreen(C_BG);
+      display.setFont(NULL);
+      display.setTextSize(2);
+      display.setTextColor(C_ORANGE, C_BG);
+      display.setCursor(44, 112);
+      display.print("Offline mode");
+      display.setTextSize(1);
+      pushFrame();
+      delay(800);
+    }
     return false;
   }
   startConfigPortal(n);
@@ -2164,6 +2193,7 @@ void showWebAppAddressScreen() {
 // =========================================================================
 // КОНЕЦ БЛОКА 11 ИЗ 25
 // =========================================================================
+
 // =========================================================================
 // НАЧАЛО БЛОКА 12 ИЗ 25: ПОГОДА, ВОЗДУХ, МАГНИТНЫЕ БУРИ КР И КУРСЫ ЦБ РФ
 // =========================================================================
@@ -2411,6 +2441,7 @@ String parseApiErrorMessage(const String& payload, int httpCode) {
 }
 
 bool refreshGigaChatToken(int timeoutMs) {
+  (void)timeoutMs;
   if (gigaAccessToken.length() > 20 && millis() < gigaTokenExpires) return true;
   if (aiApiKey.isEmpty()) { lastAiError = "Пустой ключ GigaChat"; return false; }
   if (ESP.getMaxAllocHeap() < 20000) { lastAiError = "Мало RAM (" + String(ESP.getMaxAllocHeap()) + ")"; return false; }
@@ -2461,6 +2492,7 @@ bool refreshGigaChatToken(int timeoutMs) {
 }
 
 String askAiAssistant(String prompt, int timeoutMs, bool bypassCooldown = false, int maxTokens = 500, bool allowThinking = false) {
+  (void)maxTokens;
   unsigned long now = millis();
   if (isOfflineMode) { lastAiError = "Автономный режим (без Wi-Fi)"; return ""; }
   if (WiFi.status() != WL_CONNECTED) { lastAiError = "Нет Wi-Fi"; return ""; }
@@ -2472,38 +2504,43 @@ String askAiAssistant(String prompt, int timeoutMs, bool bypassCooldown = false,
   if (!bypassCooldown && lastAiCallTime != 0 && now - lastAiCallTime < 2000UL) return "";
   lastAiCallTime = now;
 
-  int safeTimeout = max(timeoutMs, 35000);
-  String dot = ".", proto = "https"; proto += "://";
-  String apiUrl = "", apiModel = "";
+  int safeTimeout = constrain(timeoutMs, 25000, 35000);
+  String dot = ".";
+  String apiHost = "", apiPath = "", apiModel = "";
   String authHeader = "Bearer " + aiApiKey;
 
   if (aiProvider == 3) {
     if (!refreshGigaChatToken(safeTimeout)) return "";
-    apiUrl = proto + "gigachat" + dot + "devices" + dot + "sberbank" + dot + "ru/api/v1/chat/completions";
+    apiHost = "gigachat" + dot + "devices" + dot + "sberbank" + dot + "ru";
+    apiPath = "/api/v1/chat/completions";
     apiModel = "GigaChat";
     authHeader = "Bearer " + gigaAccessToken;
   } else if (aiProvider == 1) {
-    apiUrl = proto + "api" + dot + "deepseek" + dot + "com/chat/completions";
+    apiHost = "api" + dot + "deepseek" + dot + "com";
+    apiPath = "/chat/completions";
     apiModel = "deepseek-chat";
   } else if (aiProvider == 2) {
-    apiUrl = proto + "dashscope-intl" + dot + "aliyuncs" + dot + "com/compatible-mode/v1/chat/completions";
+    apiHost = "dashscope-intl" + dot + "aliyuncs" + dot + "com";
+    apiPath = "/compatible-mode/v1/chat/completions";
     apiModel = "qwen-turbo";
   } else {
-    apiUrl = proto + "api" + dot + "z" + dot + "ai/api/paas/v4/chat/completions";
+    apiHost = "api" + dot + "z" + dot + "ai";
+    apiPath = "/api/paas/v4/chat/completions";
     apiModel = "glm-4.5-flash";
   }
 
   WiFiClientSecure client;
   client.setInsecure();
-  client.setTimeout(35);
-  client.setHandshakeTimeout(15);
+  client.setTimeout(safeTimeout / 1000);
+  client.setHandshakeTimeout(20);
   HTTPClient http;
   http.setReuse(false);
   http.setTimeout(safeTimeout);
 
-  if (http.begin(client, apiUrl)) {
+  if (http.begin(client, apiHost, 443, apiPath, true)) {
     http.addHeader("Content-Type", "application/json");
     http.addHeader("Accept", "application/json");
+    http.addHeader("User-Agent", "KotBatonESP32/7.5");
     http.addHeader("Connection", "close");
     http.addHeader("Authorization", authHeader);
 
@@ -2511,8 +2548,8 @@ String askAiAssistant(String prompt, int timeoutMs, bool bypassCooldown = false,
     body["model"] = apiModel;
     body["messages"][0]["role"] = "user";
     body["messages"][0]["content"] = prompt;
-    body["temperature"] = 0.7;
-    body["max_tokens"] = min(maxTokens, 950);
+    body["temperature"] = 0.85;
+    body["max_tokens"] = 512;
     if (aiProvider == 0 && !allowThinking) {
       body["thinking"]["type"] = "disabled";
     }
@@ -2528,6 +2565,10 @@ String askAiAssistant(String prompt, int timeoutMs, bool bypassCooldown = false,
         String result = "";
         if (JSON.typeof_(resp["choices"][0]["message"]["content"]) == "string") {
           result = (const char*)resp["choices"][0]["message"]["content"];
+        }
+        result.trim();
+        if (result.isEmpty() && JSON.typeof_(resp["choices"][0]["message"]["reasoning_content"]) == "string") {
+          result = (const char*)resp["choices"][0]["message"]["reasoning_content"];
         }
         int tStart = result.indexOf("<think>");
         int tEnd = result.indexOf("</think>");
@@ -2552,7 +2593,7 @@ String askAiAssistant(String prompt, int timeoutMs, bool bypassCooldown = false,
         lastAiError = "Ошибка JSON ответа";
       }
     } else {
-      lastAiError = (code < 0) ? ("Ошибка сети (" + String(code) + ")") : parseApiErrorMessage(payload, code);
+      lastAiError = (code < 0) ? ("Таймаут " + apiHost + " (" + String(code) + ")") : parseApiErrorMessage(payload, code);
       if (code == 401 && aiProvider == 3) gigaAccessToken = "";
     }
   } else {
@@ -2563,6 +2604,7 @@ String askAiAssistant(String prompt, int timeoutMs, bool bypassCooldown = false,
 // =========================================================================
 // КОНЕЦ БЛОКА 13.1 ИЗ 25
 // =========================================================================
+
 // =========================================================================
 // НАЧАЛО БЛОКА 13.2 ИЗ 25: 30 ШУТОК И ГЕНЕРАТОР АНЕКДОТОВ ИИ
 // =========================================================================
@@ -9342,6 +9384,7 @@ void setupWebServerRoutes() {
 // =========================================================================
 int charBag[TOTAL_CHARS], charBagPos = 99, lastShownChar = -1;
 int moodBag[10], moodBagPos = 99, lastShownMood = -1;
+int shownMoodsInCycle = 0;
 
 void refillMoodBagForCurrentChar() {
   for (int i = 0; i < 10; i++) moodBag[i] = i;
@@ -9380,6 +9423,7 @@ void startUniqueCharacterCycle(int forcedChar = -1) {
 }
 
 void triggerNextUniqueMoodAndChar() {
+  shownMoodsInCycle++;
   if (moodBagPos >= 10) {
     startUniqueCharacterCycle(-1);
   } else {
@@ -9512,10 +9556,10 @@ void handleTripleTapAction() {
     playHappySound();
   }
 }
-
 // =========================================================================
 // КОНЕЦ БЛОКА 25.4А ИЗ 25
 // =========================================================================
+
 
 // =========================================================================
 // НАЧАЛО БЛОКА 25.4Б ИЗ 25: СЕНСОР, SETUP() И ГЛАВНЫЙ ЦИКЛ LOOP()
@@ -9565,7 +9609,6 @@ void handleTouchButton() {
     unsigned long holdDuration = now - touchDownTime;
 
     if (!isSuperLongHandled && holdDuration >= 800UL) {
-      // Длинное нажатие (0.8..3.9 сек) — листаем экран вперёд
       tapCount = 0;
       lastActivity = now;
       lastUserInteraction = now;
@@ -9575,6 +9618,7 @@ void handleTouchButton() {
         playTapSound();
       } else if (isAsleep) {
         isAsleep = false;
+        shownMoodsInCycle = 0;
         currentPage = 0;
         triggerNextUniqueMoodAndChar();
         playHappySound();
@@ -9584,9 +9628,9 @@ void handleTouchButton() {
         playTapSound();
       }
     } else if (!isSuperLongHandled && holdDuration >= 45UL) {
-      // Короткий тап
       if (isAsleep) {
         isAsleep = false;
+        shownMoodsInCycle = 0;
         currentPage = 0;
         triggerNextUniqueMoodAndChar();
         lastActivity = now;
@@ -9617,7 +9661,6 @@ void handleTouchButton() {
   }
   prevStableState = pinState;
 }
-
 
 void setup() {
   Serial.begin(115200);
@@ -9663,6 +9706,7 @@ void setup() {
   rightEye.targetY = rightEye.y;
 
   startUniqueCharacterCycle(currentPersonality);
+  shownMoodsInCycle = 1;
   biomeIndex = getNextUniqueBiome();
 
   display.fillScreen(C_BG);
@@ -9692,7 +9736,6 @@ void setup() {
   lastUserInteraction = millis();
   lastAutoScreenTime = millis();
 }
-
 void loop() {
   unsigned long now = millis();
 
@@ -9715,12 +9758,35 @@ void loop() {
     server.handleClient();
   }
   if (inConfigMode) {
+    static int lastSecShown = -1;
+    static int lastClientCount = -1;
+    unsigned long elapsed = millis() - configPortalStartTime;
+    int clients = WiFi.softAPgetStationNum();
+    int secLeft = (elapsed < CONFIG_PORTAL_TIMEOUT_MS) ? ((CONFIG_PORTAL_TIMEOUT_MS - elapsed) / 1000) : 0;
+
+    if (secLeft != lastSecShown || clients != lastClientCount) {
+      lastSecShown = secLeft;
+      lastClientCount = clients;
+      drawConfigPortalScreen(secLeft);
+    }
+
+    if ((clients == 0 && elapsed >= CONFIG_PORTAL_TIMEOUT_MS) || digitalRead(TOUCH_PIN) == HIGH) {
+      inConfigMode = false;
+      isOfflineMode = true;
+      WiFi.softAPdisconnect(true);
+      WiFi.mode(WIFI_OFF);
+      aiThought = String(FPSTR(offlineThoughtsList[getNextUniqueThoughtIdx()]));
+      lastActivity = millis();
+      lastUserInteraction = millis();
+      playHappySound();
+    }
     delay(5);
     return;
   }
 
   handleTouchButton();
   updateTamagotchiCat();
+  updateSoundPlayer();
 
   if (showingWebAddress) {
     if (millis() - webAddressShownTime > 4000UL) {
@@ -9789,8 +9855,10 @@ void loop() {
     }
   }
 
-  // Переход в умный игровой скринсейвер после 90 сек бездействия (кроме Экрана 3 - Открытки)
-  if (!isAsleep && currentPage != 3 && idleElapsed > 90000UL) {
+  // На экране глаз (0) ждём показа всех 80 мордочек; на остальных экранах — 90 сек
+  bool readyForSaver = (currentPage == 0) ? (shownMoodsInCycle >= 80 && idleElapsed > 8000UL) : (idleElapsed > 90000UL);
+  if (!isAsleep && currentPage != 3 && readyForSaver) {
+    shownMoodsInCycle = 0;
     isAsleep = true;
     saverRoundFinished = false;
     activeSaverId = getNextUniqueSaver(TOTAL_GAME_SAVERS);
