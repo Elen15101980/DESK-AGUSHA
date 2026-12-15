@@ -599,6 +599,33 @@ bool hasRealInternetAccess() {
 // =========================================================================
 // БЛОК 6 ИЗ 20: ПОРТАЛ НАСТРОЙКИ WI-FI И ЭКРАН IP (128x64)
 // =========================================================================
+unsigned long configPortalStartTime = 0;
+const unsigned long CONFIG_PORTAL_TIMEOUT_MS = 90000UL; // 1.5 минуты (90 секунд)
+
+void drawConfigPortalScreen(int secLeft) {
+  display.clearDisplay();
+  display.fillRect(0, 0, 128, 12, C_WHITE);
+  u8g2_for_adafruit_gfx.setFont(u8g2_font_6x12_t_cyrillic);
+  u8g2_for_adafruit_gfx.setFontMode(1);
+  u8g2_for_adafruit_gfx.setForegroundColor(C_BG);
+  u8g2_for_adafruit_gfx.setCursor(18, 10);
+  u8g2_for_adafruit_gfx.print("НАСТРОЙКА WI-FI");
+
+  u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
+  u8g2_for_adafruit_gfx.setCursor(2, 23); u8g2_for_adafruit_gfx.print("WiFi: KotoBot-Setup");
+  u8g2_for_adafruit_gfx.setCursor(2, 34); u8g2_for_adafruit_gfx.print("Пароль: 12345678");
+  u8g2_for_adafruit_gfx.setCursor(2, 45); u8g2_for_adafruit_gfx.print("IP: 192.168.4.1");
+
+  display.drawFastHLine(2, 49, 124, C_WHITE);
+  u8g2_for_adafruit_gfx.setCursor(2, 61);
+  if (WiFi.softAPgetStationNum() > 0) {
+    u8g2_for_adafruit_gfx.print("Телефон подключен...");
+  } else {
+    u8g2_for_adafruit_gfx.print("Офлайн: " + String(secLeft) + "с (Тап-сейчас)");
+  }
+  pushFrame();
+}
+
 void handleConfigRoot() {
   String html = F("<!DOCTYPE html><html lang='ru'><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
                   "<title>KotoBot Wi-Fi Setup</title><style>body{font-family:sans-serif;max-width:420px;margin:20px auto;padding:20px;background:#0c1929;color:#e8f4fc;}"
@@ -663,19 +690,8 @@ void startConfigPortal(int netCount) {
   server.onNotFound(handleConfigRoot);
   server.begin();
 
-  display.clearDisplay();
-  display.fillRect(0, 0, 128, 13, C_WHITE);
-  u8g2_for_adafruit_gfx.setFont(u8g2_font_6x12_t_cyrillic);
-  u8g2_for_adafruit_gfx.setFontMode(1);
-  u8g2_for_adafruit_gfx.setForegroundColor(C_BG);
-  u8g2_for_adafruit_gfx.setCursor(18, 10);
-  u8g2_for_adafruit_gfx.print("НАСТРОЙКА WI-FI");
-
-  u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
-  u8g2_for_adafruit_gfx.setCursor(2, 26); u8g2_for_adafruit_gfx.print("WiFi: KotoBot-Setup");
-  u8g2_for_adafruit_gfx.setCursor(2, 40); u8g2_for_adafruit_gfx.print("Пароль: 12345678");
-  u8g2_for_adafruit_gfx.setCursor(2, 56); u8g2_for_adafruit_gfx.print("IP: 192.168.4.1");
-  pushFrame();
+  configPortalStartTime = millis();
+  drawConfigPortalScreen(CONFIG_PORTAL_TIMEOUT_MS / 1000);
 }
 
 bool smartConnectWiFi(bool silentBackground) {
@@ -747,9 +763,19 @@ bool smartConnectWiFi(bool silentBackground) {
     delay(150);
   }
 
-  if (silentBackground) {
+  if (silentBackground || !wifiSsid.isEmpty()) {
     isOfflineMode = true;
     WiFi.mode(WIFI_OFF);
+    if (!silentBackground) {
+      display.clearDisplay();
+      u8g2_for_adafruit_gfx.setFont(u8g2_font_6x12_t_cyrillic);
+      u8g2_for_adafruit_gfx.setFontMode(1);
+      u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
+      u8g2_for_adafruit_gfx.setCursor(16, 36);
+      u8g2_for_adafruit_gfx.print("Автономный режим");
+      pushFrame();
+      delay(800);
+    }
     return false;
   }
   startConfigPortal(n);
@@ -785,6 +811,7 @@ void showWebAppAddressScreen() {
   delay(3500);
 }
 // === КОНЕЦ БЛОКА 6 ===
+
 // =========================================================================
 // БЛОК 7 ИЗ 20: ПОГОДА, ВОЗДУХ, МАГНИТНЫЕ БУРИ И КУРСЫ ЦБ РФ (ПО ЗАПРОСУ)
 // =========================================================================
@@ -5801,6 +5828,28 @@ void loop() {
     server.handleClient();
   }
   if (inConfigMode) {
+    static int lastSecShown = -1;
+    static int lastClientCount = -1;
+    unsigned long elapsed = millis() - configPortalStartTime;
+    int clients = WiFi.softAPgetStationNum();
+    int secLeft = (elapsed < CONFIG_PORTAL_TIMEOUT_MS) ? ((CONFIG_PORTAL_TIMEOUT_MS - elapsed) / 1000) : 0;
+
+    if (secLeft != lastSecShown || clients != lastClientCount) {
+      lastSecShown = secLeft;
+      lastClientCount = clients;
+      drawConfigPortalScreen(secLeft);
+    }
+
+    if ((clients == 0 && elapsed >= CONFIG_PORTAL_TIMEOUT_MS) || digitalRead(TOUCH_PIN) == HIGH) {
+      inConfigMode = false;
+      isOfflineMode = true;
+      WiFi.softAPdisconnect(true);
+      WiFi.mode(WIFI_OFF);
+      aiThought = getOfflineThoughtByIdx(getNextUniqueThoughtIdx());
+      lastUserInteraction = millis();
+      lastRandomMood = millis();
+      playHappySound();
+    }
     delay(5);
     return;
   }
