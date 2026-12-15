@@ -218,9 +218,20 @@ const unsigned char magic_icons[9][8] PROGMEM = {
 // КОНЕЦ БЛОКА 2 ИЗ 25
 // =========================================================================
 // =========================================================================
-// НАЧАЛО БЛОКА 3 ИЗ 25: БУЗЕР (КАНАЛ 1), НОЧНОЙ РЕЖИМ И 15 МЕЛОДИЙ
+// НАЧАЛО БЛОКА 3 ИЗ 25: БУЗЕР (НЕБЛОКИРУЮЩИЙ ПЛЕЕР) И 15 МЕЛОДИЙ
 // =========================================================================
 bool soundMuted = false;
+
+struct SoundNote {
+  uint16_t freq;
+  uint16_t dur;
+};
+
+#define MAX_SOUND_QUEUE 32
+SoundNote soundQueue[MAX_SOUND_QUEUE];
+int sqHead = 0, sqTail = 0;
+unsigned long sqNoteEndTime = 0;
+bool sqIsPause = false;
 
 bool isSilentNightTime() {
   struct tm t;
@@ -236,36 +247,76 @@ bool isSilentNightTime() {
   return (currentMinutes >= silentStart || currentMinutes < silentEnd);
 }
 
-void playNote(int freq, int dur) {
-  if (soundMuted || isSilentNightTime()) return;
-  if (freq <= 0) {
-    ledcWriteTone(1, 0);
-    delay(dur);
-    return;
-  }
-  ledcWriteTone(1, freq);
-  delay(dur);
+void clearSoundQueue() {
+  sqHead = 0;
+  sqTail = 0;
+  sqNoteEndTime = 0;
+  sqIsPause = false;
   ledcWriteTone(1, 0);
-  delay((int)(dur * 0.15f));
 }
 
-void playHappySound()    { playNote(1046, 70); playNote(1319, 200); }
-void playLevelUpMelody() { int n[] = { 1319, 1568, 2637, 2093, 2349, 3136 }; for (int i = 0; i < 6; i++) playNote(n[i], 60); }
-void playSecretMelody()  { int n[] = { 1568, 1480, 1245, 880, 831, 1319, 1661, 2093 }; for (int i = 0; i < 8; i++) playNote(n[i], 65); }
-void playMusicMelody()   { int n[] = { 523, 659, 784, 1047, 784, 1047 }; for (int i = 0; i < 6; i++) playNote(n[i], 60); }
-void playHourlyMelody()  { playNote(659, 140); playNote(523, 140); playNote(587, 140); playNote(392, 260); }
-void playTapSound()      { playNote(900, 28); }
-void playR2D2Sound()     { int n[] = { 1800, 2400, 1400, 2900, 1600, 2200, 3100 }; for (int i = 0; i < 7; i++) playNote(n[i], 40); }
-void playBatmanMelody()  { int n[] = { 294, 294, 277, 277, 262, 262, 277, 277, 294 }; int d[] = { 85, 85, 85, 85, 85, 85, 85, 85, 220 }; for (int i = 0; i < 9; i++) playNote(n[i], d[i]); }
-void playPiratesMelody() { int n[] = { 330, 392, 440, 440, 440, 494, 523, 523 }; int d[] = { 75, 75, 120, 120, 75, 75, 120, 170 }; for (int i = 0; i < 8; i++) playNote(n[i], d[i]); }
-void playPacmanMelody()  { int n[] = { 494, 1046, 740, 622, 1046, 740, 622 }; int d[] = { 70, 70, 70, 70, 45, 85, 150 }; for (int i = 0; i < 7; i++) playNote(n[i], d[i]); }
-void playTetrisMelody()  { int n[] = { 659, 494, 523, 587, 523, 494, 440 }; int d[] = { 120, 70, 70, 120, 70, 70, 150 }; for (int i = 0; i < 7; i++) playNote(n[i], d[i]); }
-void playMarioMelody()   { int n[] = { 659, 659, 0, 659, 0, 523, 659, 784, 392 }; int d[] = { 80, 80, 60, 80, 60, 80, 110, 160, 180 }; for (int i = 0; i < 9; i++) playNote(n[i], d[i]); }
-void playImperialMarch() { int n[] = { 440, 440, 440, 349, 523, 440, 349, 523, 440 }; int d[] = { 170, 170, 170, 120, 55, 170, 120, 55, 260 }; for (int i = 0; i < 9; i++) playNote(n[i], d[i]); }
-void playHarryPotter()   { int n[] = { 494, 659, 784, 740, 659, 988, 880, 740 }; int d[] = { 100, 150, 75, 100, 180, 100, 220, 220 }; for (int i = 0; i < 8; i++) playNote(n[i], d[i]); }
-void playKuznechik()     { int n[] = { 440, 330, 440, 330, 440, 415, 415, 0, 415, 330, 415, 330, 415, 440 }; int d[] = { 90, 90, 90, 90, 90, 90, 130, 40, 90, 90, 90, 90, 90, 180 }; for (int i = 0; i < 14; i++) playNote(n[i], d[i]); }
-void playYolochka()      { int n[] = { 392, 659, 659, 587, 659, 523, 392, 392, 392, 659, 659, 698, 880, 784 }; int d[] = { 110, 110, 110, 110, 110, 110, 140, 90, 110, 110, 110, 110, 110, 220 }; for (int i = 0; i < 14; i++) playNote(n[i], d[i]); }
-void playNokiaTune()     { int n[] = { 1319, 1175, 740, 831, 1109, 988, 587, 659, 988, 880, 554, 659, 880 }; int d[] = { 70, 70, 130, 130, 70, 70, 130, 130, 70, 70, 130, 130, 240 }; for (int i = 0; i < 13; i++) playNote(n[i], d[i]); }
+void playNote(int freq, int dur) {
+  if (soundMuted || isSilentNightTime()) return;
+  int nextTail = (sqTail + 1) % MAX_SOUND_QUEUE;
+  if (nextTail == sqHead) return; // Очередь заполнена
+  soundQueue[sqTail] = { (uint16_t)max(0, freq), (uint16_t)max(1, dur) };
+  sqTail = nextTail;
+}
+
+void updateSoundPlayer() {
+  if (soundMuted || isSilentNightTime()) {
+    if (sqHead != sqTail || sqNoteEndTime != 0) clearSoundQueue();
+    return;
+  }
+  unsigned long now = millis();
+  if (sqNoteEndTime != 0 && now < sqNoteEndTime) return;
+
+  if (!sqIsPause && sqNoteEndTime != 0) {
+    // Делаем короткую паузу (15% от длительности) между нотами для чёткости
+    ledcWriteTone(1, 0);
+    sqIsPause = true;
+    sqNoteEndTime = now + 15;
+    return;
+  }
+
+  sqIsPause = false;
+  if (sqHead == sqTail) {
+    sqNoteEndTime = 0;
+    ledcWriteTone(1, 0);
+    return;
+  }
+
+  SoundNote n = soundQueue[sqHead];
+  sqHead = (sqHead + 1) % MAX_SOUND_QUEUE;
+  ledcWriteTone(1, n.freq);
+  sqNoteEndTime = now + n.dur;
+}
+
+void playMelodyArr(const int* freqs, const int* durs, int count, int defaultDur = 60) {
+  clearSoundQueue(); // Новая мелодия прерывает старую, чтобы звуки не наслаивались
+  for (int i = 0; i < count; i++) {
+    playNote(freqs[i], durs ? durs[i] : defaultDur);
+  }
+}
+
+void playHappySound()    { clearSoundQueue(); playNote(1046, 70); playNote(1319, 200); }
+void playHourlyMelody()  { clearSoundQueue(); playNote(659, 140); playNote(523, 140); playNote(587, 140); playNote(392, 260); }
+void playTapSound()      { if (sqHead == sqTail) playNote(900, 28); }
+
+void playLevelUpMelody() { const int n[] = { 1319, 1568, 2637, 2093, 2349, 3136 }; playMelodyArr(n, nullptr, 6, 60); }
+void playSecretMelody()  { const int n[] = { 1568, 1480, 1245, 880, 831, 1319, 1661, 2093 }; playMelodyArr(n, nullptr, 8, 65); }
+void playMusicMelody()   { const int n[] = { 523, 659, 784, 1047, 784, 1047 }; playMelodyArr(n, nullptr, 6, 60); }
+void playR2D2Sound()     { const int n[] = { 1800, 2400, 1400, 2900, 1600, 2200, 3100 }; playMelodyArr(n, nullptr, 7, 40); }
+void playBatmanMelody()  { const int n[] = { 294, 294, 277, 277, 262, 262, 277, 277, 294 }; const int d[] = { 85, 85, 85, 85, 85, 85, 85, 85, 220 }; playMelodyArr(n, d, 9); }
+void playPiratesMelody() { const int n[] = { 330, 392, 440, 440, 440, 494, 523, 523 }; const int d[] = { 75, 75, 120, 120, 75, 75, 120, 170 }; playMelodyArr(n, d, 8); }
+void playPacmanMelody()  { const int n[] = { 494, 1046, 740, 622, 1046, 740, 622 }; const int d[] = { 70, 70, 70, 70, 45, 85, 150 }; playMelodyArr(n, d, 7); }
+void playTetrisMelody()  { const int n[] = { 659, 494, 523, 587, 523, 494, 440 }; const int d[] = { 120, 70, 70, 120, 70, 70, 150 }; playMelodyArr(n, d, 7); }
+void playMarioMelody()   { const int n[] = { 659, 659, 0, 659, 0, 523, 659, 784, 392 }; const int d[] = { 80, 80, 60, 80, 60, 80, 110, 160, 180 }; playMelodyArr(n, d, 9); }
+void playImperialMarch() { const int n[] = { 440, 440, 440, 349, 523, 440, 349, 523, 440 }; const int d[] = { 170, 170, 170, 120, 55, 170, 120, 55, 260 }; playMelodyArr(n, d, 9); }
+void playHarryPotter()   { const int n[] = { 494, 659, 784, 740, 659, 988, 880, 740 }; const int d[] = { 100, 150, 75, 100, 180, 100, 220, 220 }; playMelodyArr(n, d, 8); }
+void playKuznechik()     { const int n[] = { 440, 330, 440, 330, 440, 415, 415, 0, 415, 330, 415, 330, 415, 440 }; const int d[] = { 90, 90, 90, 90, 90, 90, 130, 40, 90, 90, 90, 90, 90, 180 }; playMelodyArr(n, d, 14); }
+void playYolochka()      { const int n[] = { 392, 659, 659, 587, 659, 523, 392, 392, 392, 659, 659, 698, 880, 784 }; const int d[] = { 110, 110, 110, 110, 110, 110, 140, 90, 110, 110, 110, 110, 110, 220 }; playMelodyArr(n, d, 14); }
+void playNokiaTune()     { const int n[] = { 1319, 1175, 740, 831, 1109, 988, 587, 659, 988, 880, 554, 659, 880 }; const int d[] = { 70, 70, 130, 130, 70, 70, 130, 130, 70, 70, 130, 130, 240 }; playMelodyArr(n, d, 13); }
 
 void playRandomMelody() {
   int r = random(0, 15);
@@ -288,6 +339,7 @@ void playRandomMelody() {
 // =========================================================================
 // КОНЕЦ БЛОКА 3 ИЗ 25
 // =========================================================================
+
 // =========================================================================
 // НАЧАЛО БЛОКА 4 ИЗ 25: 8 ХАРАКТЕРОВ (80 ГЛАЗ/МОРДОЧЕК) И 20 ЭКРАНОВ
 // =========================================================================
@@ -1838,7 +1890,8 @@ bool inConfigMode = false;
 String scannedNetworksHtml = "";
 
 String htmlEscape(const String& s) {
-  String out = "";
+  String out;
+  out.reserve(s.length() + 16);
   for (size_t i = 0; i < s.length(); i++) {
     char c = s[i];
     if (c == '&') out += "&amp;";
@@ -1849,6 +1902,7 @@ String htmlEscape(const String& s) {
   }
   return out;
 }
+
 
 bool isLikelyCaptiveSsid(String ssid) {
   ssid.toLowerCase();
@@ -2276,8 +2330,8 @@ void getWeatherAndForecast() {
   String payload = fastHttpsGet(url, 8000);
   if (payload.length() >= 50) {
     JSONVar data = JSON.parse(payload);
-    if (JSON.typeof(data) != "undefined") {
-      if (JSON.typeof(data["current"]) == "object") {
+    if (JSON.typeof_(data) != "undefined") {
+      if (JSON.typeof_(data["current"]) == "object") {
         JSONVar cur = data["current"];
         temperature  = (double)cur["temperature_2m"];
         feelsLike    = (double)cur["apparent_temperature"];
@@ -2295,9 +2349,9 @@ void getWeatherAndForecast() {
       setenv("TZ", tzString.c_str(), 1); tzset();
       localtime_r(&now, &t);
       const char* days[] = { "Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб" };
-      if (JSON.typeof(data["daily"]) == "object") {
+      if (JSON.typeof_(data["daily"]) == "object") {
         JSONVar daily = data["daily"];
-        if (JSON.typeof(daily["temperature_2m_max"]) == "array" && JSON.typeof(daily["weather_code"]) == "array") {
+        if (JSON.typeof_(daily["temperature_2m_max"]) == "array" && JSON.typeof_(daily["weather_code"]) == "array") {
           int maxDays = min(3, daily["temperature_2m_max"].length());
           for (int i = 0; i < maxDays; i++) {
             fcast[i].temp = (int)round((double)daily["temperature_2m_max"][i]);
@@ -2335,13 +2389,13 @@ void fetchCurrencyRates() {
 // =========================================================================
 String parseApiErrorMessage(const String& payload, int httpCode) {
   JSONVar errObj = JSON.parse(payload);
-  if (JSON.typeof(errObj) != "undefined") {
-    if (JSON.typeof(errObj["error"]) == "object" && JSON.typeof(errObj["error"]["message"]) == "string") {
+  if (JSON.typeof_(errObj) != "undefined") {
+    if (JSON.typeof_(errObj["error"]) == "object" && JSON.typeof_(errObj["error"]["message"]) == "string") {
       String msg = (const char*)errObj["error"]["message"];
       if (msg.length() > 90) msg = msg.substring(0, 90) + "...";
       return "HTTP " + String(httpCode) + ": " + msg;
     }
-    if (JSON.typeof(errObj["message"]) == "string") {
+    if (JSON.typeof_(errObj["message"]) == "string") {
       String msg = (const char*)errObj["message"];
       if (msg.length() > 90) msg = msg.substring(0, 90) + "...";
       return "HTTP " + String(httpCode) + ": " + msg;
@@ -2389,7 +2443,7 @@ bool refreshGigaChatToken(int timeoutMs) {
 
     if (code == 200) {
       JSONVar resp = JSON.parse(payload);
-      if (JSON.typeof(resp["access_token"]) == "string") {
+      if (JSON.typeof_(resp["access_token"]) == "string") {
         gigaAccessToken = (const char*)resp["access_token"];
         gigaTokenExpires = millis() + 25UL * 60UL * 1000UL;
         lastAiError = "";
@@ -2470,9 +2524,9 @@ String askAiAssistant(String prompt, int timeoutMs, bool bypassCooldown = false,
 
     if (code == 200) {
       JSONVar resp = JSON.parse(payload);
-      if (JSON.typeof(resp["choices"]) == "array" && resp["choices"].length() > 0) {
+      if (JSON.typeof_(resp["choices"]) == "array" && resp["choices"].length() > 0) {
         String result = "";
-        if (JSON.typeof(resp["choices"][0]["message"]["content"]) == "string") {
+        if (JSON.typeof_(resp["choices"][0]["message"]["content"]) == "string") {
           result = (const char*)resp["choices"][0]["message"]["content"];
         }
         int tStart = result.indexOf("<think>");
@@ -8225,12 +8279,12 @@ void runColorSaverMario() {
     if (ents[i].type == 1) {
       display.fillRoundRect(sx, 190, 16, 10, 4, C_ORANGE);
       display.fillRect(sx + 3, 200, 10, 6, C_YELLOW);
-      display.fillPixel(sx + 5, 194, C_BG);
-      display.fillPixel(sx + 10, 194, C_BG);
+      display.drawPixel(sx + 5, 194, C_BG);
+      display.drawPixel(sx + 10, 194, C_BG);
     } else if (ents[i].type == 2) {
       if (ents[i].state == 0) {
         display.fillRoundRect(sx + 8, 182, 8, 8, 3, C_YELLOW);
-        display.fillPixel(sx + 10, 184, C_BG);
+        display.drawPixel(sx + 10, 184, C_BG);
       }
       display.fillRoundRect(sx, 190, 16, 12, 4, C_GREEN);
       display.drawFastHLine(sx + 2, 196, 12, C_WHITE);
@@ -8243,8 +8297,8 @@ void runColorSaverMario() {
         int py = 180 - plantH;
         display.fillRect(sx + 9, py + 6, 4, plantH, C_GREEN);
         display.fillRoundRect(sx + 4, py, 14, 10, 4, C_RED);
-        display.fillPixel(sx + 7, py + 3, C_WHITE);
-        display.fillPixel(sx + 13, py + 4, C_WHITE);
+        display.drawPixel(sx + 7, py + 3, C_WHITE);
+        display.drawPixel(sx + 13, py + 4, C_WHITE);
         display.drawFastHLine(sx + 5, py + 5, 12, C_WHITE);
       }
       display.fillRect(sx + 2, 186, 18, 20, C_GREEN);
@@ -9240,14 +9294,19 @@ void handleSaveCity() {
 void handleScanWifi() {
   server.sendHeader("Connection", "close");
   int n = WiFi.scanNetworks();
-  String opts = "<option value=''>-- Выберите сеть (" + String(max(0, n)) + ") --</option>";
+  String opts;
+  opts.reserve(max(1, n) * 64 + 64);
+  opts = "<option value=''>-- Выберите сеть (" + String(max(0, n)) + ") --</option>";
   for (int i = 0; i < n; i++) {
     String s = WiFi.SSID(i);
-    if (s.length() > 0) opts += "<option value='" + htmlEscape(s) + "'>" + htmlEscape(s) + " (" + String(WiFi.RSSI(i)) + " dBm)</option>";
+    if (s.length() > 0) {
+      opts += "<option value='" + htmlEscape(s) + "'>" + htmlEscape(s) + " (" + String(WiFi.RSSI(i)) + " dBm)</option>";
+    }
   }
   WiFi.scanDelete();
   server.send(200, "text/html; charset=utf-8", opts);
 }
+
 
 void handleSaveWifi() {
   server.sendHeader("Connection", "close");
@@ -9448,12 +9507,12 @@ void handleTripleTapAction() {
     triggerFortuneCookie();
   } else {
     currentPage = 0;
-    int nextPers = getNextUniqueCharacter();
-    startUniqueCharacterCycle(nextPers);
+    startUniqueCharacterCycle(-1);
     savePreferences();
     playHappySound();
   }
 }
+
 // =========================================================================
 // КОНЕЦ БЛОКА 25.4А ИЗ 25
 // =========================================================================
@@ -9488,8 +9547,10 @@ void handleTouchButton() {
     isSuperLongHandled = false;
   }
 
+  // Сверхдолгое удержание (4 сек) — сразу показываем IP веб-пульта
   if (pinState && !isSuperLongHandled && (now - touchDownTime >= 4000UL)) {
     isSuperLongHandled = true;
+    longPressHandled = true;
     tapCount = 0;
     lastActivity = now;
     lastUserInteraction = now;
@@ -9499,49 +9560,44 @@ void handleTouchButton() {
     showWebAppAddressScreen();
   }
 
-  if (pinState && !longPressHandled && (now - touchDownTime >= 800UL)) {
-    longPressHandled = true;
-    tapCount = 0;
-    lastActivity = now;
-    lastUserInteraction = now;
-
-    if (showingWebAddress) {
-      showingWebAddress = false;
-      playTapSound();
-      prevStableState = pinState;
-      return;
-    }
-
-    if (isAsleep) {
-      isAsleep = false;
-      currentPage = 0;
-      triggerNextUniqueMoodAndChar();
-      playHappySound();
-      prevStableState = pinState;
-      return;
-    }
-
-    currentPage = (currentPage + 1) % TOTAL_PAGES;
-    initPageOnEnter(currentPage, now);
-    playTapSound();
-  }
-
+  // Отпускание кнопки
   if (!pinState && prevStableState) {
-    bool wasTap = !longPressHandled && !isSuperLongHandled && (now - touchDownTime >= 45);
-    if (isAsleep) {
-      if (wasTap) {
+    unsigned long holdDuration = now - touchDownTime;
+
+    if (!isSuperLongHandled && holdDuration >= 800UL) {
+      // Длинное нажатие (0.8..3.9 сек) — листаем экран вперёд
+      tapCount = 0;
+      lastActivity = now;
+      lastUserInteraction = now;
+
+      if (showingWebAddress) {
+        showingWebAddress = false;
+        playTapSound();
+      } else if (isAsleep) {
+        isAsleep = false;
+        currentPage = 0;
+        triggerNextUniqueMoodAndChar();
+        playHappySound();
+      } else {
+        currentPage = (currentPage + 1) % TOTAL_PAGES;
+        initPageOnEnter(currentPage, now);
+        playTapSound();
+      }
+    } else if (!isSuperLongHandled && holdDuration >= 45UL) {
+      // Короткий тап
+      if (isAsleep) {
         isAsleep = false;
         currentPage = 0;
         triggerNextUniqueMoodAndChar();
         lastActivity = now;
         lastUserInteraction = now;
         playTapSound();
+      } else {
+        tapCount++;
+        lastTapReleaseTime = now;
+        lastActivity = now;
+        lastUserInteraction = now;
       }
-    } else if (wasTap) {
-      tapCount++;
-      lastTapReleaseTime = now;
-      lastActivity = now;
-      lastUserInteraction = now;
     }
   }
 
@@ -9561,6 +9617,7 @@ void handleTouchButton() {
   }
   prevStableState = pinState;
 }
+
 
 void setup() {
   Serial.begin(115200);
