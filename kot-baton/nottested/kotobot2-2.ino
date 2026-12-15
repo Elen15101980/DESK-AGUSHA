@@ -6196,7 +6196,8 @@ void loop() {
     }
   }
 
-  unsigned long saverThreshold = isMagicTrickPage ? 180000UL : SCREENSAVER_IDLE_MS;
+   unsigned long saverThreshold = (currentPage == 0) ? 570000UL : (isMagicTrickPage ? 180000UL : SCREENSAVER_IDLE_MS);
+
   if (!autoScreensaverActive && currentPage != 3 && currentPage != 8 && idleElapsed > saverThreshold) {
     autoScreensaverActive = true;
     lastScreensaverSwitch = now;
