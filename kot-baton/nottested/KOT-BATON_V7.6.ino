@@ -3930,8 +3930,7 @@ void drawCoinPage() {
 // КОНЕЦ БЛОКА 18.1 ИЗ 25
 // =========================================================================
 
-Вот Блок 18.2 из 25:
-cpp
+
 // =========================================================================
 // НАЧАЛО БЛОКА 18.2 ИЗ 25: ЭКРАН 14 (МНОГОГРАННИКИ D12/D20 И ПЕЧЕНЬКА СУДЬБЫ)
 // =========================================================================
@@ -6263,7 +6262,8 @@ const uint8_t spr_carpet[9][22] PROGMEM = {
   {0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}
 };
 
-const uint8_t spr_palm[22][18] PROGMEM = {
+const uint8_t spr_palm[22][19] PROGMEM = {
+
   {0,0,0,0,1,1,1,0,0,0,0,1,1,1,0,0,0,0},
   {0,0,1,1,12,12,12,1,1,1,1,12,12,12,1,1,0,0},
   {0,1,12,12,13,12,12,12,1,12,12,12,13,12,12,1,0,0},
@@ -6288,8 +6288,9 @@ const uint8_t spr_palm[22][18] PROGMEM = {
   {0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}
 };
 
-// 16-bit пиксельный шатёр бедуинов для вечернего привала (22x13)
-const uint8_t spr_desert_tent[13][22] PROGMEM = {
+/// 16-bit пиксельный шатёр бедуинов для вечернего привала (22x13)
+const uint8_t spr_desert_tent[13][23] PROGMEM = {
+
   {0,0,0,0,0,0,0,0,0,0,1,1,0,0,0,0,0,0,0,0,0,0},
   {0,0,0,0,0,0,0,0,0,1,7,7,1,0,0,0,0,0,0,0,0,0},
   {0,0,0,0,0,0,0,0,1,5,5,5,5,1,0,0,0,0,0,0,0,0},
@@ -6300,10 +6301,12 @@ const uint8_t spr_desert_tent[13][22] PROGMEM = {
   {0,0,0,1,5,6,6,5,1,7,6,6,7,1,5,6,6,5,1,0,0,0},
   {0,0,1,5,5,5,5,5,1,7,7,7,7,1,5,5,5,5,5,1,0,0},
   {0,1,5,6,6,6,6,5,1,7,7,7,7,1,5,6,6,6,6,5,1,0},
-  {1,5,5,5,5,5,5,5,1,7,7,7,7,1,5,5,5,5,5,5,5,1},
+  {1,5,5,5,5,5,5,1,7,7,7,7,1,5,5,5,5,5,5,5,1},
+
   {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1},
   {0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}
 };
+
 // =========================================================================
 // НАЧАЛО БЛОКА 22.5А (ЧАСТЬ 2) ИЗ 25: ОТРИСОВКА БИОМА 6 (ПУСТЫНЯ, V7.6)
 // =========================================================================
@@ -6584,6 +6587,7 @@ const uint8_t spr_cow[2][14][22] PROGMEM = {
     {1,2,2,1,0,0,0,0,0,0,0,0,0,0,0,1,2,2,1,0,0,0,0},{1,4,4,1,0,0,0,0,0,0,0,0,0,0,0,1,4,4,1,0,0,0,0},
     {1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,0,0,0,0},{0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}
   }
+
 };
 
 const uint8_t spr_cow_sleep[10][22] PROGMEM = {
@@ -7907,6 +7911,120 @@ void drawSeaBattlePage() {
 // =========================================================================
 // НАЧАЛО БЛОКА 24.1 (ЧАСТЬ 1) ИЗ 25: ВЕБ-ПУЛЬТ УПРАВЛЕНИЯ (HTML/CSS)
 // =========================================================================
+// =========================================================================
+// ПАТЧ СОВМЕСТИМОСТИ V7.6: НЕДОСТАЮЩИЕ ПЕРЕМЕННЫЕ И СЛУЖЕБНЫЕ ФУНКЦИИ
+// =========================================================================
+
+// Ключи ИИ-провайдеров
+String aiKeyZai = "";
+String aiKeyDeepSeek = "";
+String aiKeyQwen = "";
+String aiKeyGigaChat = "";
+
+// Состояние экрана, блокировки и звука (синхронизация имён с блоками 1-23)
+bool isHighBrightness = true;
+bool showWebIpScreen = false;
+unsigned long webIpScreenUntil = 0;
+
+#define isMuted soundMuted
+#define isTouchLocked isLocked
+
+// Таймеры фоновых процессов
+unsigned long lastWeatherUpdate = 0;
+unsigned long lastReconnectAttempt = 0;
+const unsigned long WEATHER_INTERVAL = 1800000UL;   // 30 минут
+const unsigned long RECONNECT_INTERVAL = 60000UL;   // 1 минута
+const unsigned long SLEEP_TIMEOUT_MS = 180000UL;    // 3 минуты до сна глаз
+
+// Переменные сенсорной кнопки TTP223 и физики глаз
+bool touchDown = false;
+unsigned long touchPressStart = 0;
+bool longPressTriggered = false;
+int tapCount = 0;
+unsigned long lastTapReleaseTime = 0;
+const unsigned long LONG_PRESS_MS = 900UL;
+const unsigned long TAP_WINDOW_MS = 320UL;
+
+float blinkPhase = 0.0f;
+unsigned long nextSaccadeTime = 0;
+
+// Уникальный перебор характеров и эмоций (тройной тап / автосмена)
+int charBag[TOTAL_CHARS];
+int charBagPos = 99;
+int lastCharShown = -1;
+
+void triggerNextUniqueMoodAndChar() {
+  if (charBagPos >= TOTAL_CHARS) {
+    for (int i = 0; i < TOTAL_CHARS; i++) charBag[i] = i;
+    for (int i = TOTAL_CHARS - 1; i > 0; i--) {
+      int j = random(0, i + 1);
+      int tmp = charBag[i]; charBag[i] = charBag[j]; charBag[j] = tmp;
+    }
+    if (charBag[0] == lastCharShown && TOTAL_CHARS > 1) {
+      int tmp = charBag[0]; charBag[0] = charBag[TOTAL_CHARS - 1]; charBag[TOTAL_CHARS - 1] = tmp;
+    }
+    charBagPos = 0;
+  }
+  lastCharShown = charBag[charBagPos++];
+  applyMood(lastCharShown, random(0, 10));
+}
+
+// Подсветка (ШИМ канал 2 на TFT_BLK)
+void setupBacklight() {
+  ledcSetup(2, 5000, 8);
+  ledcAttachPin(TFT_BLK, 2);
+}
+
+void setBacklight(uint8_t duty) {
+  ledcWrite(2, duty);
+}
+
+// Чтение сенсора TTP223 (HIGH при касании)
+bool isTouchActive() {
+  return digitalRead(TOUCH_PIN) == HIGH;
+}
+
+// Обёртка для неблокирующего плеера и мелодия запуска
+void updateSound() {
+  updateSoundPlayer();
+}
+
+void playStartupMelody() {
+  const int n[] = { 523, 659, 784, 1047 };
+  const int d[] = { 65, 65, 65, 160 };
+  playMelodyArr(n, d, 4);
+}
+
+// Применение часового пояса POSIX
+void applyTimezoneNow() {
+  configTzTime(tzString.c_str(), "pool.ntp.org", "time.nist.gov", "google.com");
+}
+
+// Всплывающие уведомления (Toast) поверх любого экрана
+String toastText = "";
+uint16_t toastColor = C_CYAN;
+unsigned long toastUntil = 0;
+
+void showToast(const String& msg, uint16_t col = C_CYAN, unsigned long durMs = 1600UL) {
+  toastText = msg;
+  toastColor = col;
+  toastUntil = millis() + durMs;
+}
+
+void drawToastOverlay() {
+  if (toastText.isEmpty() || millis() > toastUntil) return;
+  u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
+  int tw = u8g2_for_adafruit_gfx.getUTF8Width(toastText.c_str());
+  int boxW = constrain(tw + 20, 90, 232);
+  int boxX = (240 - boxW) / 2;
+  int boxY = 196;
+  display.fillRoundRect(boxX, boxY, boxW, 28, 8, C_DARK_CARD);
+  display.drawRoundRect(boxX, boxY, boxW, 28, 8, toastColor);
+  u8g2_for_adafruit_gfx.setForegroundColor(toastColor);
+  u8g2_for_adafruit_gfx.setCursor((240 - tw) / 2, boxY + 19);
+  u8g2_for_adafruit_gfx.print(toastText);
+}
+
 const char INDEX_HTML[] PROGMEM = R"rawliteral(
 <!DOCTYPE html>
 <html lang="ru">
@@ -8804,16 +8922,22 @@ void setup() {
   setupBacklight();
   setBacklight(255);
 
-  ledcSetup(0, 2000, 8);
-  ledcAttachPin(BUZZER_PIN, 0);
-  ledcWrite(0, 0);
+    // Бузер на ШИМ-канале 1 (как в playNote из Блока 3)
+  ledcSetup(1, 2000, 8);
+  ledcAttachPin(BUZZER_PIN, 1);
+  ledcWrite(1, 0);
 
-  display.init(240, 240);
-  display.setRotation(0);
+  // Аппаратный SPI и инициализация физического экрана ST7789
+  SPI.begin(TFT_SCLK, -1, TFT_MOSI, TFT_CS);
+  tft.init(240, 240, SPI_MODE3);
+  tft.setRotation(0);
+  tft.setSPISpeed(40000000);
+
   display.fillScreen(C_BG);
   u8g2_for_adafruit_gfx.begin(display);
   u8g2_for_adafruit_gfx.setFontMode(1);
   pushFrame();
+
 
   prefs.begin("kotbaton", true);
   wifiSsid      = prefs.getString("wifi_ssid", "");
