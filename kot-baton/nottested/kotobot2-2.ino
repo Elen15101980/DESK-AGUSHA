@@ -876,7 +876,7 @@ String fastHttpsGet(const String& url, int timeoutMs = 8000) {
   if (ESP.getMaxAllocHeap() < 12000) return "";
   stopBuzzerTone();
   WiFiClientSecure client;
-  client.setBufferSizes(4096, 1024);
+  
   client.setInsecure();
   client.setTimeout(timeoutMs / 1000);
   client.setHandshakeTimeout(timeoutMs / 1000);
@@ -1076,7 +1076,7 @@ bool refreshGigaChatToken(int timeoutMs) {
 
   stopBuzzerTone();
   WiFiClientSecure client;
-  client.setBufferSizes(4096, 1024);
+  
   client.setInsecure();
   client.setTimeout(12);
   client.setHandshakeTimeout(12);
@@ -1161,7 +1161,7 @@ String askAiAssistant(String prompt, int timeoutMs, bool bypassCooldown = false,
   }
 
   WiFiClientSecure client;
-  client.setBufferSizes(4096, 1024);
+  
   client.setInsecure();
   client.setTimeout(safeTimeout / 1000);
   client.setHandshakeTimeout(20);
@@ -2978,7 +2978,7 @@ void drawPostcardSummerAutumn(int step, bool isNight, unsigned long now) {
   if (postcardSeason == 2) {
     // --- ЛЕТО ---
     if (postcardStory == 0) {
-      // Сюжет 0: Пальма слева (X=16) и яхта справа (X=68..106) — без пересечений
+      // Сюжет 0: Пальма слева (X=16) и яхта справа (X=68..106)
       display.drawLine(15, 52, 19, 32, C_WHITE);
       display.drawLine(16, 52, 20, 32, C_WHITE);
       if (step >= 56) {
@@ -3046,29 +3046,37 @@ void drawPostcardSummerAutumn(int step, bool isNight, unsigned long now) {
   } else {
     // --- ОСЕНЬ ---
     if (postcardStory == 0) {
-      // Сюжет 0: Белый гриб слева (X=14..34) и ёжик правее (X=54..112)
+      // Сюжет 0: Белый гриб слева (X=22) и ёжик с яблочком бежит навстречу (X=96 -> 46)
       if (step >= 48) {
-        display.fillRect(14, 34, 21, 19, C_BG);
-        display.drawRoundRect(21, 43, 7, 10, 2, C_WHITE);
-        display.fillTriangle(14, 44, 34, 44, 24, 35, C_WHITE);
-        display.drawFastHLine(16, 44, 16, C_BG);
-        display.drawLine(19, 53, 17, 49, C_WHITE);
-        display.drawLine(29, 53, 31, 49, C_WHITE);
+        display.fillRect(10, 34, 24, 19, C_BG);
+        display.drawRoundRect(19, 44, 6, 9, 2, C_WHITE);
+        display.fillTriangle(12, 44, 32, 44, 22, 35, C_WHITE);
+        display.drawFastHLine(14, 44, 16, C_BG);
+        display.drawLine(14, 53, 12, 49, C_WHITE);
+        display.drawLine(30, 53, 32, 49, C_WHITE);
       }
       if (step >= 64) {
-        int hx = constrain(54 + (int)((elapsed - 6400UL) / 240UL), 54, 112);
-        int stepBob = ((elapsed / 140) % 2);
-        display.fillRect(hx - 9, 44, 21, 13, C_BG);
-        display.fillCircle(hx, 52 - stepBob, 6, C_WHITE);
-        display.fillRect(hx - 8, 54, 18, 5, C_BG);
-        display.drawFastHLine(hx - 7, 54, 17, C_WHITE);
-        for (int sp = -5; sp <= 3; sp += 3) {
-          display.drawLine(hx + sp, 46 - stepBob, hx + sp - 2, 43 - stepBob, C_WHITE);
-        }
-        display.fillCircle(hx - 1, 44 - stepBob, 2, C_WHITE);
-        display.fillTriangle(hx + 5, 50 - stepBob, hx + 11, 54, hx + 5, 54, C_WHITE);
-        display.drawPixel(hx + 6, 51 - stepBob, C_BG);
-        penX = hx; penY = 49;
+        int hx = constrain(96 - (int)((elapsed - 6400UL) / 160UL), 46, 96);
+        bool moving = (hx > 46);
+        int bob = moving ? ((elapsed / 120) % 2) : 0;
+
+        display.fillRect(hx - 14, 40, 26, 15, C_BG);
+        display.fillRoundRect(hx - 5, 47 - bob, 14, 6, 3, C_WHITE);
+        display.fillTriangle(hx - 5, 48 - bob, hx - 5, 53 - bob, hx - 12, 52 - bob, C_WHITE);
+        display.drawPixel(hx - 12, 52 - bob, C_WHITE);
+        display.drawPixel(hx - 6, 49 - bob, C_BG);
+        display.drawLine(hx - 2, 47 - bob, hx - 4, 43 - bob, C_WHITE);
+        display.drawLine(hx + 1, 47 - bob, hx + 1, 42 - bob, C_WHITE);
+        display.drawLine(hx + 4, 47 - bob, hx + 6, 42 - bob, C_WHITE);
+        display.drawLine(hx + 7, 48 - bob, hx + 10, 44 - bob, C_WHITE);
+        display.drawLine(hx + 8, 50 - bob, hx + 11, 48 - bob, C_WHITE);
+        display.fillCircle(hx + 3, 43 - bob, 2, C_WHITE);
+        display.drawPixel(hx + 4, 40 - bob, C_WHITE);
+        int paw = moving ? (((elapsed / 120) % 2) * 2 - 1) : 0;
+        display.drawFastVLine(hx - 3 + paw, 53 - bob, 2, C_WHITE);
+        display.drawFastVLine(hx + 6 - paw, 53 - bob, 2, C_WHITE);
+
+        penX = hx - 6; penY = 48;
       }
     } else if (postcardStory == 1) {
       // Сюжет 1: Маяк на скале (X=12..46) с лучом
@@ -3092,21 +3100,35 @@ void drawPostcardSummerAutumn(int step, bool isNight, unsigned long now) {
         penX = 36 + beamLen; penY = 27;
       }
     } else {
-      // Сюжет 2: Скамейка (X=38..88) и листопад строго по бокам (X=10..30 и X=94..116)
-      if (step >= 48) {
-        display.fillRect(38, 38, 52, 16, C_BG);
-        display.drawRect(42, 40, 44, 3, C_WHITE);
-        display.drawRect(42, 44, 44, 3, C_WHITE);
-        display.fillRect(40, 48, 48, 2, C_WHITE);
-        display.drawFastVLine(44, 39, 15, C_WHITE);
-        display.drawFastVLine(84, 39, 15, C_WHITE);
-        penX = 64; penY = 43;
+      // Сюжет 2: Парковый фонарь слева (X=22), скамейка по центру (X=44..90) и листопад справа
+      if (step >= 46) {
+        display.drawFastVLine(22, 27, 26, C_WHITE);
+        display.drawFastVLine(23, 27, 26, C_WHITE);
+        display.drawFastHLine(18, 53, 10, C_WHITE);
+        display.drawFastHLine(19, 27, 7, C_WHITE);
+        display.drawRect(19, 21, 7, 6, C_WHITE);
+        display.drawTriangle(18, 21, 22, 18, 27, 21, C_WHITE);
+        display.fillRect(21, 23, 3, 3, C_WHITE);
+        if ((elapsed / 450) % 2 == 0) {
+          display.drawPixel(16, 24, C_WHITE);
+          display.drawPixel(28, 24, C_WHITE);
+          display.drawPixel(22, 16, C_WHITE);
+        }
+      }
+      if (step >= 54) {
+        display.fillRect(42, 38, 50, 16, C_BG);
+        display.drawRect(46, 40, 42, 3, C_WHITE);
+        display.drawRect(46, 44, 42, 3, C_WHITE);
+        display.fillRect(44, 48, 46, 2, C_WHITE);
+        display.drawFastVLine(48, 39, 15, C_WHITE);
+        display.drawFastVLine(86, 39, 15, C_WHITE);
+        penX = 67; penY = 43;
       }
       if (step >= 66) {
-        for (int i = 0; i < 4; i++) {
-          int baseX = (i < 2) ? (14 + i * 10) : (96 + (i - 2) * 12);
-          int lx = baseX + (int)(sin(elapsed / 360.0f + i * 1.3f) * 4.0f);
-          int ly = 24 + ((i * 7 + (int)(elapsed / 200)) % 32);
+        for (int i = 0; i < 3; i++) {
+          int baseX = 100 + i * 8;
+          int lx = baseX + (int)(sin(elapsed / 360.0f + i * 1.4f) * 3.0f);
+          int ly = 24 + ((i * 9 + (int)(elapsed / 200)) % 31);
           display.fillCircle(lx, ly, 1, C_WHITE);
           display.drawPixel(lx + 1, ly - 1, C_WHITE);
         }
@@ -3121,7 +3143,6 @@ void drawLivePostcardPage() {
     startLivePostcard(0, true);
   }
 
-  // Всегда тёмный фон OLED (C_BG) со светлой рисовкой (C_WHITE), без инверсии
   display.invertDisplay(false);
   bool isNight = isPostcardNightNow();
 
@@ -3170,6 +3191,7 @@ void drawLivePostcardPage() {
   }
 }
 // === КОНЕЦ БЛОКА 13В ===
+
 // =========================================================================
 // БЛОК 14 ИЗ 20: КУРСЫ ВАЛЮТ ЦБ РФ (ЭКРАН 5) И КАЛЕНДАРЬ (ЭКРАН 6)
 // =========================================================================
@@ -3434,8 +3456,8 @@ void drawTodayInfoPage() {
 
   int idx = getDayOfYear366(m, d);
   char rawBuf[120];
-  const char* flashPtr = (const char*)pgm_read_ptr(&yearEvents366[idx]);
-  strncpy_P(rawBuf, flashPtr, sizeof(rawBuf) - 1);
+  strncpy(rawBuf, yearEvents366[idx], sizeof(rawBuf) - 1);
+
   rawBuf[sizeof(rawBuf) - 1] = '\0';
 
   char* sep = strchr(rawBuf, '|');
@@ -4449,6 +4471,7 @@ void drawCountryAnimalPage() {
 // БЛОК 19А (ЧАСТЬ 1) ИЗ 20: УМНЫЕ СКРИНСЕЙВЕРЫ (АРКАНОИД И SPACE INVADERS)
 // =========================================================================
 bool saverRoundFinished = false;
+bool saverForceReset = false;
 unsigned long saverSceneStartTime = 0;
 
 int getHolidayScreenCode() {
@@ -5010,7 +5033,8 @@ void runSaverCatLife() {
 
   if (state == 5) {
     int bx = (int)(64.0f + sin(now / 650.0f) * 24.0f);
-    int by = 38 + (int)(cos(now / 320.0f) * 4.0f);
+    int by = 25 + (int)(cos(now / 320.0f) * 3.0f);
+
     int wing = ((now / 120) % 2 == 0) ? 3 : 1;
     display.fillTriangle(bx, by, bx - 4, by - wing, bx - 4, by + wing, C_WHITE);
     display.fillTriangle(bx, by, bx + 4, by - wing, bx + 4, by + wing, C_WHITE);
@@ -5087,7 +5111,8 @@ const uint16_t TETRO_SHAPES[TETRO_TYPES][TETRO_ROTS] PROGMEM = {
 };
 
 bool tetroCellSet(int type, int rot, int r, int c) {
-  uint16_t mask = pgm_read_word(&TETRO_SHAPES[type][rot & 3]);
+  uint16_t mask = TETRO_SHAPES[type][rot & 3];
+
   return (mask & (0x8000 >> (r * 4 + c))) != 0;
 }
 
@@ -5261,83 +5286,141 @@ void runSaverTetris() {
 // =========================================================================
 // БЛОК 19В (ЧАСТЬ 2) ИЗ 20: УМНЫЙ ПОНГ, 3D-КУБ И ДИСПЕТЧЕР СКРИНСЕЙВЕРОВ
 // =========================================================================
-// 6. Умный Понг (подкрутка ударом края ракетки + партия до 3..4 очков)
+// 6. Умный Пакман (собирает точки и вишенку в лабиринте, убегает от привидения)
 void runSaverPong() {
-  static float bx = 64.0f, by = 36.0f, vx = 2.2f, vy = 1.4f;
-  static float p1 = 30.0f, p2 = 30.0f, aimOff1 = 0.0f, aimOff2 = 0.0f;
-  static float spd1 = 2.8f, spd2 = 2.8f;
-  static int s1 = 0, s2 = 0, winScore = 3;
+  const int P_ROWS = 5;
+  const int P_COLS = 15;
+  static uint8_t grid[P_ROWS][P_COLS]; // 0: пусто, 1: стена, 2: точка, 3: энергетик
+  static int px = 1, py = 1, pDir = 0; // 0: право, 1: лево, 2: вниз, 3: вверх
+  static int gx = 13, gy = 3, gDir = 1;
+  static int dotsLeft = 0, powerTimer = 0;
+  static unsigned long lastStep = 0;
   static bool init = false;
 
+  // Карта лабиринта 15x5
+  const uint8_t mapTemplate[P_ROWS][P_COLS] = {
+    {2,2,2,2,2,2,2,3,2,2,2,2,2,2,2},
+    {2,1,1,2,1,2,1,1,1,2,1,2,1,1,2},
+    {2,2,2,2,2,2,2,2,2,2,2,2,2,2,2},
+    {2,1,1,2,1,2,1,1,1,2,1,2,1,1,2},
+    {3,2,2,2,2,2,2,2,2,2,2,2,2,2,3}
+  };
+
   if (!init) {
-    s1 = 0; s2 = 0;
-    winScore = random(3, 5);
-    spd1 = 2.6f + (random(0, 7) * 0.1f);
-    spd2 = 2.6f + (random(0, 7) * 0.1f);
-    bx = 64.0f; by = random(18, 52);
-    vx = random(0, 2) ? 2.4f : -2.4f;
-    vy = (random(0, 2) ? 1.0f : -1.0f) * (1.2f + (random(0, 10) / 10.0f));
-    aimOff1 = random(-5, 6); aimOff2 = random(-5, 6);
+    dotsLeft = 0;
+    for (int r = 0; r < P_ROWS; r++) {
+      for (int c = 0; c < P_COLS; c++) {
+        grid[r][c] = mapTemplate[r][c];
+        if (grid[r][c] >= 2) dotsLeft++;
+      }
+    }
+    px = 1; py = 2; pDir = 0;
+    gx = 13; gy = 2; gDir = 1;
+    powerTimer = 0;
+    grid[py][px] = 0; dotsLeft--;
     init = true;
   }
 
-  float targetY1 = 30.0f, targetY2 = 30.0f;
-  if (vx < 0.0f) {
-    float sx = bx, sy = by, svy = vy;
-    while (sx > 8.0f) {
-      sx += vx; sy += svy;
-      if (sy <= 12.0f) { sy = 12.0f; svy = -svy; }
-      if (sy >= 61.0f) { sy = 61.0f; svy = -svy; }
+  unsigned long now = millis();
+  if (now - lastStep > 145UL) {
+    lastStep = now;
+    if (powerTimer > 0) powerTimer--;
+
+    const int dx[4] = { 1, -1, 0, 0 };
+    const int dy[4] = { 0, 0, 1, -1 };
+
+    // Умный выбор хода Пакмана (к ближайшей точке, избегая привидения)
+    int bestDir = pDir, bestScore = -99999;
+    for (int d = 0; d < 4; d++) {
+      int nx = px + dx[d], ny = py + dy[d];
+      if (nx < 0 || nx >= P_COLS || ny < 0 || ny >= P_ROWS || grid[ny][nx] == 1) continue;
+
+      int distGhost = abs(nx - gx) + abs(ny - gy);
+      int minDotDist = 99;
+      for (int r = 0; r < P_ROWS; r++) {
+        for (int c = 0; c < P_COLS; c++) {
+          if (grid[r][c] >= 2) {
+            int dd = abs(nx - c) + abs(ny - r);
+            if (dd < minDotDist) minDotDist = dd;
+          }
+        }
+      }
+      int score = -minDotDist * 15 + ((grid[ny][nx] >= 2) ? 25 : 0);
+      if (powerTimer > 0) score -= distGhost * 8;
+      else if (distGhost <= 2) score -= (4 - distGhost) * 120;
+      if (score > bestScore) { bestScore = score; bestDir = d; }
     }
-    targetY1 = sy - 7.0f + aimOff1;
-    targetY2 = 24.0f + (by * 0.25f);
-  } else {
-    float sx = bx, sy = by, svy = vy;
-    while (sx < 120.0f) {
-      sx += vx; sy += svy;
-      if (sy <= 12.0f) { sy = 12.0f; svy = -svy; }
-      if (sy >= 61.0f) { sy = 61.0f; svy = -svy; }
+
+    pDir = bestDir;
+    px += dx[pDir]; py += dy[pDir];
+    if (grid[py][px] == 3) { powerTimer = 28; grid[py][px] = 0; dotsLeft--; }
+    else if (grid[py][px] == 2) { grid[py][px] = 0; dotsLeft--; }
+
+    // Ход привидения
+    int bestGDir = gDir, bestGScore = -99999;
+    for (int d = 0; d < 4; d++) {
+      int nx = gx + dx[d], ny = gy + dy[d];
+      if (nx < 0 || nx >= P_COLS || ny < 0 || ny >= P_ROWS || grid[ny][nx] == 1) continue;
+      int dist = abs(nx - px) + abs(ny - py);
+      int gScore = (powerTimer > 0) ? dist : -dist;
+      if (d == (gDir ^ 1)) gScore -= 2; // не дёргаться назад без нужды
+      if (gScore > bestGScore) { bestGScore = gScore; bestGDir = d; }
     }
-    targetY2 = sy - 7.0f + aimOff2;
-    targetY1 = 24.0f + (by * 0.25f);
+    gDir = bestGDir;
+    gx += dx[gDir]; gy += dy[gDir];
+
+    if (px == gx && py == gy && powerTimer > 0) {
+      gx = 7; gy = 2; powerTimer = 0; // Пакман съел привидение, оно вернулось в центр
+    }
+
+    if (dotsLeft <= 0) {
+      init = false;
+      saverRoundFinished = true;
+      return;
+    }
   }
 
-  p1 += constrain(constrain(targetY1, 12.0f, 48.0f) - p1, -spd1, spd1);
-  p2 += constrain(constrain(targetY2, 12.0f, 48.0f) - p2, -spd2, spd2);
+  // Отрисовка поля (смещение X=4, Y=13, размер клетки 8x10)
+  const int ox = 4, oy = 13, cw = 8, ch = 10;
+  display.drawRect(ox - 2, oy - 2, P_COLS * cw + 4, P_ROWS * ch + 4, C_WHITE);
 
-  bx += vx; by += vy;
-  if (by <= 12.0f) { by = 12.0f; vy = fabs(vy); }
-  if (by >= 61.0f) { by = 61.0f; vy = -fabs(vy); }
-
-  if (bx <= 8.0f && by >= p1 - 2.0f && by <= p1 + 16.0f && vx < 0.0f) {
-    vx = min(fabs(vx) * 1.06f, 3.6f);
-    vy = ((by - (p1 + 7.0f)) / 7.0f) * 2.6f;
-    if (fabs(vy) < 0.8f) vy = (vy >= 0 ? 1.05f : -1.05f);
-    aimOff1 = (p2 > 30.0f) ? 4.5f : -4.5f;
-  }
-  if (bx >= 120.0f && by >= p2 - 2.0f && by <= p2 + 16.0f && vx > 0.0f) {
-    vx = max(-fabs(vx) * 1.06f, -3.6f);
-    vy = ((by - (p2 + 7.0f)) / 7.0f) * 2.6f;
-    if (fabs(vy) < 0.8f) vy = (vy >= 0 ? 1.05f : -1.05f);
-    aimOff2 = (p1 > 30.0f) ? 4.5f : -4.5f;
+  for (int r = 0; r < P_ROWS; r++) {
+    for (int c = 0; c < P_COLS; c++) {
+      int cx = ox + c * cw + 4;
+      int cy = oy + r * ch + 5;
+      if (grid[r][c] == 1) {
+        display.drawRoundRect(ox + c * cw + 1, oy + r * ch + 1, cw - 2, ch - 2, 2, C_WHITE);
+      } else if (grid[r][c] == 2) {
+        display.drawPixel(cx, cy, C_WHITE);
+      } else if (grid[r][c] == 3) {
+        if ((now / 180) % 2 == 0) display.fillCircle(cx, cy, 2, C_WHITE);
+      }
+    }
   }
 
-  if (bx < 2.0f)  { s2++; bx = 64.0f; by = random(20, 50); vx = 2.3f; vy = (random(0, 2) ? 1.5f : -1.5f); }
-  if (bx > 126.0f){ s1++; bx = 64.0f; by = random(20, 50); vx = -2.3f; vy = (random(0, 2) ? 1.5f : -1.5f); }
-  if (s1 >= winScore || s2 >= winScore) {
-    init = false;
-    saverRoundFinished = true;
-    return;
+  // Пакман с анимированным ртом
+  int pcx = ox + px * cw + 4, pcy = oy + py * ch + 5;
+  display.fillCircle(pcx, pcy, 4, C_WHITE);
+  if ((now / 110) % 2 == 0) {
+    if (pDir == 0)      display.fillTriangle(pcx, pcy, pcx + 5, pcy - 3, pcx + 5, pcy + 3, C_BG);
+    else if (pDir == 1) display.fillTriangle(pcx, pcy, pcx - 5, pcy - 3, pcx - 5, pcy + 3, C_BG);
+    else if (pDir == 2) display.fillTriangle(pcx, pcy, pcx - 3, pcy + 5, pcx + 3, pcy + 5, C_BG);
+    else                display.fillTriangle(pcx, pcy, pcx - 3, pcy - 5, pcx + 3, pcy - 5, C_BG);
   }
 
-  for (int y = 12; y < 63; y += 6) display.drawFastVLine(64, y, 3, C_WHITE);
-  display.fillRect(4, (int)p1, 3, 14, C_WHITE);
-  display.fillRect(121, (int)p2, 3, 14, C_WHITE);
-  display.fillCircle((int)bx, (int)by, 2, C_WHITE);
-  display.setFont(NULL); display.setTextSize(1); display.setTextColor(C_WHITE);
-  display.setCursor(52, 14); display.print(s1);
-  display.setCursor(71, 14); display.print(s2);
+  // Привидение (мигает, когда Пакман под энергетиком)
+  int gcx = ox + gx * cw + 4, gcy = oy + gy * ch + 5;
+  if (powerTimer == 0 || (now / 120) % 2 == 0) {
+    display.fillCircle(gcx, gcy - 1, 3, C_WHITE);
+    display.fillRect(gcx - 3, gcy - 1, 7, 4, C_WHITE);
+    display.drawPixel(gcx - 1, gcy - 1, C_BG);
+    display.drawPixel(gcx + 2, gcy - 1, C_BG);
+    display.drawPixel(gcx - 2, gcy + 3, C_BG);
+    display.drawPixel(gcx, gcy + 3, C_BG);
+    display.drawPixel(gcx + 2, gcy + 3, C_BG);
+  }
 }
+
 
 // 7. 3D-Куб в пространстве
 void runSaver3DCube() {
