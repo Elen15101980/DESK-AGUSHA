@@ -4528,7 +4528,7 @@ void drawCountryAnimalPage() {
 }
 // === КОНЕЦ БЛОКА 18Б ===
 // =========================================================================
-// БЛОК 19А (ЧАСТЬ 1) ИЗ 20: УМНЫЕ СКРИНСЕЙВЕРЫ (АРКАНОИД И SPACE INVADERS)
+// БЛОК 19А (ЧАСТЬ 1.1) ИЗ 20: ДИСПЕТЧЕР СКРИНСЕЙВЕРОВ И УМНЫЙ АРКАНОИД
 // =========================================================================
 bool saverRoundFinished = false;
 bool saverForceReset = false;
@@ -4577,13 +4577,16 @@ int getNextUniqueSaver(int totalSavers) {
   return lastShownSaver;
 }
 
-// 0. Умный Арканоид (прицельный расчёт угла отскока в оставшиеся кирпичи)
+// 0. Умный Арканоид (прицельный расчёт угла отскока + защита от зацикливания)
 void runSaverArkanoid() {
   const int ARK_ROWS = 4;
   const int ARK_COLS = 8;
   static uint8_t bricks[ARK_ROWS][ARK_COLS];
   static float bx = 64, by = 48, vx = 2.2f, vy = -2.4f, padX = 52;
   static float aimOffset = 0.0f, padMaxSpd = 5.4f, spinFactor = 3.2f;
+  static unsigned long lastBrickHitTime = 0;
+  static int sameSpotHits = 0;
+  static float lastPadHitX = -100.0f;
   static bool init = false;
 
   int left = 0, targetBrickX = 64, lowestRow = -1;
@@ -4599,7 +4602,7 @@ void runSaverArkanoid() {
     }
   }
 
-  if (init && left == 0) {
+  if (init && (left == 0 || (millis() - lastBrickHitTime > 12000UL))) {
     init = false;
     saverRoundFinished = true;
     return;
@@ -4625,6 +4628,9 @@ void runSaverArkanoid() {
     vx = random(0, 2) ? spd : -spd;
     vy = -2.5f - (random(0, 6) / 10.0f);
     aimOffset = 0.0f;
+    sameSpotHits = 0;
+    lastPadHitX = -100.0f;
+    lastBrickHitTime = millis();
     init = true;
   }
 
@@ -4656,6 +4662,18 @@ void runSaverArkanoid() {
   if (by >= 56.0f && by <= 61.0f && bx >= padX - 2.0f && bx <= padX + 26.0f && vy > 0.0f) {
     vy = -fabs(vy);
     float hitNorm = constrain((bx - (padX + 12.0f)) / 12.0f, -0.95f, 0.95f);
+
+    if (fabs(bx - lastPadHitX) < 3.0f) {
+      sameSpotHits++;
+      if (sameSpotHits >= 2) {
+        hitNorm = constrain(hitNorm + (random(0, 2) ? 0.55f : -0.55f), -0.95f, 0.95f);
+        sameSpotHits = 0;
+      }
+    } else {
+      sameSpotHits = 0;
+    }
+    lastPadHitX = bx;
+
     vx = hitNorm * spinFactor;
     if (fabs(vx) < 0.85f) vx = (targetBrickX >= bx) ? 0.95f : -0.95f;
   }
@@ -4666,7 +4684,11 @@ void runSaverArkanoid() {
       if (!bricks[r][c]) continue;
       int rx = 3 + c * 15, ry = 12 + r * 4;
       if (bx >= rx - 2 && bx <= rx + 14 && by >= ry - 2 && by <= ry + 4) {
-        bricks[r][c] = 0; vy = -vy;
+        bricks[r][c] = 0;
+        vy = -vy;
+        vx = constrain(vx + (random(-25, 26) / 100.0f), -3.2f, 3.2f);
+        if (fabs(vx) < 0.7f) vx = (vx >= 0 ? 0.75f : -0.75f);
+        lastBrickHitTime = millis();
       } else {
         display.fillRect(rx, ry, 13, 3, C_WHITE);
       }
@@ -4675,8 +4697,9 @@ void runSaverArkanoid() {
   display.fillRect((int)padX, 60, 24, 3, C_WHITE);
   display.fillCircle((int)bx, (int)by, 2, C_WHITE);
 }
-
-// 1. Умный космический бой (уклонение к центру + стрельба на опережение)
+// =========================================================================
+// БЛОК 19А (ЧАСТЬ 1.2) ИЗ 20: УМНЫЙ КОСМИЧЕСКИЙ БОЙ (SPACE INVADERS)
+// =========================================================================
 void runSaverSpaceInvaders() {
   const int SI_ROWS = 3;
   const int SI_COLS = 6;
@@ -4878,7 +4901,7 @@ int countSnakeFreeSpace(int startX, int startY, const int8_t* sx, const int8_t* 
   return count;
 }
 
-// 3. Умная Змейка (глубокий обход тупиков до 50 клеток и защита от углов)
+// 3. Умная Змейка (глубокий обход тупиков до 50 клеток + таймер против зацикливания)
 void runSaverSnake() {
   const int MAX_SNAKE = 40;
   static int8_t sx[MAX_SNAKE];
@@ -4886,6 +4909,7 @@ void runSaverSnake() {
   static int len = 5, ax = 16, ay = 8, eaten = 0, stepDelay = 58;
   static bool init = false;
   static unsigned long lastStep = 0;
+  static unsigned long lastAppleEatTime = 0;
 
   if (!init) {
     len = 5;
@@ -4899,11 +4923,20 @@ void runSaverSnake() {
     }
     ax = random(2, 29);
     ay = random(4, 14);
+    lastAppleEatTime = millis();
     init = true;
   }
 
   if (millis() - lastStep > (unsigned long)stepDelay) {
     lastStep = millis();
+
+    // Страховка: если 18 секунд не удаётся съесть яблоко — завершаем раунд
+    if (millis() - lastAppleEatTime > 18000UL) {
+      init = false;
+      saverRoundFinished = true;
+      return;
+    }
+
     const int dx[4] = { 1, -1, 0, 0 };
     const int dy[4] = { 0, 0, 1, -1 };
     int bestD = -1, bestScore = -99999;
@@ -4941,6 +4974,7 @@ void runSaverSnake() {
 
     if (nx == ax && ny == ay) {
       eaten++;
+      lastAppleEatTime = millis();
       if (eaten >= 14) {
         init = false;
         saverRoundFinished = true;
@@ -5172,7 +5206,6 @@ const uint16_t TETRO_SHAPES[TETRO_TYPES][TETRO_ROTS] PROGMEM = {
 
 bool tetroCellSet(int type, int rot, int r, int c) {
   uint16_t mask = TETRO_SHAPES[type][rot & 3];
-
   return (mask & (0x8000 >> (r * 4 + c))) != 0;
 }
 
@@ -5343,8 +5376,9 @@ void runSaverTetris() {
     }
   }
 }
+
 // =========================================================================
-// БЛОК 19В (ЧАСТЬ 2) ИЗ 20: УМНЫЙ ПОНГ, 3D-КУБ И ДИСПЕТЧЕР СКРИНСЕЙВЕРОВ
+// БЛОК 19В (ЧАСТЬ 2) ИЗ 20: УМНЫЙ ПАКМАН, 3D-КУБ И ДИСПЕТЧЕР СКРИНСЕЙВЕРОВ
 // =========================================================================
 // 6. Умный Пакман (собирает точки и вишенку в лабиринте, убегает от привидения)
 void runSaverPong() {
@@ -5355,6 +5389,7 @@ void runSaverPong() {
   static int gx = 13, gy = 3, gDir = 1;
   static int dotsLeft = 0, powerTimer = 0;
   static unsigned long lastStep = 0;
+  static unsigned long lastDotEatTime = 0;
   static bool init = false;
 
   // Карта лабиринта 15x5
@@ -5378,18 +5413,27 @@ void runSaverPong() {
     gx = 13; gy = 2; gDir = 1;
     powerTimer = 0;
     grid[py][px] = 0; dotsLeft--;
+    lastDotEatTime = millis();
     init = true;
   }
 
   unsigned long now = millis();
   if (now - lastStep > 145UL) {
     lastStep = now;
+
+    // Страховка: если 15 секунд не удаётся съесть ни одной точки — завершаем раунд
+    if (now - lastDotEatTime > 15000UL) {
+      init = false;
+      saverRoundFinished = true;
+      return;
+    }
+
     if (powerTimer > 0) powerTimer--;
 
     const int dx[4] = { 1, -1, 0, 0 };
     const int dy[4] = { 0, 0, 1, -1 };
 
-    // Умный выбор хода Пакмана (к ближайшей точке, избегая привидения)
+    // Умный выбор хода Пакмана (к ближайшей точке, избегая привидения + лёгкий рандом)
     int bestDir = pDir, bestScore = -99999;
     for (int d = 0; d < 4; d++) {
       int nx = px + dx[d], ny = py + dy[d];
@@ -5405,7 +5449,7 @@ void runSaverPong() {
           }
         }
       }
-      int score = -minDotDist * 15 + ((grid[ny][nx] >= 2) ? 25 : 0);
+      int score = -minDotDist * 15 + ((grid[ny][nx] >= 2) ? 25 : 0) + random(0, 7);
       if (powerTimer > 0) score -= distGhost * 8;
       else if (distGhost <= 2) score -= (4 - distGhost) * 120;
       if (score > bestScore) { bestScore = score; bestDir = d; }
@@ -5413,8 +5457,8 @@ void runSaverPong() {
 
     pDir = bestDir;
     px += dx[pDir]; py += dy[pDir];
-    if (grid[py][px] == 3) { powerTimer = 28; grid[py][px] = 0; dotsLeft--; }
-    else if (grid[py][px] == 2) { grid[py][px] = 0; dotsLeft--; }
+    if (grid[py][px] == 3) { powerTimer = 28; grid[py][px] = 0; dotsLeft--; lastDotEatTime = now; }
+    else if (grid[py][px] == 2) { grid[py][px] = 0; dotsLeft--; lastDotEatTime = now; }
 
     // Ход привидения
     int bestGDir = gDir, bestGScore = -99999;
@@ -5423,14 +5467,14 @@ void runSaverPong() {
       if (nx < 0 || nx >= P_COLS || ny < 0 || ny >= P_ROWS || grid[ny][nx] == 1) continue;
       int dist = abs(nx - px) + abs(ny - py);
       int gScore = (powerTimer > 0) ? dist : -dist;
-      if (d == (gDir ^ 1)) gScore -= 2; // не дёргаться назад без нужды
+      if (d == (gDir ^ 1)) gScore -= 2;
       if (gScore > bestGScore) { bestGScore = gScore; bestGDir = d; }
     }
     gDir = bestGDir;
     gx += dx[gDir]; gy += dy[gDir];
 
     if (px == gx && py == gy && powerTimer > 0) {
-      gx = 7; gy = 2; powerTimer = 0; // Пакман съел привидение, оно вернулось в центр
+      gx = 7; gy = 2; powerTimer = 0;
     }
 
     if (dotsLeft <= 0) {
@@ -5481,7 +5525,6 @@ void runSaverPong() {
   }
 }
 
-
 // 7. 3D-Куб в пространстве
 void runSaver3DCube() {
   const int CUBE_VERTS = 8;
@@ -5526,7 +5569,7 @@ void drawScreensaverMode() {
   int holidayCode = getHolidayScreenCode();
   int totalSavers = (holidayCode > 0) ? 9 : 8;
 
-  if (screensaverType >= totalSavers || screensaverType < 0 || saverRoundFinished) {
+  if (screensaverType >= totalSavers || screensaverType < 0 || saverRoundFinished || (now - saverSceneStartTime > 60000UL)) {
     lastScreensaverSwitch = now;
     screensaverType = getNextUniqueSaver(totalSavers);
   }
@@ -5579,6 +5622,7 @@ void drawScreensaverMode() {
   }
 }
 // === КОНЕЦ БЛОКА 19В ===
+
 // =========================================================================
 // БЛОК 20А (ЧАСТЬ 1) ИЗ 20: ВЕБ-ПУЛЬТ KOTOBOT V8.2 В PROGMEM (WEB_HEAD)
 // =========================================================================
