@@ -1718,16 +1718,19 @@ void drawEmoPage() {
     drawUltraProEye(leftEye, true); drawUltraProEye(rightEye, false);
     display.drawCircle(64, 48, 10, C_WHITE); display.fillRect(52, 37, 24, 11, C_BG);
   } else if (currentMood == F_HAPPY_ARCH) {
+    int bob = (int)(sin(now / 220.0f) * 2.0f);
     for (int i = 0; i < 2; i++) {
       int cx = (i == 0) ? 34 : 94;
-      for (int t = 0; t < 4; t++) { display.drawLine(cx - 18, 32 + t, cx, 14 + t, C_WHITE); display.drawLine(cx, 14 + t, cx + 18, 32 + t, C_WHITE); }
+      for (int t = 0; t < 4; t++) { display.drawLine(cx - 18, 32 + t + bob, cx, 14 + t + bob, C_WHITE); display.drawLine(cx, 14 + t + bob, cx + 18, 32 + t + bob, C_WHITE); }
     }
     drawFrecklesAndBlush();
-    display.fillCircle(64, 45, 11, C_WHITE); display.fillRect(51, 33, 26, 12, C_BG);
+    display.fillCircle(64, 45 + bob / 2, 11, C_WHITE); display.fillRect(51, 33 + bob / 2, 26, 12, C_BG);
   } else if (currentMood == F_WINK_BLEP) {
-    display.fillCircle(34, 26, 16, C_WHITE); display.fillCircle(37, 26, 8, C_BG); display.fillCircle(40, 22, 3, C_WHITE);
+    int lx = (int)(sin(now / 350.0f) * 2.0f);
+    int blep = (int)(sin(now / 180.0f) * 2.0f);
+    display.fillCircle(34, 26, 16, C_WHITE); display.fillCircle(37 + lx, 26, 8, C_BG); display.fillCircle(40 + lx, 22, 3, C_WHITE);
     for (int t = 0; t < 4; t++) { display.drawLine(76, 18 + t, 104, 26 + t, C_WHITE); display.drawLine(76, 34 + t, 104, 26 + t, C_WHITE); }
-    display.drawFastHLine(48, 46, 32, C_WHITE); display.fillRoundRect(60, 46, 13, 13, 6, C_WHITE); display.drawFastVLine(66, 48, 7, C_BG);
+    display.drawFastHLine(48, 46, 32, C_WHITE); display.fillRoundRect(60, 46, 13, 12 + blep, 6, C_WHITE); display.drawFastVLine(66, 48, 6 + blep, C_BG);
   } else if (currentMood == F_FRECKLE_SHY) {
     drawUltraProEye(leftEye, true); drawUltraProEye(rightEye, false);
     drawFrecklesAndBlush();
@@ -1735,47 +1738,54 @@ void drawEmoPage() {
     display.drawLine(56, 52, 61, 49, C_WHITE); display.drawLine(61, 49, 67, 52, C_WHITE); display.drawLine(67, 52, 72, 49, C_WHITE);
   } else if (currentMood == F_CURIOUS_ASYM) {
     drawUltraProEye(leftEye, true); drawUltraProEye(rightEye, false);
-    display.drawBitmap(108, 2, bmp_question, 16, 16, C_WHITE); display.drawCircle(64, 52, 4, C_WHITE);
+    int qBob = (int)(sin(now / 260.0f) * 2.0f);
+    display.drawBitmap(108, 2 + qBob, bmp_question, 16, 16, C_WHITE); display.drawCircle(64, 52, 4, C_WHITE);
   } else if (currentMood == F_LASHES_SWEET) {
     drawUltraProEye(leftEye, true); drawUltraProEye(rightEye, false);
-    display.drawLine(4, 14, 11, 18, C_WHITE); display.drawLine(3, 22, 11, 24, C_WHITE);
-    display.drawLine(123, 14, 116, 18, C_WHITE); display.drawLine(124, 22, 116, 24, C_WHITE);
+    int lash = (int)(sin(now / 250.0f) * 1.5f);
+    display.drawLine(4, 14 + lash, 11, 18, C_WHITE); display.drawLine(3, 22 + lash, 11, 24, C_WHITE);
+    display.drawLine(123, 14 + lash, 116, 18, C_WHITE); display.drawLine(124, 22 + lash, 116, 24, C_WHITE);
     display.drawCircle(64, 48, 9, C_WHITE); display.fillRect(53, 38, 22, 10, C_BG);
   } else if (currentMood == F_SQUINT_GRIN) {
+    int sq = (int)(sin(now / 240.0f) * 2.0f);
     for (int i = 0; i < 2; i++) {
       int cx = (i == 0) ? 34 : 94;
-      display.fillCircle(cx, 26, 16, C_WHITE); display.fillCircle(cx, 37, 15, C_BG);
+      display.fillCircle(cx, 26, 16, C_WHITE); display.fillCircle(cx, 37 - sq, 15, C_BG);
     }
     display.fillCircle(64, 46, 10, C_WHITE); display.fillRect(52, 35, 24, 11, C_BG);
   } else if (currentMood == F_HALF_DROOP) {
+    int dr = (int)(sin(now / 400.0f) * 2.0f);
     for (int i = 0; i < 2; i++) {
       int cx = (i == 0) ? 34 : 94;
-      display.fillRoundRect(cx - 20, 22, 40, 12, 5, C_WHITE);
-      display.drawLine(cx - 20, 22, cx - 25, 16, C_WHITE); display.drawLine(cx + 20, 22, cx + 25, 16, C_WHITE);
+      display.fillRoundRect(cx - 20, 22 + dr, 40, 12, 5, C_WHITE);
+      display.drawLine(cx - 20, 22 + dr, cx - 25, 16 + dr, C_WHITE); display.drawLine(cx + 20, 22 + dr, cx + 25, 16 + dr, C_WHITE);
     }
     display.drawCircle(60, 48, 4, C_WHITE); display.drawCircle(68, 48, 4, C_WHITE); display.fillRect(54, 42, 20, 6, C_BG);
   } else if (currentMood == F_RING_IRIS) {
+    int p = (int)(sin(now / 220.0f) * 2.0f);
     for (int i = 0; i < 2; i++) {
       int cx = (i == 0) ? 34 : 94;
-      display.fillCircle(cx, 26, 17, C_WHITE); display.fillCircle(cx, 26, 11, C_BG); display.fillCircle(cx, 26, 5, C_WHITE);
+      display.fillCircle(cx, 26, 17, C_WHITE); display.fillCircle(cx, 26, 11 + p, C_BG); display.fillCircle(cx, 26, 5, C_WHITE);
     }
     display.drawCircle(64, 49, 8, C_WHITE); display.fillRect(54, 40, 20, 9, C_BG);
   } else if (currentMood == F_WIDE_WONDER) {
+    int lx = (int)(sin(now / 300.0f) * 3.0f);
     for (int i = 0; i < 2; i++) {
       int cx = (i == 0) ? 34 : 94;
-      display.fillCircle(cx, 27, 18, C_WHITE); display.fillCircle(cx, 27, 10, C_BG);
-      display.fillCircle(cx + 4, 22, 3, C_WHITE); display.fillCircle(cx - 4, 31, 2, C_WHITE);
+      display.fillCircle(cx, 27, 18, C_WHITE); display.fillCircle(cx + lx, 27, 10, C_BG);
+      display.fillCircle(cx + lx + 4, 22, 3, C_WHITE); display.fillCircle(cx + lx - 4, 31, 2, C_WHITE);
     }
-    display.drawCircle(64, 53, 4, C_WHITE);
+    display.drawCircle(64, 53, 4 + ((now / 350) % 2), C_WHITE);
   }
 
   // ================= 1. ВЕСЕЛЬЧАК (110..119) =================
   else if (currentMood == J_LAUGH_XD) {
+    int hop = abs((int)(sin(now / 130.0f) * 3.0f));
     for (int t = 0; t < 4; t++) {
-      display.drawLine(14, 12 + t, 46, 25 + t, C_WHITE); display.drawLine(46, 25 + t, 14, 38 + t, C_WHITE);
-      display.drawLine(114, 12 + t, 82, 25 + t, C_WHITE); display.drawLine(82, 25 + t, 114, 38 + t, C_WHITE);
+      display.drawLine(14, 12 + t - hop, 46, 25 + t - hop, C_WHITE); display.drawLine(46, 25 + t - hop, 14, 38 + t - hop, C_WHITE);
+      display.drawLine(114, 12 + t - hop, 82, 25 + t - hop, C_WHITE); display.drawLine(82, 25 + t - hop, 114, 38 + t - hop, C_WHITE);
     }
-    display.fillCircle(64, 44, 15, C_WHITE); display.fillRect(47, 28, 34, 16, C_BG);
+    display.fillCircle(64, 44 + hop / 2, 15, C_WHITE); display.fillRect(47, 28 + hop / 2, 34, 16, C_BG);
   } else if (currentMood == J_STAR_BURST) {
     int p = (sin(now / 130.0) > 0) ? 3 : 0;
     for (int i = 0; i < 2; i++) {
@@ -1790,101 +1800,121 @@ void drawEmoPage() {
     display.drawCircle(94, 26 - off, 13, C_WHITE); display.drawCircle(94, 26 - off, 7, C_WHITE); display.fillCircle(94, 26 - off, 3, C_WHITE);
     display.drawLine(46, 51, 56, 56, C_WHITE); display.drawLine(56, 56, 72, 49, C_WHITE); display.drawLine(72, 49, 82, 55, C_WHITE);
   } else if (currentMood == J_BOW_KAWAII) {
-    display.drawBitmap(56, 0, bmp_bow, 16, 16, C_WHITE);
+    int bowY = (int)(sin(now / 220.0f) * 2.0f);
+    int lx = (int)(sin(now / 360.0f) * 3.0f);
+    display.drawBitmap(56, 1 + bowY, bmp_bow, 16, 16, C_WHITE);
     for (int i = 0; i < 2; i++) {
       int cx = (i == 0) ? 34 : 94;
-      display.fillCircle(cx, 31, 16, C_WHITE); display.fillCircle(cx, 31, 9, C_BG); display.fillCircle(cx + 4, 27, 4, C_WHITE);
+      display.fillCircle(cx, 31, 16, C_WHITE); display.fillCircle(cx + lx, 31, 9, C_BG); display.fillCircle(cx + lx + 4, 27, 4, C_WHITE);
     }
   } else if (currentMood == J_MEGA_SHOCK) {
-    display.fillCircle(34, 26, 18, C_WHITE); display.fillCircle(34, 26, 5, C_BG);
-    display.fillCircle(94, 26, 11, C_WHITE); display.fillCircle(94, 26, 3, C_BG);
-    display.drawCircle(64, 51, 7, C_WHITE);
+    int vib = ((now / 70) % 2 == 0) ? -1 : 1;
+    display.fillCircle(34 + vib, 26, 18, C_WHITE); display.fillCircle(34, 26, 5, C_BG);
+    display.fillCircle(94 - vib, 26, 11, C_WHITE); display.fillCircle(94, 26, 3, C_BG);
+    display.drawCircle(64, 51, 7 + ((now / 150) % 2), C_WHITE);
   } else if (currentMood == J_WINK_STAR) {
+    int p = (sin(now / 150.0f) > 0) ? 2 : 0;
     display.fillRoundRect(12, 24, 42, 6, 3, C_WHITE);
-    display.fillTriangle(94, 10, 78, 35, 110, 35, C_WHITE); display.fillTriangle(94, 46, 78, 21, 110, 21, C_WHITE);
+    display.fillTriangle(94, 10 - p, 78 - p, 35, 110 + p, 35, C_WHITE); display.fillTriangle(94, 46 + p, 78 - p, 21, 110 + p, 21, C_WHITE);
     display.fillCircle(64, 46, 10, C_WHITE); display.fillRect(52, 35, 24, 11, C_BG);
   } else if (currentMood == J_HYPNO_WHIRL) {
     int ph = (now / 110) % 4;
     for (int i = 0; i < 2; i++) for (int r = 3 + ph; r <= 17; r += 4) display.drawCircle(i == 0 ? 34 : 94, 28, r, C_WHITE);
     display.drawLine(52, 53, 60, 49, C_WHITE); display.drawLine(60, 49, 68, 53, C_WHITE); display.drawLine(68, 53, 76, 49, C_WHITE);
   } else if (currentMood == J_TEASE_BLEP) {
+    int wag = (int)(sin(now / 160.0f) * 3.0f);
     for (int t = 0; t < 3; t++) {
       display.drawLine(18, 17 + t, 46, 25 + t, C_WHITE); display.drawLine(46, 25 + t, 18, 33 + t, C_WHITE);
       display.drawLine(110, 17 + t, 82, 25 + t, C_WHITE); display.drawLine(82, 25 + t, 110, 33 + t, C_WHITE);
     }
-    display.drawFastHLine(44, 43, 40, C_WHITE); display.fillRoundRect(57, 43, 14, 16, 6, C_WHITE); display.drawFastVLine(64, 45, 9, C_BG);
+    display.drawFastHLine(44, 43, 40, C_WHITE); display.fillRoundRect(57 + wag, 43, 14, 16, 6, C_WHITE); display.drawFastVLine(64 + wag, 45, 9, C_BG);
   } else if (currentMood == J_DIAMOND_JOY) {
+    int p = (int)(sin(now / 180.0f) * 2.0f);
     for (int i = 0; i < 2; i++) {
       int cx = (i == 0) ? 34 : 94;
-      display.fillTriangle(cx, 10, cx - 17, 27, cx + 17, 27, C_WHITE);
-      display.fillTriangle(cx, 44, cx - 17, 27, cx + 17, 27, C_WHITE);
+      display.fillTriangle(cx, 10 - p, cx - 17 - p, 27, cx + 17 + p, 27, C_WHITE);
+      display.fillTriangle(cx, 44 + p, cx - 17 - p, 27, cx + 17 + p, 27, C_WHITE);
       display.fillCircle(cx, 27, 6, C_BG);
     }
     display.drawCircle(64, 48, 8, C_WHITE); display.fillRect(54, 39, 20, 9, C_BG);
   } else if (currentMood == J_TOOTHY_GRIN) {
+    int ch = ((now / 140) % 2 == 0) ? 0 : 2;
     display.fillCircle(34, 22, 14, C_WHITE); display.fillCircle(38, 22, 5, C_BG);
     display.fillCircle(94, 22, 14, C_WHITE); display.fillCircle(90, 22, 5, C_BG);
-    display.drawRoundRect(40, 42, 48, 14, 5, C_WHITE);
-    for (int x = 48; x < 84; x += 8) display.drawFastVLine(x, 42, 14, C_WHITE);
+    display.drawRoundRect(40, 42 + ch, 48, 14 - ch, 5, C_WHITE);
+    for (int x = 48; x < 84; x += 8) display.drawFastVLine(x, 42 + ch, 14 - ch, C_WHITE);
     display.drawFastHLine(40, 49, 48, C_WHITE);
   }
+
 // =========================================================================
 // БЛОК 11А (ЧАСТЬ 2) ИЗ 20: ХАРАКТЕРЫ 2 (ВОРЧУН) И 3 (СОНЯ)
 // =========================================================================
   // ================= 2. ВОРЧУН (120..129) =================
   else if (currentMood == G_ANGRY_SLANT) {
-    display.drawBitmap(56, 0, bmp_anger, 16, 16, C_WHITE);
+    int vib = ((now / 75) % 2 == 0) ? -1 : 1;
+    display.drawBitmap(56 + vib, 0, bmp_anger, 16, 16, C_WHITE);
     display.fillRoundRect(12, 16, 44, 28, 5, C_WHITE); display.fillRoundRect(72, 16, 44, 28, 5, C_WHITE);
-    display.fillCircle(36, 30, 5, C_BG); display.fillCircle(92, 30, 5, C_BG);
+    display.fillCircle(36 + vib, 30, 5, C_BG); display.fillCircle(92 + vib, 30, 5, C_BG);
     for (int k = 0; k < 12; k++) { display.drawLine(10, 12 + k, 58, 24 + k, C_BG); display.drawLine(70, 24 + k, 118, 12 + k, C_BG); }
-    display.drawLine(46, 54, 55, 50, C_WHITE); display.drawLine(55, 50, 64, 54, C_WHITE); display.drawLine(64, 54, 73, 50, C_WHITE); display.drawLine(73, 50, 82, 54, C_WHITE);
+    display.drawLine(46, 54 + vib, 55, 50 - vib, C_WHITE); display.drawLine(55, 50 - vib, 64, 54 + vib, C_WHITE); display.drawLine(64, 54 + vib, 73, 50 - vib, C_WHITE); display.drawLine(73, 50 - vib, 82, 54 + vib, C_WHITE);
   } else if (currentMood == G_ONE_BROW_UP) {
+    int brow = (int)(sin(now / 260.0f) * 2.5f);
     display.fillCircle(34, 30, 16, C_WHITE); display.fillCircle(34, 28, 5, C_BG);
-    display.fillRect(16, 7, 36, 3, C_WHITE);
+    display.fillRect(16, 7 - brow, 36, 3, C_WHITE);
     display.fillRoundRect(72, 26, 44, 9, 3, C_WHITE); display.fillRect(90, 27, 9, 7, C_BG);
     display.drawLine(48, 53, 80, 49, C_WHITE);
   } else if (currentMood == G_SMUG_SQUINT) {
+    int lx = (int)(sin(now / 380.0f) * 4.0f);
     for (int i = 0; i < 2; i++) {
       int cx = (i == 0) ? 34 : 94;
-      display.fillCircle(cx, 28, 16, C_WHITE); display.fillCircle(cx + 6, 30, 5, C_BG);
+      display.fillCircle(cx, 28, 16, C_WHITE); display.fillCircle(cx + lx, 30, 5, C_BG);
       display.fillRect(cx - 17, 11, 34, 15, C_BG); display.drawFastHLine(cx - 17, 26, 34, C_WHITE);
     }
     display.drawLine(48, 52, 74, 52, C_WHITE); display.drawLine(74, 52, 82, 46, C_WHITE);
   } else if (currentMood == G_VAMPIRE_BITE) {
+    int ch = ((now / 220) % 2 == 0) ? 0 : 2;
     display.fillRoundRect(14, 18, 42, 24, 5, C_WHITE); display.fillRoundRect(72, 18, 42, 24, 5, C_WHITE);
     display.fillCircle(35, 30, 5, C_BG); display.fillCircle(93, 30, 5, C_BG);
     for (int k = 0; k < 10; k++) { display.drawLine(12, 15 + k, 58, 24 + k, C_BG); display.drawLine(70, 24 + k, 116, 15 + k, C_BG); }
-    display.drawFastHLine(44, 49, 40, C_WHITE); display.fillTriangle(48, 49, 55, 49, 51, 59, C_WHITE); display.fillTriangle(73, 49, 80, 49, 76, 59, C_WHITE);
+    display.drawFastHLine(44, 49, 40, C_WHITE); display.fillTriangle(48, 49, 55, 49, 51, 59 - ch, C_WHITE); display.fillTriangle(73, 49, 80, 49, 76, 59 - ch, C_WHITE);
   } else if (currentMood == G_EYE_ROLL) {
-    for (int i = 0; i < 2; i++) { int cx = (i == 0) ? 34 : 94; display.fillCircle(cx, 28, 16, C_WHITE); display.fillCircle(cx, 17, 6, C_BG); }
+    float ang = now / 300.0f;
+    int px = (int)(cos(ang) * 6.0f);
+    int py = (int)(sin(ang) * 6.0f);
+    for (int i = 0; i < 2; i++) { int cx = (i == 0) ? 34 : 94; display.fillCircle(cx, 28, 16, C_WHITE); display.fillCircle(cx + px, 28 + py, 6, C_BG); }
     display.drawFastHLine(52, 53, 24, C_WHITE);
   } else if (currentMood == G_RAZOR_SLIT) {
+    int scan = (int)(sin(now / 260.0f) * 10.0f);
     display.fillRoundRect(10, 26, 46, 8, 3, C_WHITE); display.fillRoundRect(72, 26, 46, 8, 3, C_WHITE);
-    display.fillRect(28, 27, 10, 6, C_BG); display.fillRect(90, 27, 10, 6, C_BG);
+    display.fillRect(28 + scan, 27, 10, 6, C_BG); display.fillRect(90 + scan, 27, 10, 6, C_BG);
     display.drawFastHLine(50, 52, 28, C_WHITE);
   } else if (currentMood == G_DEVIL_GRIN) {
-    display.drawBitmap(56, 0, bmp_horns, 16, 16, C_WHITE);
+    int hy = (int)(sin(now / 220.0f) * 1.5f);
+    display.drawBitmap(56, 1 + hy, bmp_horns, 16, 16, C_WHITE);
     display.fillCircle(34, 29, 15, C_WHITE); display.fillCircle(37, 29, 5, C_BG);
     display.fillCircle(94, 29, 15, C_WHITE); display.fillCircle(91, 29, 5, C_BG);
     for (int k = 0; k < 10; k++) { display.drawLine(16, 16 + k, 52, 24 + k, C_BG); display.drawLine(76, 24 + k, 112, 16 + k, C_BG); }
     display.drawCircle(64, 47, 11, C_WHITE); display.fillRect(51, 35, 26, 12, C_BG);
   } else if (currentMood == G_CROSS_RAGE) {
+    int vib = ((now / 70) % 2 == 0) ? -1 : 1;
     for (int i = 0; i < 2; i++) {
-      int cx = (i == 0) ? 34 : 94;
+      int cx = ((i == 0) ? 34 : 94) + vib;
       display.drawCircle(cx, 28, 16, C_WHITE);
       for (int k = -2; k <= 2; k++) { display.drawLine(cx - 9 + k, 19, cx + 9 + k, 37, C_WHITE); display.drawLine(cx + 9 + k, 19, cx - 9 + k, 37, C_WHITE); }
     }
-    display.drawFastHLine(50, 53, 28, C_WHITE);
+    display.drawFastHLine(50, 53 + vib, 28, C_WHITE);
   } else if (currentMood == G_PUFF_CHEEKS) {
+    int puff = (int)(sin(now / 240.0f) * 2.5f);
     display.fillRoundRect(14, 18, 40, 20, 4, C_WHITE); display.fillRoundRect(74, 18, 40, 20, 4, C_WHITE);
     display.fillRect(30, 24, 8, 8, C_BG); display.fillRect(90, 24, 8, 8, C_BG);
-    display.drawCircle(14, 48, 7, C_WHITE); display.drawCircle(114, 48, 7, C_WHITE);
+    display.drawCircle(14, 48, 7 + puff, C_WHITE); display.drawCircle(114, 48, 7 + puff, C_WHITE);
     display.drawCircle(64, 58, 11, C_WHITE); display.fillRect(51, 58, 26, 12, C_BG);
   } else if (currentMood == G_GLARE_SHADOW) {
+    int lx = (int)(sin(now / 360.0f) * 6.0f);
     for (int i = 0; i < 2; i++) {
       int cx = (i == 0) ? 34 : 94;
       display.fillRoundRect(cx - 20, 18, 40, 20, 4, C_WHITE);
-      display.fillCircle(cx - 10, 28, 5, C_BG);
+      display.fillCircle(cx + lx, 28, 5, C_BG);
       for (int y = 18; y < 25; y += 2) display.drawFastHLine(cx - 20, y, 40, C_BG);
     }
     display.drawLine(48, 53, 64, 50, C_WHITE); display.drawLine(64, 50, 80, 54, C_WHITE);
@@ -1899,17 +1929,20 @@ void drawEmoPage() {
     }
     display.drawCircle(76, 48, 5 + abs((int)(sin(now / 500.0) * 6.0)), C_WHITE);
   } else if (currentMood == S_DEEP_ZZZ) {
-    display.drawBitmap(108, 1, bmp_zzz, 16, 16, C_WHITE);
+    int zOff = (now / 350) % 4;
+    display.drawBitmap(108, 1 + zOff, bmp_zzz, 16, 16, C_WHITE);
     for (int i = 0; i < 2; i++) { int cx = (i == 0) ? 34 : 94; display.drawCircle(cx, 26, 15, C_WHITE); display.fillRect(cx - 16, 10, 32, 17, C_BG); }
-    display.drawCircle(64, 51, 4, C_WHITE);
+    display.drawCircle(64, 51, 3 + ((now / 500) % 2), C_WHITE);
   } else if (currentMood == S_MEGA_YAWN) {
+    int yw = (int)((sin(now / 420.0f) + 1.0f) * 3.0f);
     for (int t = 0; t < 3; t++) {
       display.drawLine(18, 16 + t, 44, 23 + t, C_WHITE); display.drawLine(44, 23 + t, 18, 30 + t, C_WHITE);
       display.drawLine(110, 16 + t, 84, 23 + t, C_WHITE); display.drawLine(84, 23 + t, 110, 30 + t, C_WHITE);
     }
-    display.fillRoundRect(50, 34, 28, 26, 13, C_WHITE); display.fillRoundRect(54, 38, 20, 18, 9, C_BG);
+    display.fillRoundRect(50 - yw / 2, 34 - yw / 2, 28 + yw, 26 + yw, 13, C_WHITE); display.fillRoundRect(54 - yw / 2, 38 - yw / 2, 20 + yw, 18 + yw, 9, C_BG);
   } else if (currentMood == S_PUPPY_SAD) {
-    for (int i = 0; i < 2; i++) { int cx = (i == 0) ? 34 : 94; display.fillCircle(cx, 28, 16, C_WHITE); display.fillCircle(cx, 30, 8, C_BG); }
+    int q = (int)(sin(now / 260.0f) * 1.5f);
+    for (int i = 0; i < 2; i++) { int cx = (i == 0) ? 34 : 94; display.fillCircle(cx, 28, 16, C_WHITE); display.fillCircle(cx + q, 30, 8, C_BG); }
     for (int k = 0; k < 11; k++) { display.drawLine(14, 22 + k, 54, 11 + k, C_BG); display.drawLine(74, 11 + k, 114, 22 + k, C_BG); }
     display.drawCircle(64, 57, 10, C_WHITE); display.fillRect(52, 57, 24, 11, C_BG);
   } else if (currentMood == S_WATERFALL_CRY) {
@@ -1921,24 +1954,28 @@ void drawEmoPage() {
     }
     display.drawCircle(64, 55, 8, C_WHITE); display.fillRect(54, 55, 20, 10, C_BG);
   } else if (currentMood == S_HEAVY_LIDS) {
+    int dr = (int)(sin(now / 450.0f) * 2.0f);
     for (int i = 0; i < 2; i++) {
       int cx = (i == 0) ? 34 : 94;
-      display.fillRoundRect(cx - 20, 26, 40, 11, 4, C_WHITE); display.fillCircle(cx, 32, 4, C_BG);
+      display.fillRoundRect(cx - 20, 26 + dr, 40, 11, 4, C_WHITE); display.fillCircle(cx, 32 + dr, 4, C_BG);
     }
     display.drawFastHLine(56, 52, 16, C_WHITE);
   } else if (currentMood == S_CRESCENT_NAP) {
+    int br = (int)(sin(now / 480.0f) * 2.0f);
     for (int i = 0; i < 2; i++) {
       int cx = (i == 0) ? 34 : 94;
-      display.fillCircle(cx, 28, 15, C_WHITE); display.fillCircle(cx + 8, 24, 14, C_BG);
+      display.fillCircle(cx, 28 + br, 15, C_WHITE); display.fillCircle(cx + 8, 24 + br, 14, C_BG);
     }
     display.drawCircle(64, 50, 5, C_WHITE); display.fillRect(57, 44, 14, 6, C_BG);
   } else if (currentMood == S_HALF_AWAKE) {
+    int lid = (int)((sin(now / 450.0f) + 1.0f) * 3.0f);
     display.fillRoundRect(14, 27, 40, 4, 2, C_WHITE);
-    display.fillCircle(94, 27, 14, C_WHITE); display.fillCircle(94, 30, 5, C_BG); display.fillRect(78, 12, 32, 14, C_BG);
+    display.fillCircle(94, 27, 14, C_WHITE); display.fillCircle(94, 30, 5, C_BG); display.fillRect(78, 12, 32, 12 + lid, C_BG);
     display.drawFastHLine(56, 51, 16, C_WHITE);
   } else if (currentMood == S_FLAT_TIRED) {
-    display.fillRoundRect(12, 26, 44, 5, 2, C_WHITE);
-    display.fillRoundRect(72, 26, 44, 5, 2, C_WHITE);
+    int br = (int)(sin(now / 520.0f) * 2.0f);
+    display.fillRoundRect(12, 26 + br, 44, 5, 2, C_WHITE);
+    display.fillRoundRect(72, 26 + br, 44, 5, 2, C_WHITE);
     display.drawFastHLine(57, 51, 14, C_WHITE);
   } else if (currentMood == S_TREMBLE_TEAR) {
     for (int i = 0; i < 2; i++) {
@@ -1949,6 +1986,7 @@ void drawEmoPage() {
     display.drawLine(56, 53, 61, 50, C_WHITE); display.drawLine(61, 50, 67, 53, C_WHITE); display.drawLine(67, 53, 72, 50, C_WHITE);
   }
 // === КОНЕЦ БЛОКА 11А ===
+
 // =========================================================================
 // БЛОК 11Б (ЧАСТЬ 1) ИЗ 20: ХАРАКТЕРЫ 4 (КИБОРГ) И 5 (РОМАНТИК)
 // =========================================================================
@@ -1969,21 +2007,27 @@ void drawEmoPage() {
     }
     display.drawFastHLine(48, 51, 32, C_WHITE); display.drawFastVLine(54, 47, 8, C_WHITE); display.drawFastVLine(74, 47, 8, C_WHITE);
   } else if (currentMood == C_CROSSHAIR) {
+    int ox = (int)(sin(now / 240.0f) * 3.0f);
+    int oy = (int)(cos(now / 300.0f) * 2.0f);
     for (int i = 0; i < 2; i++) {
-      int cx = (i == 0) ? 34 : 94;
-      display.drawCircle(cx, 28, 17, C_WHITE); display.drawCircle(cx, 28, 8, C_WHITE);
-      display.drawFastHLine(cx - 21, 28, 42, C_WHITE); display.drawFastVLine(cx, 7, 42, C_WHITE);
+      int cx = ((i == 0) ? 34 : 94) + ox;
+      int cy = 28 + oy;
+      display.drawCircle(cx, cy, 17, C_WHITE); display.drawCircle(cx, cy, 8, C_WHITE);
+      display.drawFastHLine(cx - 21, cy, 42, C_WHITE); display.drawFastVLine(cx, cy - 21, 42, C_WHITE);
     }
   } else if (currentMood == C_CYBER_SHADES) {
+    int gl = (now / 80) % 28;
     display.fillRoundRect(6, 14, 54, 26, 5, C_WHITE); display.fillRoundRect(68, 14, 54, 26, 5, C_WHITE);
     display.fillRect(60, 18, 8, 6, C_WHITE);
-    display.drawLine(14, 34, 28, 18, C_BG); display.drawLine(76, 34, 90, 18, C_BG);
+    display.drawLine(10 + gl, 34, 22 + gl, 18, C_BG); display.drawLine(72 + gl, 34, 84 + gl, 18, C_BG);
     display.drawLine(52, 52, 76, 49, C_WHITE);
   } else if (currentMood == C_SQUARE_BOT) {
+    int px = (int)(sin(now / 280.0f) * 5.0f);
     display.drawRect(12, 12, 44, 30, C_WHITE); display.drawRect(72, 12, 44, 30, C_WHITE);
-    display.fillRect(27, 21, 14, 12, C_WHITE); display.fillRect(87, 21, 14, 12, C_WHITE);
+    display.fillRect(27 + px, 21, 14, 12, C_WHITE); display.fillRect(87 + px, 21, 14, 12, C_WHITE);
     display.drawRect(38, 48, 52, 10, C_WHITE);
-    for (int x = 46; x < 86; x += 8) display.drawFastVLine(x, 48, 10, C_WHITE);
+    int eq = ((now / 150) % 2 == 0) ? 2 : 0;
+    for (int x = 46; x < 86; x += 8) display.drawFastVLine(x, 48 + eq, 10 - eq * 2, C_WHITE);
   } else if (currentMood == C_RADAR_DISH) {
     float ang = now / 280.0;
     for (int i = 0; i < 2; i++) {
@@ -1992,13 +2036,20 @@ void drawEmoPage() {
       display.drawLine(cx, 28, cx + (int)(cos(ang) * 16), 28 + (int)(sin(ang) * 16), C_WHITE);
     }
   } else if (currentMood == C_BINARY_10) {
+    bool flip = ((now / 450) % 2 == 0);
     display.drawRect(12, 13, 44, 28, C_WHITE); display.drawRect(72, 13, 44, 28, C_WHITE);
-    display.fillRect(31, 18, 6, 18, C_WHITE);
-    display.drawRect(86, 18, 16, 18, C_WHITE); display.drawRect(88, 20, 12, 14, C_WHITE);
+    if (flip) {
+      display.fillRect(31, 18, 6, 18, C_WHITE);
+      display.drawRect(86, 18, 16, 18, C_WHITE); display.drawRect(88, 20, 12, 14, C_WHITE);
+    } else {
+      display.drawRect(26, 18, 16, 18, C_WHITE); display.drawRect(28, 20, 12, 14, C_WHITE);
+      display.fillRect(91, 18, 6, 18, C_WHITE);
+    }
     display.drawFastHLine(50, 52, 28, C_WHITE);
   } else if (currentMood == C_CRYPTO_DOLLAR) {
+    int hop = abs((int)(sin(now / 160.0f) * 3.0f));
     display.setFont(&FreeSansBold12pt7b); display.setTextColor(C_WHITE);
-    display.setCursor(26, 36); display.print("$"); display.setCursor(86, 36); display.print("$");
+    display.setCursor(26, 36 - hop); display.print("$"); display.setCursor(86, 36 - hop); display.print("$");
     display.drawCircle(64, 46, 10, C_WHITE); display.fillRect(52, 35, 24, 11, C_BG);
   } else if (currentMood == C_LASER_SLITS) {
     display.fillRoundRect(8, 22, 52, 11, 4, C_WHITE); display.fillRoundRect(68, 22, 52, 11, 4, C_WHITE);
@@ -2014,7 +2065,8 @@ void drawEmoPage() {
   } else if (currentMood == R_BLUSH_LASHES) {
     drawUltraProEye(leftEye, true); drawUltraProEye(rightEye, false);
     drawFrecklesAndBlush();
-    drawMiniHeartAt(64, 4, 5, C_WHITE);
+    int hy = (int)(sin(now / 220.0f) * 1.5f);
+    drawMiniHeartAt(64, 5 + hy, 5, C_WHITE);
   } else if (currentMood == R_KISS_BLOW) {
     display.fillCircle(34, 26, 15, C_WHITE); display.fillCircle(34, 26, 7, C_BG);
     display.fillRoundRect(74, 24, 38, 5, 2, C_WHITE);
@@ -2025,36 +2077,45 @@ void drawEmoPage() {
     drawUltraProEye(leftEye, true); drawUltraProEye(rightEye, false);
     display.drawLine(6, 15, 13, 19, C_WHITE); display.drawLine(122, 15, 115, 19, C_WHITE);
   } else if (currentMood == R_UWU_BIG) {
-    display.drawCircle(34, 28, 14, C_WHITE); display.fillRect(18, 12, 32, 17, C_BG);
-    display.drawCircle(94, 28, 14, C_WHITE); display.fillRect(78, 12, 32, 17, C_BG);
+    int sw = (int)(sin(now / 280.0f) * 2.0f);
+    display.drawCircle(34, 28 + sw, 14, C_WHITE); display.fillRect(18, 12 + sw, 32, 17, C_BG);
+    display.drawCircle(94, 28 - sw, 14, C_WHITE); display.fillRect(78, 12 - sw, 32, 17, C_BG);
     display.drawLine(50, 44, 57, 51, C_WHITE); display.drawLine(57, 51, 64, 46, C_WHITE);
     display.drawLine(64, 46, 71, 51, C_WHITE); display.drawLine(71, 51, 78, 44, C_WHITE);
   } else if (currentMood == R_NESTED_HEARTS) {
-    for (int i = 0; i < 2; i++) { int cx = (i == 0) ? 34 : 94; drawMiniHeartAt(cx, 22, 15, C_WHITE); drawMiniHeartAt(cx, 25, 7, C_BG); }
+    int p = (sin(now / 170.0f) > 0) ? 2 : 0;
+    for (int i = 0; i < 2; i++) { int cx = (i == 0) ? 34 : 94; drawMiniHeartAt(cx, 22, 15 + p, C_WHITE); drawMiniHeartAt(cx, 25, 7 - p / 2, C_BG); }
     display.drawCircle(64, 48, 8, C_WHITE); display.fillRect(54, 39, 20, 9, C_BG);
   } else if (currentMood == R_ARROW_HEART) {
-    drawMiniHeartAt(64, 23, 18, C_WHITE);
-    display.drawLine(16, 48, 112, 12, C_WHITE); display.fillTriangle(112, 12, 102, 13, 109, 20, C_WHITE);
+    int p = (sin(now / 160.0f) > 0) ? 2 : 0;
+    int sh = (int)(sin(now / 200.0f) * 3.0f);
+    drawMiniHeartAt(64, 23, 18 + p, C_WHITE);
+    display.drawLine(16 + sh, 48 - sh / 2, 112 + sh, 12 - sh / 2, C_WHITE);
+    display.fillTriangle(112 + sh, 12 - sh / 2, 102 + sh, 13 - sh / 2, 109 + sh, 20 - sh / 2, C_WHITE);
   } else if (currentMood == R_STARRY_GAZE) {
+    int sp = ((now / 220) % 2 == 0) ? 1 : 0;
     for (int i = 0; i < 2; i++) {
       int cx = (i == 0) ? 34 : 94;
       display.fillCircle(cx, 27, 16, C_WHITE); display.fillCircle(cx, 27, 8, C_BG);
-      display.fillCircle(cx + 4, 23, 3, C_WHITE); display.fillCircle(cx - 4, 31, 2, C_WHITE);
+      display.fillCircle(cx + 4, 23, 3 + sp, C_WHITE); display.fillCircle(cx - 4, 31, 2, C_WHITE);
     }
     drawFrecklesAndBlush();
-    drawMiniHeartAt(10, 8, 4, C_WHITE); drawMiniHeartAt(118, 8, 4, C_WHITE);
+    drawMiniHeartAt(10, 8 - sp, 4, C_WHITE); drawMiniHeartAt(118, 8 + sp, 4, C_WHITE);
   } else if (currentMood == R_SHY_ARCHES) {
+    int bob = (int)(sin(now / 260.0f) * 2.0f);
     for (int i = 0; i < 2; i++) {
       int cx = (i == 0) ? 34 : 94;
-      display.drawCircle(cx, 33, 14, C_WHITE); display.fillRect(cx - 16, 33, 32, 16, C_BG);
+      display.drawCircle(cx, 33 + bob, 14, C_WHITE); display.fillRect(cx - 16, 33 + bob, 32, 16, C_BG);
     }
     drawFrecklesAndBlush();
     display.drawCircle(64, 47, 8, C_WHITE); display.fillRect(54, 38, 20, 9, C_BG);
   } else if (currentMood == R_BUTTERFLY_LUV) {
     drawUltraProEye(leftEye, true); drawUltraProEye(rightEye, false);
-    display.drawBitmap(56, (sin(now / 150.0) > 0) ? 0 : 4, bmp_butterfly, 16, 16, C_WHITE);
+    int bx = 56 + (int)(sin(now / 320.0f) * 4.0f);
+    display.drawBitmap(bx, (sin(now / 150.0) > 0) ? 0 : 4, bmp_butterfly, 16, 16, C_WHITE);
   }
 // === КОНЕЦ ЧАСТИ 1 БЛОКА 11Б ===
+
 // =========================================================================
 // БЛОК 11Б (ЧАСТЬ 2) ИЗ 20: ХАРАКТЕР 6 (КОТ-ОБЖОРА, 160..169)
 // =========================================================================
@@ -2339,31 +2400,37 @@ void drawEmoPage() {
     display.fillCircle(64, 49 + hop, 6, C_BG);
   }
 
-  // --- ОВЕРЛЕИ ПАСХАЛОК И ХАРАКТЕРОВ ---
+  // --- ОВЕРЛЕИ ПАСХАЛОК И МЕЛКАЯ НАДПИСЬ ХАРАКТЕРА ---
   extern unsigned long superCatUntil;
   if (now < superCatUntil) {
     if ((now / 120) % 2 == 0) display.drawRect(0, 0, 128, 64, C_WHITE);
-    display.fillRect(4, 51, 120, 12, C_BG); display.drawRect(4, 51, 120, 12, C_WHITE);
-    u8g2_for_adafruit_gfx.setFont(u8g2_font_6x12_t_cyrillic); u8g2_for_adafruit_gfx.setFontMode(1); u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
-    u8g2_for_adafruit_gfx.setCursor(14, 60); u8g2_for_adafruit_gfx.print("ТУРБО-МУРЧАНИЕ!");
+    display.fillRect(26, 56, 76, 8, C_BG);
+    u8g2_for_adafruit_gfx.setFont(u8g2_font_5x7_t_cyrillic); u8g2_for_adafruit_gfx.setFontMode(1); u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
+    u8g2_for_adafruit_gfx.setCursor(30, 63); u8g2_for_adafruit_gfx.print("ТУРБО-МУРЧАНИЕ!");
   } else if (now < charBannerUntil) {
-    display.fillRect(2, 51, 124, 12, C_BG); display.drawRect(2, 51, 124, 12, C_WHITE);
-    u8g2_for_adafruit_gfx.setFont(u8g2_font_6x12_t_cyrillic); u8g2_for_adafruit_gfx.setFontMode(1); u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
-    u8g2_for_adafruit_gfx.setCursor(6, 60);
-    if (robotCharacter == CHAR_FRIENDLY) u8g2_for_adafruit_gfx.print("ХАРАКТЕР: ДРУЖЕЛЮБ");
-    if (robotCharacter == CHAR_JOKER)    u8g2_for_adafruit_gfx.print("ХАРАКТЕР: ВЕСЕЛЬЧАК");
-    if (robotCharacter == CHAR_GRUMPY)   u8g2_for_adafruit_gfx.print("ХАРАКТЕР: ВОРЧУН");
-    if (robotCharacter == CHAR_SLEEPY)   u8g2_for_adafruit_gfx.print("ХАРАКТЕР: СОНЯ");
-    if (robotCharacter == CHAR_CYBORG)   u8g2_for_adafruit_gfx.print("ХАРАКТЕР: КИБОРГ");
-    if (robotCharacter == CHAR_ROMANTIC) u8g2_for_adafruit_gfx.print("ХАРАКТЕР: РОМАНТИК");
-    if (robotCharacter == CHAR_CAT)      u8g2_for_adafruit_gfx.print("ХАРАКТЕР: КОТ-ОБЖОРА");
-    if (robotCharacter == CHAR_CARTOON)  u8g2_for_adafruit_gfx.print("ХАРАКТЕР: МУЛЬТЯШКА");
+    const char* cName = "ДРУЖЕЛЮБ";
+    if (robotCharacter == CHAR_JOKER)         cName = "ВЕСЕЛЬЧАК";
+    else if (robotCharacter == CHAR_GRUMPY)   cName = "ВОРЧУН";
+    else if (robotCharacter == CHAR_SLEEPY)   cName = "СОНЯ";
+    else if (robotCharacter == CHAR_CYBORG)   cName = "КИБОРГ";
+    else if (robotCharacter == CHAR_ROMANTIC) cName = "РОМАНТИК";
+    else if (robotCharacter == CHAR_CAT)      cName = "КОТ-ОБЖОРА";
+    else if (robotCharacter == CHAR_CARTOON)  cName = "МУЛЬТЯШКА";
+
+    u8g2_for_adafruit_gfx.setFont(u8g2_font_5x7_t_cyrillic);
+    u8g2_for_adafruit_gfx.setFontMode(1);
+    int nw = u8g2_for_adafruit_gfx.getUTF8Width(cName);
+    int nx = (128 - nw) / 2;
+    display.fillRect(nx - 2, 56, nw + 4, 8, C_BG);
+    u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
+    u8g2_for_adafruit_gfx.setCursor(nx, 63);
+    u8g2_for_adafruit_gfx.print(cName);
   }
 
   struct tm tFri;
   if (getFastLocalTime(&tFri) && tFri.tm_wday == 5 && tFri.tm_mday == 13) {
-    u8g2_for_adafruit_gfx.setFont(u8g2_font_6x12_t_cyrillic); u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
-    u8g2_for_adafruit_gfx.setCursor(90, 9); u8g2_for_adafruit_gfx.print("FRI 13");
+    u8g2_for_adafruit_gfx.setFont(u8g2_font_5x7_t_cyrillic); u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
+    u8g2_for_adafruit_gfx.setCursor(96, 7); u8g2_for_adafruit_gfx.print("FRI 13");
   }
 
   if ((catFood < 25 || catMood < 25) && ((now / 600) % 2 == 0)) {
@@ -3516,8 +3583,7 @@ void drawTodayInfoPage() {
 
   int idx = getDayOfYear366(m, d);
   char rawBuf[120];
-  strncpy(rawBuf, yearEvents366[idx], sizeof(rawBuf) - 1);
-
+  strncpy_P(rawBuf, yearEvents366[idx], sizeof(rawBuf) - 1);
   rawBuf[sizeof(rawBuf) - 1] = '\0';
 
   char* sep = strchr(rawBuf, '|');
@@ -3592,6 +3658,7 @@ void drawTodayInfoPage() {
   }
 }
 // === КОНЕЦ БЛОКА 15Б ===
+
 // =========================================================================
 // БЛОК 16 ИЗ 20: ШУТКИ И АНЕКДОТЫ ИИ (ЭКРАН 8) И К-Н-Б (ЭКРАН 9)
 // =========================================================================
@@ -4528,7 +4595,7 @@ void drawCountryAnimalPage() {
 }
 // === КОНЕЦ БЛОКА 18Б ===
 // =========================================================================
-// БЛОК 19А (ЧАСТЬ 1.1) ИЗ 20: ДИСПЕТЧЕР СКРИНСЕЙВЕРОВ И УМНЫЙ АРКАНОИД
+// БЛОК 19А (ЧАСТЬ 1) ИЗ 20: УМНЫЕ СКРИНСЕЙВЕРЫ (АРКАНОИД И SPACE INVADERS)
 // =========================================================================
 bool saverRoundFinished = false;
 bool saverForceReset = false;
@@ -4588,6 +4655,7 @@ void runSaverArkanoid() {
   static int sameSpotHits = 0;
   static float lastPadHitX = -100.0f;
   static bool init = false;
+  if (saverForceReset) { init = false; saverForceReset = false; }
 
   int left = 0, targetBrickX = 64, lowestRow = -1;
   for (int r = 0; r < ARK_ROWS; r++) {
@@ -4697,9 +4765,7 @@ void runSaverArkanoid() {
   display.fillRect((int)padX, 60, 24, 3, C_WHITE);
   display.fillCircle((int)bx, (int)by, 2, C_WHITE);
 }
-// =========================================================================
-// БЛОК 19А (ЧАСТЬ 1.2) ИЗ 20: УМНЫЙ КОСМИЧЕСКИЙ БОЙ (SPACE INVADERS)
-// =========================================================================
+// 1. Умный космический бой (уклонение к центру + стрельба на опережение)
 void runSaverSpaceInvaders() {
   const int SI_ROWS = 3;
   const int SI_COLS = 6;
@@ -4708,6 +4774,7 @@ void runSaverSpaceInvaders() {
   static float bulletX = -1, bulletY = -1, eBulletX = -1, eBulletY = -1;
   static int boomX = -1, boomY = -1, boomTimer = 0;
   static bool init = false;
+  if (saverForceReset) { init = false; saverForceReset = false; }
 
   int alive = 0;
   for (int r = 0; r < SI_ROWS; r++)
@@ -4818,6 +4885,7 @@ void runSaverSpaceInvaders() {
   display.fillTriangle(sx + 6, sy, sx + 1, sy + 6, sx + 11, sy + 6, C_WHITE);
   display.drawFastVLine(sx + 6, sy + 2, 3, C_BG);
 }
+
 // =========================================================================
 // БЛОК 19А (ЧАСТЬ 2) ИЗ 20: 3D-ЗВЁЗДЫ И УМНАЯ ЗМЕЙКА БЕЗ ТУПИКОВ
 // =========================================================================
@@ -4827,6 +4895,8 @@ void runSaverStars() {
   static float sx[STAR_CNT], sy[STAR_CNT], sz[STAR_CNT];
   static int warpMode = 0;
   static bool init = false;
+  if (saverForceReset) { init = false; saverForceReset = false; }
+
   if (!init) {
     for (int i = 0; i < STAR_CNT; i++) { sx[i] = random(-64, 64); sy[i] = random(-32, 32); sz[i] = random(4, 64); }
     warpMode = random(0, 3);
@@ -4910,6 +4980,7 @@ void runSaverSnake() {
   static bool init = false;
   static unsigned long lastStep = 0;
   static unsigned long lastAppleEatTime = 0;
+  if (saverForceReset) { init = false; saverForceReset = false; }
 
   if (!init) {
     len = 5;
@@ -4930,7 +5001,6 @@ void runSaverSnake() {
   if (millis() - lastStep > (unsigned long)stepDelay) {
     lastStep = millis();
 
-    // Страховка: если 18 секунд не удаётся съесть яблоко — завершаем раунд
     if (millis() - lastAppleEatTime > 18000UL) {
       init = false;
       saverRoundFinished = true;
@@ -5008,6 +5078,7 @@ void runSaverSnake() {
   }
 }
 // === КОНЕЦ БЛОКА 19А ===
+
 // =========================================================================
 // БЛОК 19Б ИЗ 20: СКРИНСЕЙВЕР «ЖИЗНЬ КОТА» (ЧИТАЕМЫЙ + СЮЖЕТЫ)
 // =========================================================================
@@ -5205,7 +5276,7 @@ const uint16_t TETRO_SHAPES[TETRO_TYPES][TETRO_ROTS] PROGMEM = {
 };
 
 bool tetroCellSet(int type, int rot, int r, int c) {
-  uint16_t mask = TETRO_SHAPES[type][rot & 3];
+  uint16_t mask = pgm_read_word(&TETRO_SHAPES[type][rot & 3]);
   return (mask & (0x8000 >> (r * 4 + c))) != 0;
 }
 
@@ -5222,16 +5293,24 @@ bool tetroFits(const uint8_t board[10][20], int type, int rot, int px, int py) {
   return true;
 }
 
-// 5. Полноэкранный умный Тетрис (с защитой от колодцев и плотной укладкой)
+// 5. Полноэкранный умный Тетрис (с подсветкой собранных линий и защитой от колодцев)
 void runSaverTetris() {
   const int T_ROWS = 10;
   const int T_COLS = 20;
   static uint8_t board[T_ROWS][T_COLS];
+  static uint8_t flashRows[T_ROWS];
+  static int flashTimer = 0;
   static int curType = 0, curRot = 0, curX = 8, curY = -1;
   static int targetRot = 0, targetX = 8;
   static int linesCleared = 0, targetLines = 4, stepDelay = 55;
   static unsigned long lastStep = 0;
   static bool init = false;
+
+  if (saverForceReset) {
+    init = false;
+    flashTimer = 0;
+    saverForceReset = false;
+  }
 
   auto pickBestMove = [&](int type) {
     int bestScore = -999999;
@@ -5296,6 +5375,8 @@ void runSaverTetris() {
 
   if (!init) {
     memset(board, 0, sizeof(board));
+    memset(flashRows, 0, sizeof(flashRows));
+    flashTimer = 0;
     targetLines = random(3, 6);
     int preRows = random(1, 3);
     for (int r = T_ROWS - preRows; r < T_ROWS; r++) {
@@ -5312,7 +5393,35 @@ void runSaverTetris() {
     init = true;
   }
 
-  if (millis() - lastStep > (unsigned long)stepDelay) {
+  // Фаза мигания собранных строк перед удалением
+  if (flashTimer > 0) {
+    if (millis() - lastStep > 65UL) {
+      lastStep = millis();
+      flashTimer--;
+      if (flashTimer == 0) {
+        for (int r = T_ROWS - 1; r >= 0; r--) {
+          if (flashRows[r]) {
+            linesCleared++;
+            for (int rr = r; rr > 0; rr--) {
+              memcpy(board[rr], board[rr - 1], T_COLS);
+              flashRows[rr] = flashRows[rr - 1];
+            }
+            memset(board[0], 0, T_COLS);
+            flashRows[0] = 0;
+            r++;
+          }
+        }
+        if (linesCleared >= targetLines) {
+          init = false;
+          saverRoundFinished = true;
+          return;
+        }
+        curType = random(0, 7);
+        curRot = 0; curX = 8; curY = -1;
+        pickBestMove(curType);
+      }
+    }
+  } else if (millis() - lastStep > (unsigned long)stepDelay) {
     lastStep = millis();
 
     if (curRot != targetRot) {
@@ -5335,26 +5444,28 @@ void runSaverTetris() {
         }
       }
 
-      for (int r = T_ROWS - 1; r >= 0; r--) {
+      int anyFull = 0;
+      memset(flashRows, 0, sizeof(flashRows));
+      for (int r = 0; r < T_ROWS; r++) {
         bool full = true;
         for (int c = 0; c < T_COLS; c++) if (!board[r][c]) full = false;
         if (full) {
-          linesCleared++;
-          for (int rr = r; rr > 0; rr--) memcpy(board[rr], board[rr - 1], T_COLS);
-          memset(board[0], 0, T_COLS);
-          r++;
+          flashRows[r] = 1;
+          anyFull++;
         }
       }
 
-      if (topOut || linesCleared >= targetLines) {
+      if (anyFull > 0) {
+        flashTimer = 6; // 6 кадров мигания (~390 мс) перед схлопыванием
+      } else if (topOut) {
         init = false;
         saverRoundFinished = true;
         return;
+      } else {
+        curType = random(0, 7);
+        curRot = 0; curX = 8; curY = -1;
+        pickBestMove(curType);
       }
-
-      curType = random(0, 7);
-      curRot = 0; curX = 8; curY = -1;
-      pickBestMove(curType);
     }
   }
 
@@ -5362,16 +5473,25 @@ void runSaverTetris() {
   display.drawRect(ox - 1, oy - 1, T_COLS * cw + 2, T_ROWS * ch + 2, C_WHITE);
 
   for (int r = 0; r < T_ROWS; r++) {
+    if (flashTimer > 0 && flashRows[r]) {
+      // Мигающая сплошная полоса на месте собранного ряда
+      if (flashTimer % 2 == 1) {
+        display.fillRect(ox, oy + r * ch, T_COLS * cw - 1, ch - 1, C_WHITE);
+      }
+      continue;
+    }
     for (int c = 0; c < T_COLS; c++) {
       if (board[r][c]) {
         display.fillRect(ox + c * cw, oy + r * ch, cw - 1, ch - 1, C_WHITE);
       }
     }
   }
-  for (int r = 0; r < 4; r++) {
-    for (int c = 0; c < 4; c++) {
-      if (tetroCellSet(curType, curRot, r, c) && curY + r >= 0) {
-        display.fillRect(ox + (curX + c) * cw, oy + (curY + r) * ch, cw - 1, ch - 1, C_WHITE);
+  if (flashTimer == 0) {
+    for (int r = 0; r < 4; r++) {
+      for (int c = 0; c < 4; c++) {
+        if (tetroCellSet(curType, curRot, r, c) && curY + r >= 0) {
+          display.fillRect(ox + (curX + c) * cw, oy + (curY + r) * ch, cw - 1, ch - 1, C_WHITE);
+        }
       }
     }
   }
@@ -5384,15 +5504,15 @@ void runSaverTetris() {
 void runSaverPong() {
   const int P_ROWS = 5;
   const int P_COLS = 15;
-  static uint8_t grid[P_ROWS][P_COLS]; // 0: пусто, 1: стена, 2: точка, 3: энергетик
-  static int px = 1, py = 1, pDir = 0; // 0: право, 1: лево, 2: вниз, 3: вверх
+  static uint8_t grid[P_ROWS][P_COLS];
+  static int px = 1, py = 1, pDir = 0;
   static int gx = 13, gy = 3, gDir = 1;
   static int dotsLeft = 0, powerTimer = 0;
   static unsigned long lastStep = 0;
   static unsigned long lastDotEatTime = 0;
   static bool init = false;
+  if (saverForceReset) { init = false; saverForceReset = false; }
 
-  // Карта лабиринта 15x5
   const uint8_t mapTemplate[P_ROWS][P_COLS] = {
     {2,2,2,2,2,2,2,3,2,2,2,2,2,2,2},
     {2,1,1,2,1,2,1,1,1,2,1,2,1,1,2},
@@ -5421,7 +5541,6 @@ void runSaverPong() {
   if (now - lastStep > 145UL) {
     lastStep = now;
 
-    // Страховка: если 15 секунд не удаётся съесть ни одной точки — завершаем раунд
     if (now - lastDotEatTime > 15000UL) {
       init = false;
       saverRoundFinished = true;
@@ -5433,7 +5552,6 @@ void runSaverPong() {
     const int dx[4] = { 1, -1, 0, 0 };
     const int dy[4] = { 0, 0, 1, -1 };
 
-    // Умный выбор хода Пакмана (к ближайшей точке, избегая привидения + лёгкий рандом)
     int bestDir = pDir, bestScore = -99999;
     for (int d = 0; d < 4; d++) {
       int nx = px + dx[d], ny = py + dy[d];
@@ -5460,7 +5578,6 @@ void runSaverPong() {
     if (grid[py][px] == 3) { powerTimer = 28; grid[py][px] = 0; dotsLeft--; lastDotEatTime = now; }
     else if (grid[py][px] == 2) { grid[py][px] = 0; dotsLeft--; lastDotEatTime = now; }
 
-    // Ход привидения
     int bestGDir = gDir, bestGScore = -99999;
     for (int d = 0; d < 4; d++) {
       int nx = gx + dx[d], ny = gy + dy[d];
@@ -5484,7 +5601,6 @@ void runSaverPong() {
     }
   }
 
-  // Отрисовка поля (смещение X=4, Y=13, размер клетки 8x10)
   const int ox = 4, oy = 13, cw = 8, ch = 10;
   display.drawRect(ox - 2, oy - 2, P_COLS * cw + 4, P_ROWS * ch + 4, C_WHITE);
 
@@ -5502,7 +5618,6 @@ void runSaverPong() {
     }
   }
 
-  // Пакман с анимированным ртом
   int pcx = ox + px * cw + 4, pcy = oy + py * ch + 5;
   display.fillCircle(pcx, pcy, 4, C_WHITE);
   if ((now / 110) % 2 == 0) {
@@ -5512,7 +5627,6 @@ void runSaverPong() {
     else                display.fillTriangle(pcx, pcy, pcx - 3, pcy - 5, pcx + 3, pcy - 5, C_BG);
   }
 
-  // Привидение (мигает, когда Пакман под энергетиком)
   int gcx = ox + gx * cw + 4, gcy = oy + gy * ch + 5;
   if (powerTimer == 0 || (now / 120) % 2 == 0) {
     display.fillCircle(gcx, gcy - 1, 3, C_WHITE);
@@ -5531,6 +5645,8 @@ void runSaver3DCube() {
   const int CUBE_EDGES = 12;
   static float dirA = 1.0f, dirB = 1.0f, spdA = 700.0f, spdB = 1100.0f;
   static bool init = false;
+  if (saverForceReset) { init = false; saverForceReset = false; }
+
   if (!init) {
     dirA = random(0, 2) ? 1.0f : -1.0f;
     dirB = random(0, 2) ? 1.0f : -1.0f;
@@ -5570,6 +5686,7 @@ void drawScreensaverMode() {
   int totalSavers = (holidayCode > 0) ? 9 : 8;
 
   if (screensaverType >= totalSavers || screensaverType < 0 || saverRoundFinished || (now - saverSceneStartTime > 60000UL)) {
+    if (!saverRoundFinished) saverForceReset = true;
     lastScreensaverSwitch = now;
     screensaverType = getNextUniqueSaver(totalSavers);
   }
