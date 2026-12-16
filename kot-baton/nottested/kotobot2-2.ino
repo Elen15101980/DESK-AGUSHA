@@ -2653,7 +2653,7 @@ void drawGeomagPage() {
 }
 // === КОНЕЦ БЛОКА 12В ===
 // =========================================================================
-// БЛОК 13А ИЗ 20: ЖИВАЯ ОТКРЫТКА — УПРАВЛЕНИЕ, НЕБО И ЗЕМЛЯ (ТЁМНЫЙ ФОН)
+// БЛОК 13А ИЗ 20: ЖИВАЯ ОТКРЫТКА — УПРАВЛЕНИЕ, НЕБО И ОСАДКИ (V8.4)
 // =========================================================================
 int postcardSeason = 0;         // 0: Зима, 1: Весна, 2: Лето, 3: Осень
 int postcardStory  = 0;         // 0..2 внутри каждого сезона (всего 12 сцен)
@@ -2695,7 +2695,7 @@ void startLivePostcard(int seasonIdx, bool randomStory) {
     postcardStory  = id % 3;
   } else {
     postcardSeason = (seasonIdx + 4) % 4;
-    postcardStory  = (postcardStory + 1) % 3;
+    postcardStory  = 0;
   }
   postcardNightOverride = -1;
   postcardStartTime = millis();
@@ -2718,6 +2718,29 @@ void drawArtistPenCursor(int x, int y) {
   display.drawPixel(x, y, C_WHITE);
 }
 
+// Объёмная тучка с живым снегом (mode=1) или дождём (mode=2) строго под ней
+void drawWeatherCloud(int cx, int cy, int mode, unsigned long elapsed) {
+  display.fillCircle(cx, cy, 3, C_WHITE);
+  display.fillCircle(cx + 4, cy - 2, 4, C_WHITE);
+  display.fillCircle(cx + 9, cy, 3, C_WHITE);
+  display.fillRect(cx - 2, cy + 1, 14, 3, C_BG);
+  display.drawFastHLine(cx - 2, cy + 1, 14, C_WHITE);
+
+  if (mode == 1) {
+    for (int i = 0; i < 4; i++) {
+      int sx = cx + i * 3 + (int)(sin(elapsed / 300.0f + i) * 1.5f);
+      int sy = cy + 4 + ((i * 5 + (int)(elapsed / 160)) % 17);
+      display.drawPixel(sx, sy, C_WHITE);
+    }
+  } else if (mode == 2) {
+    for (int i = 0; i < 4; i++) {
+      int rx = cx + 1 + i * 3;
+      int ry = cy + 4 + ((i * 6 + (int)(elapsed / 110)) % 16);
+      display.drawLine(rx, ry, rx - 1, ry + 2, C_WHITE);
+    }
+  }
+}
+
 void drawPostcardBaseAndSky(int step, bool isNight, unsigned long now) {
   unsigned long elapsed = now - postcardStartTime;
 
@@ -2734,72 +2757,50 @@ void drawPostcardBaseAndSky(int step, bool isNight, unsigned long now) {
     penX = 126; penY = 63 - fh;
   }
 
-  // Чистая линия горизонта Y = 52 без лишнего шума (шаг 14..32)
+  // Линия земли Y = 53
   if (step >= 14) {
     int lim = map(min(step, 32), 14, 32, 3, 124);
     for (int x = 3; x <= lim; x++) {
-      int hy = 52 - (int)(sin(x * 0.05f) * 2.0f);
+      int hy = 53 - (int)(sin(x * 0.05f) * 1.5f);
       display.drawPixel(x, hy, C_WHITE);
-      if ((x % 12 == 0) && hy + 5 < 62) {
-        display.drawFastHLine(x, hy + 5, 3, C_WHITE);
-      }
     }
-    penX = lim; penY = 52;
+    penX = lim; penY = 53;
   }
 
-  // Небо строго в верхней полосе Y = 18..27, чтобы не перекрывать объекты ниже
-  if (step < 24) return;
+  // Зона неба Y = 18..24
+  if (step < 20) return;
   if (isNight) {
-    display.fillCircle(16, 23, 4, C_WHITE);
-    if (step >= 28) display.fillCircle(19, 21, 3, C_BG);
-    if (step >= 33) {
-      display.drawPixel(42, 19, C_WHITE);
-      display.drawPixel(76, 22, C_WHITE);
-      display.drawPixel(116, 19, C_WHITE);
+    display.fillCircle(14, 21, 3, C_WHITE);
+    if (step >= 25) display.fillCircle(16, 20, 2, C_BG);
+    if (step >= 30) {
+      display.drawPixel(36, 19, C_WHITE);
+      display.drawPixel(78, 21, C_WHITE);
+      display.drawPixel(118, 19, C_WHITE);
       int tw = ((elapsed / 450) % 2 == 0) ? 2 : 1;
-      display.drawFastHLine(58 - tw, 20, tw * 2 + 1, C_WHITE);
-      display.drawFastVLine(58, 20 - tw, tw * 2 + 1, C_WHITE);
+      display.drawFastHLine(56 - tw, 19, tw * 2 + 1, C_WHITE);
+      display.drawFastVLine(56, 19 - tw, tw * 2 + 1, C_WHITE);
     }
-    penX = 58; penY = 20;
-  } else if (postcardSeason != 3) {
-    int rSun = map(min(step, 35), 24, 35, 1, 4);
-    display.fillCircle(112, 22, rSun, C_WHITE);
-    if (step >= 35) {
-      float rotAng = elapsed / 1400.0f;
-      for (int a = 0; a < 8; a++) {
-        float rad = rotAng + a * (PI / 4.0f);
-        display.drawLine(112 + (int)(cos(rad) * 6), 22 + (int)(sin(rad) * 6),
-                         112 + (int)(cos(rad) * 8), 22 + (int)(sin(rad) * 8), C_WHITE);
-      }
-    }
-    if (step >= 38) {
-      int cx = 24 + (int)((elapsed - 3800UL) / 700UL);
-      cx = constrain(cx, 24, 58);
-      display.fillCircle(cx, 22, 3, C_WHITE);
-      display.fillCircle(cx + 4, 20, 4, C_WHITE);
-      display.fillCircle(cx + 9, 22, 3, C_WHITE);
-      display.fillRect(cx - 2, 23, 15, 3, C_BG);
-      display.drawFastHLine(cx - 2, 23, 15, C_WHITE);
-    }
-    penX = 112; penY = 22;
+    penX = 56; penY = 19;
   } else {
-    int cx = 22 + (int)((elapsed - 3800UL) / 750UL);
-    cx = constrain(cx, 22, 48);
-    display.fillCircle(cx, 21, 3, C_WHITE);
-    display.fillCircle(cx + 4, 20, 4, C_WHITE);
-    display.fillCircle(cx + 9, 21, 3, C_WHITE);
-    if (step >= 38) {
-      int bx = 72 + (int)((elapsed - 3800UL) / 550UL);
-      bx = constrain(bx, 72, 106);
-      int flap = (int)(sin(elapsed / 220.0f) * 1.5f);
-      display.drawLine(bx, 21 + flap, bx + 4, 19, C_WHITE); display.drawLine(bx + 4, 19, bx + 8, 21 + flap, C_WHITE);
+    bool hasSun = !(postcardSeason == 3 && postcardStory == 1);
+    if (hasSun) {
+      int rSun = map(min(step, 32), 20, 32, 1, 3);
+      display.fillCircle(114, 21, rSun, C_WHITE);
+      if (step >= 32) {
+        float rotAng = elapsed / 1400.0f;
+        for (int a = 0; a < 8; a++) {
+          float rad = rotAng + a * (PI / 4.0f);
+          display.drawLine(114 + (int)(cos(rad) * 5), 21 + (int)(sin(rad) * 5),
+                           114 + (int)(cos(rad) * 7), 21 + (int)(sin(rad) * 7), C_WHITE);
+        }
+      }
+      penX = 114; penY = 21;
     }
-    penX = 82; penY = 21;
   }
 }
 // === КОНЕЦ БЛОКА 13А ===
 // =========================================================================
-// БЛОК 13Б ИЗ 20: ЖИВАЯ ОТКРЫТКА — 6 СЮЖЕТОВ ЗИМЫ И ВЕСНЫ (БЕЗ НАЛОЖЕНИЙ)
+// БЛОК 13Б ИЗ 20: ЖИВАЯ ОТКРЫТКА — ЗИМА И ВЕСНА (ДЕТАЛЬНЫЕ СЦЕНЫ V8.4)
 // =========================================================================
 void drawPostcardWinterSpring(int step, bool isNight, unsigned long now) {
   unsigned long elapsed = now - postcardStartTime;
@@ -2807,169 +2808,200 @@ void drawPostcardWinterSpring(int step, bool isNight, unsigned long now) {
   if (postcardSeason == 0) {
     // --- ЗИМА ---
     if (postcardStory == 0) {
-      // Сюжет 0: Ёлка (X=18), снеговик (X=48) и избушка (X=78..108) — разнесены по X
-      int th = map(min(step, 58), 45, 58, 2, 22);
-      display.fillRect(16, 50, 4, 4, C_WHITE);
+      // Сюжет 0: Сугробы, две ёлки (X=16 и X=116), тучка со снегом (X=46) и избушка с дымом (X=76..106)
+      int th = map(min(step, 56), 45, 56, 2, 20);
+      display.fillRect(14, 51, 4, 3, C_WHITE);
       for (int l = 0; l < 4; l++) {
-        int ly = 50 - l * 5;
-        if (50 - ly <= th) {
-          int w = 10 - l * 2;
-          display.fillTriangle(18, ly - 7, 18 - w, ly, 18 + w, ly, C_WHITE);
+        int ly = 51 - l * 5;
+        if (51 - ly <= th) {
+          int w = 9 - l * 2;
+          display.fillTriangle(16, ly - 6, 16 - w, ly, 16 + w, ly, C_WHITE);
         }
       }
-      penX = 18; penY = 29;
-      if (step >= 56) {
-        display.fillRect(40, 31, 18, 23, C_BG);
-        display.drawCircle(48, 48, 6, C_WHITE);
-        display.drawCircle(48, 39, 4, C_WHITE);
-        display.fillRect(45, 32, 6, 4, C_WHITE);
-        display.drawPixel(47, 38, C_WHITE); display.drawPixel(50, 38, C_WHITE);
-        display.drawFastHLine(49, 40, 4, C_WHITE);
-        display.drawLine(55, 34, 55, 53, C_WHITE);
-        display.drawTriangle(53, 34, 57, 34, 55, 30, C_WHITE);
-        penX = 48; penY = 37;
+      // Сугроб у подножия и маленькая ёлочка справа (X=116)
+      display.drawFastHLine(6, 56, 18, C_WHITE);
+      if (step >= 54) {
+        display.fillRect(115, 51, 2, 3, C_WHITE);
+        display.fillTriangle(116, 42, 111, 51, 121, 51, C_WHITE);
+        display.fillTriangle(116, 37, 112, 45, 120, 45, C_WHITE);
       }
-      if (step >= 68) {
-        display.fillRect(74, 28, 38, 26, C_BG);
-        display.drawRect(78, 40, 30, 14, C_WHITE);
-        display.drawFastHLine(78, 45, 30, C_WHITE);
-        display.drawTriangle(75, 40, 93, 29, 111, 40, C_WHITE);
-        if (isNight) display.fillRect(83, 43, 6, 6, C_WHITE);
-        else         { display.drawRect(83, 43, 6, 6, C_WHITE); display.drawFastVLine(86, 43, 6, C_WHITE); }
-        display.drawRect(96, 44, 6, 10, C_WHITE);
-        display.fillRect(101, 30, 4, 7, C_WHITE);
-        penX = 93; penY = 33;
+      if (step >= 56) {
+        int cx = 44 + (int)(sin(elapsed / 1200.0f) * 5.0f);
+        drawWeatherCloud(cx, 21, 1, elapsed);
+      }
+      if (step >= 66) {
+        display.drawRect(76, 41, 30, 13, C_WHITE);
+        display.drawFastHLine(76, 46, 30, C_WHITE);
+        display.drawTriangle(73, 41, 91, 30, 109, 41, C_WHITE);
+        display.drawLine(74, 40, 91, 29, C_WHITE); // Шапка снега на крыше
+        if (isNight) display.fillRect(81, 44, 6, 5, C_WHITE);
+        else         { display.drawRect(81, 44, 6, 5, C_WHITE); display.drawFastVLine(84, 44, 5, C_WHITE); }
+        display.drawRect(94, 45, 6, 9, C_WHITE);
+        display.fillRect(99, 31, 4, 7, C_WHITE);
+        penX = 91; penY = 34;
       }
       if (step >= 78) {
         int sm = (elapsed / 320) % 5;
         int drift = (int)(sin(elapsed / 350.0f) * 2.0f);
-        display.drawCircle(103 + drift, 27 - sm, 1, C_WHITE);
-        display.drawCircle(105 - drift, 22 - sm, 2, C_WHITE);
-        for (int i = 0; i < 4; i++) {
-          int sx = 58 + ((i * 5 + (int)(sin(elapsed / 500.0f + i) * 2.0f)) % 16);
-          int sy = 18 + ((i * 8 + (int)(elapsed / 180)) % 30);
-          display.drawPixel(sx, sy, C_WHITE);
-        }
+        display.drawCircle(101 + drift, 28 - sm, 1, C_WHITE);
+        display.drawCircle(103 - drift, 24 - sm, 2, C_WHITE);
       }
     } else if (postcardStory == 1) {
-      // Сюжет 1: Горы (Y=26..53) и северное сияние строго над ними (Y=17..24)
+      // Сюжет 1: Горы (Y=28..53), северное сияние в небе и заснеженные ели на переднем плане
       if (step >= 46) {
-        display.fillTriangle(8, 53, 34, 29, 60, 53, C_BG);
-        display.drawTriangle(8, 53, 34, 29, 60, 53, C_WHITE);
-        display.drawLine(34, 29, 38, 53, C_WHITE);
-        display.fillTriangle(30, 33, 34, 29, 39, 34, C_WHITE);
+        display.drawTriangle(8, 53, 34, 30, 60, 53, C_WHITE);
+        display.drawLine(34, 30, 38, 53, C_WHITE);
+        display.fillTriangle(30, 34, 34, 30, 39, 35, C_WHITE);
 
-        display.fillTriangle(52, 53, 86, 26, 120, 53, C_BG);
-        display.drawTriangle(52, 53, 86, 26, 120, 53, C_WHITE);
-        display.drawLine(86, 26, 82, 53, C_WHITE);
-        display.fillTriangle(80, 31, 86, 26, 92, 32, C_WHITE);
-        penX = 86; penY = 26;
+        display.drawTriangle(52, 53, 86, 28, 120, 53, C_WHITE);
+        display.drawLine(86, 28, 82, 53, C_WHITE);
+        display.fillTriangle(80, 33, 86, 28, 92, 34, C_WHITE);
+        penX = 86; penY = 28;
+      }
+      if (step >= 58) {
+        // Силуэты двух елей на переднем плане у подножия гор (X=16 и X=108)
+        display.fillTriangle(16, 43, 11, 53, 21, 53, C_WHITE);
+        display.fillTriangle(16, 38, 12, 46, 20, 46, C_WHITE);
+        display.fillTriangle(108, 44, 103, 53, 113, 53, C_WHITE);
+        display.fillTriangle(108, 39, 104, 47, 112, 47, C_WHITE);
       }
       if (step >= 64) {
-        for (int x = 32; x < 112; x += 3) {
-          int wy = 17 + (int)(sin(x * 0.1f + elapsed / 380.0f) * 1.5f);
-          int wh = 3 + abs((int)(cos(x * 0.14f - elapsed / 320.0f) * 4.0f));
+        for (int x = 28; x < 104; x += 3) {
+          int wy = 18 + (int)(sin(x * 0.1f + elapsed / 380.0f) * 1.5f);
+          int wh = 2 + abs((int)(cos(x * 0.14f - elapsed / 320.0f) * 3.0f));
           display.drawFastVLine(x, wy, wh, C_WHITE);
         }
         penX = 68; penY = 20;
       }
     } else {
-      // Сюжет 2: Мостик (X=24..74) и уличный фонарь (X=98)
+      // Сюжет 2: Заснеженный куст (X=12), мостик над замёрзшей речкой (X=24..74), тучка и фонарь (X=98)
       if (step >= 48) {
-        display.fillRect(22, 41, 56, 14, C_BG);
+        // Куст на левом берегу
+        display.drawCircle(11, 50, 4, C_WHITE);
+        display.drawCircle(16, 51, 3, C_WHITE);
+        // Мостик
         for (int x = 24; x <= 74; x += 2) {
           int ay = 51 - (int)(sin((x - 24) * PI / 50.0f) * 7.0f);
           display.drawPixel(x, ay, C_WHITE);
           display.drawPixel(x, ay - 5, C_WHITE);
           if (x % 8 == 0) display.drawFastVLine(x, ay - 5, 5, C_WHITE);
         }
+        // Замёрзшая речка и блики льда под мостиком
+        display.drawLine(34, 53, 26, 61, C_WHITE);
+        display.drawLine(64, 53, 56, 61, C_WHITE);
+        display.drawFastHLine(36, 57, 12, C_WHITE);
+        drawWeatherCloud(44, 21, 1, elapsed);
         penX = 50; penY = 43;
       }
       if (step >= 64) {
-        display.drawFastVLine(98, 26, 27, C_WHITE);
-        display.drawFastVLine(99, 26, 27, C_WHITE);
+        display.drawFastVLine(98, 30, 23, C_WHITE);
+        display.drawFastVLine(99, 30, 23, C_WHITE);
         display.drawFastHLine(94, 53, 10, C_WHITE);
-        display.drawRect(94, 22, 9, 6, C_WHITE);
-        display.drawTriangle(93, 22, 98, 18, 104, 22, C_WHITE);
-        display.fillRect(97, 24, 3, 3, C_WHITE);
-        if ((elapsed / 400) % 2 == 0) display.drawCircle(98, 25, 8, C_WHITE);
-        penX = 98; penY = 25;
+        display.drawRect(94, 26, 9, 5, C_WHITE);
+        display.drawTriangle(93, 26, 98, 22, 104, 26, C_WHITE);
+        display.fillRect(97, 28, 3, 2, C_WHITE);
+        if ((elapsed / 400) % 2 == 0) display.drawCircle(98, 28, 7, C_WHITE);
+        penX = 98; penY = 28;
       }
     }
   } else {
     // --- ВЕСНА ---
     if (postcardStory == 0) {
-      // Сюжет 0: Дерево (X=22), ручей (X=44..86) и кораблик
-      int th = map(min(step, 56), 45, 56, 2, 16);
-      display.fillRect(20, 52 - th, 5, th, C_WHITE);
+      // Сюжет 0: Дерево (X=20), тучка с весенним дождиком (X=56), ручей с камышами, кораблик и бабочка
+      int th = map(min(step, 56), 45, 56, 2, 15);
+      display.fillRect(18, 53 - th, 5, th, C_WHITE);
       if (step >= 58) {
-        display.fillCircle(22, 33, 9, C_BG);
-        display.drawCircle(22, 33, 9, C_WHITE);
-        display.drawCircle(15, 36, 6, C_WHITE);
-        display.drawCircle(29, 36, 6, C_WHITE);
-        display.drawCircle(22, 28, 6, C_WHITE);
+        display.drawCircle(20, 35, 8, C_WHITE);
+        display.drawCircle(13, 38, 5, C_WHITE);
+        display.drawCircle(27, 38, 5, C_WHITE);
+        display.drawCircle(20, 30, 5, C_WHITE);
+        drawWeatherCloud(56, 21, 2, elapsed);
       }
-      penX = 22; penY = 33;
+      penX = 20; penY = 35;
       if (step >= 66) {
-        display.drawLine(58, 51, 44, 62, C_WHITE);
-        display.drawLine(86, 51, 72, 62, C_WHITE);
+        display.drawLine(58, 52, 44, 62, C_WHITE);
+        display.drawLine(86, 52, 72, 62, C_WHITE);
+        // Камыш у левого берега ручья
+        display.drawFastVLine(42, 49, 6, C_WHITE);
+        display.fillRect(41, 48, 3, 2, C_WHITE);
+
         int tb = constrain((int)((elapsed - 6600UL) / 1500UL), 0, 8);
-        int bx = 71 - tb, by = 51 + tb;
+        int bx = 71 - tb, by = 52 + tb;
         display.fillTriangle(bx - 6, by, bx + 6, by, bx + 4, by + 3, C_WHITE);
         display.drawTriangle(bx - 6, by, bx + 6, by, bx - 4, by + 3, C_WHITE);
         display.fillTriangle(bx, by - 6, bx, by - 1, bx + 5, by - 1, C_WHITE);
         penX = bx; penY = by;
       }
       if (step >= 78) {
-        display.drawFastVLine(100, 54, 6, C_WHITE); display.fillCircle(102, 54, 2, C_WHITE);
+        // Первоцветы и бабочка над ними справа
+        display.drawFastVLine(100, 55, 6, C_WHITE); display.fillCircle(102, 55, 2, C_WHITE);
         display.drawFastVLine(110, 56, 5, C_WHITE); display.fillCircle(112, 56, 2, C_WHITE);
+        int fx = 104 + (int)(sin(elapsed / 420.0f) * 6.0f);
+        int fy = 45 + (int)(cos(elapsed / 280.0f) * 2.0f);
+        int w = ((elapsed / 120) % 2 == 0) ? 3 : 1;
+        display.fillTriangle(fx, fy, fx - 3, fy - w, fx - 3, fy + w, C_WHITE);
+        display.fillTriangle(fx, fy, fx + 3, fy - w, fx + 3, fy + w, C_WHITE);
       }
     } else if (postcardStory == 1) {
-      // Сюжет 1: Скворечник слева (X=32) и стая птиц справа (X=72..106)
+      // Сюжет 1: Ветка с листочками (X=6..24), скворечник (X=34), травинки и стая птиц справа (X=72..106)
       if (step >= 48) {
-        display.drawFastVLine(32, 37, 17, C_WHITE);
-        display.drawFastVLine(33, 37, 17, C_WHITE);
-        display.fillRect(23, 25, 19, 14, C_BG);
-        display.drawRect(24, 26, 17, 13, C_WHITE);
-        display.drawTriangle(21, 26, 32, 19, 44, 26, C_WHITE);
-        display.fillCircle(32, 31, 3, C_WHITE);
-        display.drawFastHLine(32, 36, 7, C_WHITE);
-        display.fillCircle(38, 33, 2, C_WHITE);
-        penX = 32; penY = 27;
+        // Ветка с листочками слева
+        display.drawLine(4, 34, 24, 38, C_WHITE);
+        display.fillCircle(11, 32, 2, C_WHITE);
+        display.fillCircle(18, 34, 2, C_WHITE);
+        // Скворечник
+        display.drawFastVLine(34, 41, 13, C_WHITE);
+        display.drawFastVLine(35, 41, 13, C_WHITE);
+        display.drawRect(26, 30, 17, 11, C_WHITE);
+        display.drawTriangle(23, 30, 34, 24, 46, 30, C_WHITE);
+        display.fillCircle(34, 35, 3, C_WHITE);
+        display.drawFastHLine(34, 40, 7, C_WHITE);
+        display.fillCircle(40, 37, 2, C_WHITE);
+        // Весенние кустики на земле
+        display.drawLine(58, 53, 56, 49, C_WHITE); display.drawLine(58, 53, 60, 49, C_WHITE);
+        display.drawLine(92, 53, 90, 49, C_WHITE); display.drawLine(92, 53, 94, 49, C_WHITE);
+        penX = 34; penY = 31;
       }
       if (step >= 66) {
         int px = 72 + (int)(sin(elapsed / 900.0f) * 10.0f);
         int py = (int)(cos(elapsed / 600.0f) * 2.0f);
-        display.drawLine(px, 31 + py, px + 5, 28 + py, C_WHITE); display.drawLine(px + 5, 28 + py, px + 10, 31 + py, C_WHITE);
-        display.drawLine(px + 14, 36 - py, px + 19, 33 - py, C_WHITE); display.drawLine(px + 19, 33 - py, px + 24, 36 - py, C_WHITE);
-        penX = px; penY = 31;
+        display.drawLine(px, 34 + py, px + 5, 31 + py, C_WHITE); display.drawLine(px + 5, 31 + py, px + 10, 34 + py, C_WHITE);
+        display.drawLine(px + 14, 39 - py, px + 19, 36 - py, C_WHITE); display.drawLine(px + 19, 36 - py, px + 24, 39 - py, C_WHITE);
+        penX = px; penY = 34;
       }
     } else {
-      // Сюжет 2: Радуга (Y=30..50) и тюльпаны (Y=49..61)
+      // Сюжет 2: Тучка с капелькой (X=24), радуга (Y=31..51), тюльпаны и зайчик справа (X=110)
       if (step >= 48) {
+        drawWeatherCloud(24, 21, 0, elapsed);
         for (int a = 0; a <= 180; a += 6) {
           float r = a * PI / 180.0f;
-          display.drawPixel(64 - (int)(cos(r) * 38), 50 - (int)(sin(r) * 20), C_WHITE);
-          display.drawPixel(64 - (int)(cos(r) * 35), 50 - (int)(sin(r) * 17), C_WHITE);
-          display.drawPixel(64 - (int)(cos(r) * 32), 50 - (int)(sin(r) * 14), C_WHITE);
+          display.drawPixel(64 - (int)(cos(r) * 38), 51 - (int)(sin(r) * 20), C_WHITE);
+          display.drawPixel(64 - (int)(cos(r) * 35), 51 - (int)(sin(r) * 17), C_WHITE);
+          display.drawPixel(64 - (int)(cos(r) * 32), 51 - (int)(sin(r) * 14), C_WHITE);
         }
         penX = 98; penY = 48;
       }
       if (step >= 66) {
         int sway = (int)(sin(elapsed / 650.0f) * 1.5f);
         for (int k = 0; k < 4; k++) {
-          int tx = 40 + k * 16;
+          int tx = 38 + k * 15;
           display.drawLine(tx, 61, tx + sway, 53, C_WHITE);
           display.fillTriangle(tx - 3 + sway, 53, tx + 3 + sway, 53, tx + sway, 49, C_WHITE);
         }
-        penX = 88; penY = 51;
+        // Маленький зайчик на поляне справа (X=110)
+        int hop = ((elapsed / 400) % 2 == 0) ? 1 : 0;
+        display.fillCircle(110, 56 - hop, 3, C_WHITE);
+        display.fillCircle(108, 52 - hop, 2, C_WHITE);
+        display.drawFastVLine(108, 48 - hop, 3, C_WHITE);
+        display.drawFastVLine(110, 48 - hop, 3, C_WHITE);
+        penX = 110; penY = 53;
       }
     }
   }
 }
 // === КОНЕЦ БЛОКА 13Б ===
 // =========================================================================
-// БЛОК 13В ИЗ 20: ЖИВАЯ ОТКРЫТКА — ЛЕТО, ОСЕНЬ И ЦИКЛ (СВЕТЛЫМ НА ТЁМНОМ)
+// БЛОК 13В (ЧАСТЬ 1) ИЗ 20: ЖИВАЯ ОТКРЫТКА — ЛЕТО (ДЕТАЛЬНЫЕ СЦЕНЫ V8.4)
 // =========================================================================
 void drawPostcardSummerAutumn(int step, bool isNight, unsigned long now) {
   (void)isNight;
@@ -2978,92 +3010,111 @@ void drawPostcardSummerAutumn(int step, bool isNight, unsigned long now) {
   if (postcardSeason == 2) {
     // --- ЛЕТО ---
     if (postcardStory == 0) {
-      // Сюжет 0: Пальма слева (X=16) и яхта справа (X=68..106)
-      display.drawLine(15, 52, 19, 32, C_WHITE);
-      display.drawLine(16, 52, 20, 32, C_WHITE);
+      // Сюжет 0: Песчаный мыс с ракушкой и пальмой (X=16), чайка в небе (X=56), яхта на волнах (X=68..106)
+      display.drawLine(15, 53, 19, 33, C_WHITE);
+      display.drawLine(16, 53, 20, 33, C_WHITE);
+      display.drawCircle(9, 52, 2, C_WHITE);
+      display.drawFastHLine(24, 56, 8, C_WHITE);
       if (step >= 56) {
-        display.drawLine(19, 32, 8, 30, C_WHITE);  display.drawLine(19, 32, 10, 37, C_WHITE);
-        display.drawLine(19, 32, 30, 30, C_WHITE); display.drawLine(19, 32, 28, 37, C_WHITE);
-        display.drawLine(19, 32, 19, 25, C_WHITE);
+        display.drawLine(19, 33, 8, 31, C_WHITE);  display.drawLine(19, 33, 10, 38, C_WHITE);
+        display.drawLine(19, 33, 30, 31, C_WHITE); display.drawLine(19, 33, 28, 38, C_WHITE);
+        display.drawLine(19, 33, 19, 26, C_WHITE);
+        int gx = 56 + (int)(sin(elapsed / 800.0f) * 7.0f);
+        int flap = (int)(sin(elapsed / 190.0f) * 2.0f);
+        display.drawLine(gx, 21 + flap, gx + 4, 19, C_WHITE);
+        display.drawLine(gx + 4, 19, gx + 8, 21 + flap, C_WHITE);
       }
       if (step >= 64) {
         for (int wx = 44; wx < 120; wx += 10) {
-          display.drawLine(wx, 53, wx + 5, 51, C_WHITE);
-          display.drawLine(wx + 5, 51, wx + 10, 53, C_WHITE);
+          display.drawLine(wx, 54, wx + 5, 52, C_WHITE);
+          display.drawLine(wx + 5, 52, wx + 10, 54, C_WHITE);
         }
-        int bx = 86 + (int)(sin(elapsed / 950.0f) * 18.0f);
+        int bx = 86 + (int)(sin(elapsed / 950.0f) * 15.0f);
         int by = (int)(cos(elapsed / 450.0f) * 1.5f);
-        display.fillRect(bx - 12, 31 + by, 25, 20, C_BG);
-        display.fillTriangle(bx - 11, 48 + by, bx + 11, 48 + by, bx + 7, 52 + by, C_WHITE);
-        display.drawFastVLine(bx, 33 + by, 15, C_WHITE);
-        display.fillTriangle(bx + 1, 34 + by, bx + 1, 46 + by, bx + 10, 46 + by, C_WHITE);
-        display.drawTriangle(bx - 1, 36 + by, bx - 1, 46 + by, bx - 8, 46 + by, C_WHITE);
+        display.fillTriangle(bx - 11, 49 + by, bx + 11, 49 + by, bx + 7, 53 + by, C_WHITE);
+        display.drawFastVLine(bx, 34 + by, 15, C_WHITE);
+        display.fillTriangle(bx + 1, 35 + by, bx + 1, 47 + by, bx + 10, 47 + by, C_WHITE);
+        display.drawTriangle(bx - 1, 37 + by, bx - 1, 47 + by, bx - 8, 47 + by, C_WHITE);
         penX = bx; penY = 41;
       }
     } else if (postcardStory == 1) {
-      // Сюжет 1: Палатка (X=18..58) и костёр (X=80..96)
+      // Сюжет 1: Палатка (X=16..52), котик (X=64), костёр с искрами (X=78..94) и лесная сосна справа (X=112)
       if (step >= 48) {
-        display.fillTriangle(18, 52, 38, 31, 58, 52, C_BG);
-        display.drawTriangle(18, 52, 38, 31, 58, 52, C_WHITE);
-        display.fillTriangle(32, 52, 38, 38, 44, 52, C_WHITE);
-        display.drawFastVLine(38, 38, 14, C_BG);
-        penX = 38; penY = 31;
+        display.drawTriangle(16, 53, 34, 32, 52, 53, C_WHITE);
+        display.fillTriangle(29, 53, 34, 39, 39, 53, C_WHITE);
+        display.drawFastVLine(34, 39, 14, C_BG);
+        display.drawFastVLine(112, 34, 19, C_WHITE);
+        display.drawFastVLine(113, 34, 19, C_WHITE);
+        display.fillTriangle(112, 27, 105, 36, 119, 36, C_WHITE);
+        display.fillTriangle(112, 33, 106, 42, 118, 42, C_WHITE);
+        penX = 34; penY = 32;
       }
       if (step >= 64) {
-        display.drawLine(80, 52, 96, 49, C_WHITE);
-        display.drawLine(80, 49, 96, 52, C_WHITE);
+        int tailWag = (int)(sin(elapsed / 260.0f) * 2.0f);
+        display.fillRoundRect(61, 47, 5, 6, 2, C_WHITE);
+        display.fillCircle(64, 44, 3, C_WHITE);
+        display.drawPixel(62, 40, C_WHITE); display.drawPixel(65, 40, C_WHITE);
+        display.drawLine(61, 52, 57, 48 + tailWag, C_WHITE);
+
+        display.drawLine(78, 53, 94, 50, C_WHITE);
+        display.drawLine(78, 50, 94, 53, C_WHITE);
         int fh = 7 + (int)(sin(elapsed / 140.0f) * 2.5f);
-        display.fillTriangle(83, 49, 93, 49, 88, 49 - fh, C_WHITE);
-        display.drawPixel(86, 40 - ((elapsed / 140) % 7), C_WHITE);
-        display.drawPixel(91, 38 - ((elapsed / 180) % 7), C_WHITE);
-        penX = 88; penY = 43;
+        display.fillTriangle(81, 50, 91, 50, 86, 50 - fh, C_WHITE);
+        display.drawPixel(84, 40 - ((elapsed / 130) % 10), C_WHITE);
+        display.drawPixel(89, 38 - ((elapsed / 170) % 10), C_WHITE);
+        penX = 86; penY = 43;
       }
     } else {
-      // Сюжет 2: Мельница слева (X=26) и воздушный шар справа (X=78..106)
+      // Сюжет 2: Мельница слева (X=24), пологий холм по центру (X=46..74) и воздушный шар справа (X=94)
       if (step >= 48) {
-        display.fillRect(17, 35, 18, 18, C_BG);
-        display.drawTriangle(18, 53, 34, 53, 26, 35, C_WHITE);
-        display.drawRect(22, 46, 8, 7, C_WHITE);
+        display.drawTriangle(16, 53, 32, 53, 24, 36, C_WHITE);
+        display.drawRect(20, 46, 8, 7, C_WHITE);
         float mAng = elapsed / 550.0f;
         for (int b = 0; b < 4; b++) {
           float a = mAng + b * (PI / 2.0f);
-          display.drawLine(26, 37, 26 + (int)(cos(a) * 13), 37 + (int)(sin(a) * 13), C_WHITE);
+          display.drawLine(24, 38, 24 + (int)(cos(a) * 11), 38 + (int)(sin(a) * 11), C_WHITE);
         }
+        for (int hx = 46; hx <= 74; hx += 2) {
+          int hy = 53 - (int)(sin((hx - 46) * PI / 28.0f) * 5.0f);
+          display.drawPixel(hx, hy, C_WHITE);
+        }
+        display.drawLine(56, 33, 59, 31, C_WHITE); display.drawLine(59, 31, 62, 33, C_WHITE);
       }
       if (step >= 64) {
-        int bx = 92 + (int)(sin(elapsed / 950.0f) * 14.0f);
-        int by = 32 + (int)(cos(elapsed / 650.0f) * 2.5f);
-        display.fillCircle(bx, by, 9, C_BG);
-        display.drawCircle(bx, by, 9, C_WHITE);
-        display.drawFastVLine(bx, by - 9, 18, C_WHITE);
-        display.drawCircle(bx, by, 5, C_WHITE);
-        display.drawLine(bx - 3, by + 9, bx - 2, by + 13, C_WHITE);
-        display.drawLine(bx + 3, by + 9, bx + 2, by + 13, C_WHITE);
-        display.fillRect(bx - 3, by + 13, 7, 4, C_WHITE);
+        int bx = 94 + (int)(sin(elapsed / 950.0f) * 11.0f);
+        int by = 35 + (int)(cos(elapsed / 650.0f) * 2.0f);
+        display.drawCircle(bx, by, 8, C_WHITE);
+        display.drawFastVLine(bx, by - 8, 16, C_WHITE);
+        display.drawCircle(bx, by, 4, C_WHITE);
+        display.drawLine(bx - 3, by + 8, bx - 2, by + 12, C_WHITE);
+        display.drawLine(bx + 3, by + 8, bx + 2, by + 12, C_WHITE);
+        display.fillRect(bx - 3, by + 12, 7, 3, C_WHITE);
         penX = bx; penY = by;
       }
     }
   } else {
+// =========================================================================
+// БЛОК 13В (ЧАСТЬ 2) ИЗ 20: ЖИВАЯ ОТКРЫТКА — ОСЕНЬ И ГЛАВНЫЙ ЦИКЛ (V8.4)
+// =========================================================================
     // --- ОСЕНЬ ---
     if (postcardStory == 0) {
-      // Сюжет 0: Белый гриб слева (X=22) и ёжик с яблочком бежит навстречу (X=96 -> 46)
+      // Сюжет 0: Белый гриб (X=20) + маленький грибок (X=33), тучка (X=56) и ёжик с яблочком (X=96 -> 48)
       if (step >= 48) {
-        display.fillRect(10, 34, 24, 19, C_BG);
-        display.drawRoundRect(19, 44, 6, 9, 2, C_WHITE);
-        display.fillTriangle(12, 44, 32, 44, 22, 35, C_WHITE);
-        display.drawFastHLine(14, 44, 16, C_BG);
-        display.drawLine(14, 53, 12, 49, C_WHITE);
-        display.drawLine(30, 53, 32, 49, C_WHITE);
+        display.drawRoundRect(17, 44, 6, 9, 2, C_WHITE);
+        display.fillTriangle(10, 44, 30, 44, 20, 35, C_WHITE);
+        display.drawFastHLine(12, 44, 16, C_BG);
+        display.drawFastVLine(33, 49, 4, C_WHITE);
+        display.fillTriangle(29, 49, 37, 49, 33, 45, C_WHITE);
+        display.drawLine(7, 53, 5, 49, C_WHITE);
+        drawWeatherCloud(54, 21, 0, elapsed);
       }
       if (step >= 64) {
-        int hx = constrain(96 - (int)((elapsed - 6400UL) / 160UL), 46, 96);
-        bool moving = (hx > 46);
+        int hx = constrain(96 - (int)((elapsed - 6400UL) / 160UL), 48, 96);
+        bool moving = (hx > 48);
         int bob = moving ? ((elapsed / 120) % 2) : 0;
 
-        display.fillRect(hx - 14, 40, 26, 15, C_BG);
         display.fillRoundRect(hx - 5, 47 - bob, 14, 6, 3, C_WHITE);
         display.fillTriangle(hx - 5, 48 - bob, hx - 5, 53 - bob, hx - 12, 52 - bob, C_WHITE);
-        display.drawPixel(hx - 12, 52 - bob, C_WHITE);
         display.drawPixel(hx - 6, 49 - bob, C_BG);
         display.drawLine(hx - 2, 47 - bob, hx - 4, 43 - bob, C_WHITE);
         display.drawLine(hx + 1, 47 - bob, hx + 1, 42 - bob, C_WHITE);
@@ -3075,60 +3126,69 @@ void drawPostcardSummerAutumn(int step, bool isNight, unsigned long now) {
         int paw = moving ? (((elapsed / 120) % 2) * 2 - 1) : 0;
         display.drawFastVLine(hx - 3 + paw, 53 - bob, 2, C_WHITE);
         display.drawFastVLine(hx + 6 - paw, 53 - bob, 2, C_WHITE);
-
         penX = hx - 6; penY = 48;
       }
     } else if (postcardStory == 1) {
-      // Сюжет 1: Маяк на скале (X=12..46) с лучом
+      // Сюжет 1: Маяк (X=22) + домик смотрителя на скале (X=34..48), тучка с дождиком (X=96) и буёк на волнах
       if (step >= 48) {
-        display.fillTriangle(12, 54, 28, 45, 46, 54, C_WHITE);
-        display.fillRect(18, 23, 20, 24, C_BG);
-        display.drawRect(23, 30, 10, 17, C_WHITE);
-        display.fillRect(23, 34, 10, 4, C_WHITE);
-        display.fillRect(23, 42, 10, 4, C_WHITE);
-        display.drawRect(21, 25, 14, 5, C_WHITE);
-        display.fillTriangle(20, 25, 28, 20, 36, 25, C_WHITE);
+        display.fillTriangle(8, 54, 28, 46, 50, 54, C_WHITE);
+        display.drawRect(18, 32, 9, 15, C_WHITE);
+        display.fillRect(18, 36, 9, 3, C_WHITE);
+        display.fillRect(18, 42, 9, 3, C_WHITE);
+        display.drawRect(16, 28, 13, 4, C_WHITE);
+        display.fillTriangle(15, 28, 22, 23, 30, 28, C_WHITE);
+        display.drawRect(31, 42, 13, 8, C_WHITE);
+        display.drawTriangle(30, 42, 37, 37, 45, 42, C_WHITE);
+        display.fillRect(35, 44, 3, 3, C_WHITE);
+        drawWeatherCloud(96, 21, 2, elapsed);
       }
       if (step >= 64) {
-        int beamLen = 50 + (int)(sin(elapsed / 420.0f) * 26.0f);
-        display.drawLine(36, 27, 36 + beamLen, 21, C_WHITE);
-        display.drawLine(36, 27, 36 + beamLen, 33, C_WHITE);
-        for (int wx = 48; wx < 118; wx += 12) {
+        int beamLen = 46 + (int)(sin(elapsed / 420.0f) * 22.0f);
+        display.drawLine(30, 30, 30 + beamLen, 27, C_WHITE);
+        display.drawLine(30, 30, 30 + beamLen, 38, C_WHITE);
+        for (int wx = 52; wx < 118; wx += 12) {
           display.drawLine(wx, 54, wx + 6, 52, C_WHITE);
           display.drawLine(wx + 6, 52, wx + 12, 54, C_WHITE);
         }
-        penX = 36 + beamLen; penY = 27;
+        int buoyY = 51 + (int)(sin(elapsed / 320.0f) * 1.5f);
+        display.fillTriangle(86, buoyY, 90, buoyY, 88, buoyY - 5, C_WHITE);
+        penX = 30 + beamLen; penY = 30;
       }
     } else {
-      // Сюжет 2: Парковый фонарь слева (X=22), скамейка по центру (X=44..90) и листопад справа
+      // Сюжет 2: Парковый фонарь + осенний кустик (X=20), скамейка с котиком (X=46..88) и листопад справа
       if (step >= 46) {
-        display.drawFastVLine(22, 27, 26, C_WHITE);
-        display.drawFastVLine(23, 27, 26, C_WHITE);
-        display.drawFastHLine(18, 53, 10, C_WHITE);
-        display.drawFastHLine(19, 27, 7, C_WHITE);
-        display.drawRect(19, 21, 7, 6, C_WHITE);
-        display.drawTriangle(18, 21, 22, 18, 27, 21, C_WHITE);
-        display.fillRect(21, 23, 3, 3, C_WHITE);
+        display.drawFastVLine(20, 31, 22, C_WHITE);
+        display.drawFastVLine(21, 31, 22, C_WHITE);
+        display.drawFastHLine(16, 53, 10, C_WHITE);
+        display.drawFastHLine(17, 31, 7, C_WHITE);
+        display.drawRect(17, 25, 7, 6, C_WHITE);
+        display.drawTriangle(16, 25, 20, 22, 25, 25, C_WHITE);
+        display.fillRect(19, 27, 3, 3, C_WHITE);
         if ((elapsed / 450) % 2 == 0) {
-          display.drawPixel(16, 24, C_WHITE);
-          display.drawPixel(28, 24, C_WHITE);
-          display.drawPixel(22, 16, C_WHITE);
+          display.drawPixel(14, 28, C_WHITE);
+          display.drawPixel(26, 28, C_WHITE);
         }
+        display.drawCircle(31, 50, 3, C_WHITE);
+        display.drawCircle(35, 51, 2, C_WHITE);
       }
       if (step >= 54) {
-        display.fillRect(42, 38, 50, 16, C_BG);
         display.drawRect(46, 40, 42, 3, C_WHITE);
         display.drawRect(46, 44, 42, 3, C_WHITE);
         display.fillRect(44, 48, 46, 2, C_WHITE);
-        display.drawFastVLine(48, 39, 15, C_WHITE);
-        display.drawFastVLine(86, 39, 15, C_WHITE);
+        display.drawFastVLine(48, 39, 14, C_WHITE);
+        display.drawFastVLine(86, 39, 14, C_WHITE);
+        int wag = (int)(sin(elapsed / 250.0f) * 2.0f);
+        display.fillRoundRect(74, 34, 5, 6, 2, C_WHITE);
+        display.fillCircle(76, 31, 3, C_WHITE);
+        display.drawPixel(74, 27, C_WHITE); display.drawPixel(77, 27, C_WHITE);
+        display.drawLine(79, 39, 83, 35 + wag, C_WHITE);
         penX = 67; penY = 43;
       }
       if (step >= 66) {
         for (int i = 0; i < 3; i++) {
-          int baseX = 100 + i * 8;
+          int baseX = 98 + i * 8;
           int lx = baseX + (int)(sin(elapsed / 360.0f + i * 1.4f) * 3.0f);
-          int ly = 24 + ((i * 9 + (int)(elapsed / 200)) % 31);
+          int ly = 26 + ((i * 9 + (int)(elapsed / 200)) % 27);
           display.fillCircle(lx, ly, 1, C_WHITE);
           display.drawPixel(lx + 1, ly - 1, C_WHITE);
         }
