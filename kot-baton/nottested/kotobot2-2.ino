@@ -5276,7 +5276,8 @@ const uint16_t TETRO_SHAPES[TETRO_TYPES][TETRO_ROTS] PROGMEM = {
 };
 
 bool tetroCellSet(int type, int rot, int r, int c) {
-  uint16_t mask = pgm_read_word(&TETRO_SHAPES[type][rot & 3]);
+  uint16_t mask = TETRO_SHAPES[type][rot & 3];
+
   return (mask & (0x8000 >> (r * 4 + c))) != 0;
 }
 
