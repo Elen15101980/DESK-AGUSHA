@@ -1,6 +1,7 @@
 /*
+ 
  * =========================================================================
- * ПРОЕКТ: Умный настольный робот-помощник «KotoBot» (V8.3 OLED Family)
+ * ПРОЕКТ: Умный настольный робот-помощник «KotoBot» (V8.4 OLED Family)
  * =========================================================================
  * ПЛАТА:      ESP32-C3 SuperMini + плата расширения (с разъёмом АКБ)
  * ЭКРАН:      OLED 0.96" 128x64, драйвер SSD1306 (I2C, 400 кГц)
@@ -71,11 +72,12 @@ int getNextUniqueSaver(int totalSavers);
 bool smartConnectWiFi(bool silentBackground);
 void startLivePostcard(int seasonIdx, bool randomStory);
 void exitLivePostcardCleanup();
-void initMagicSquare();
+void initRuneTarot();
 void initBinaryTelepath();
 void initAlchemistGame();
 void initCountryAnimalGame();
 // === КОНЕЦ БЛОКА 1 ===
+
 // =========================================================================
 // БЛОК 2 ИЗ 20: БИТОВЫЕ ИКОНКИ В PROGMEM (ЭКОНОМИЯ RAM)
 // =========================================================================
@@ -140,19 +142,6 @@ const unsigned char bmp_horns[] PROGMEM = { 0x00,0x00,0x20,0x04,0x30,0x0c,0x38,0
 const unsigned char bmp_crown[] PROGMEM = { 0x00,0x00,0x01,0x80,0x21,0x84,0x33,0xcc,0x3f,0xfc,0x3f,0xfc,0x1f,0xf8,0x1f,0xf8,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00 };
 const unsigned char bmp_bow[] PROGMEM = { 0x00,0x00,0x18,0x18,0x3c,0x3c,0x3e,0x7c,0x3f,0xfc,0x3e,0x7c,0x3c,0x3c,0x18,0x18,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00 };
 const unsigned char bmp_butterfly[] PROGMEM = { 0x00,0x00,0x24,0x24,0x72,0x4e,0x79,0x9e,0x7f,0xfe,0x3d,0xbc,0x39,0x9c,0x18,0x18,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00 };
-
-// 9 иконок 8x8 для математического фокуса «Магический квадрат»
-const unsigned char magic_icons[9][8] PROGMEM = {
-  { 0x18,0x18,0xff,0x7e,0x3c,0x66,0xc3,0x81 }, // 0: Звезда
-  { 0x66,0xff,0xff,0xff,0x7e,0x3c,0x18,0x00 }, // 1: Сердце
-  { 0x81,0xc3,0xff,0xdb,0xff,0xff,0x7e,0x3c }, // 2: Котик
-  { 0x00,0x32,0x7e,0xfe,0x7e,0x32,0x00,0x00 }, // 3: Рыбка
-  { 0x3c,0x42,0x99,0xa5,0xa5,0x99,0x42,0x3c }, // 4: Солнце
-  { 0x18,0x3c,0x18,0x18,0x78,0x18,0x78,0x00 }, // 5: Ключ
-  { 0x10,0x30,0x70,0xfe,0x1c,0x18,0x10,0x00 }, // 6: Молния
-  { 0x18,0x3c,0x7e,0xff,0x18,0x18,0x18,0x00 }, // 7: Ёлка
-  { 0x3c,0x7e,0xe7,0xc3,0xc3,0xe7,0x7e,0x3c }  // 8: Кольцо
-};
 // === КОНЕЦ БЛОКА 2 ===
 
 // =========================================================================
@@ -247,7 +236,7 @@ void playRandomMelody() {
 // === КОНЕЦ БЛОКА 3 ===
 
 // =========================================================================
-// БЛОК 4 ИЗ 20: 8 ХАРАКТЕРОВ (80 МОРДОЧЕК) И НАВИГАЦИЯ ПО 20 ЭКРАНАМ
+// БЛОК 4 ИЗ 20: 10 ХАРАКТЕРОВ (100 МОРДОЧЕК) И НАВИГАЦИЯ ПО 20 ЭКРАНАМ
 // =========================================================================
 /*
  * ПОРЯДОК ЭКРАНОВ (TOTAL_PAGES = 20):
@@ -257,7 +246,7 @@ void playRandomMelody() {
  *  3: Живые открытки (12 сцен)   13: Фазы Луны
  *  4: Тамагочи-Кот KotoBot       14: Солнце и фоточас
  *  5: Курсы валют ЦБ РФ          15: Системный монитор
- *  6: Календарь                  16: Фокус «Магический квадрат»
+ *  6: Календарь                  16: Гадание «Руны / Таро»
  *  7: Какой сегодня день         17: Фокус «Двоичный телепат»
  *  8: Шутки и анекдоты от ИИ     18: Фокус «Алхимик чисел»
  *  9: Игра «Камень-Ножницы-Бумага» 19: Фокус «Страна и Зверь»
@@ -269,7 +258,7 @@ int tapCounter = 0, lastChimeHour = -1;
 bool highBrightness = true, lastPinState = false, isLongPressHandled = false;
 unsigned long lastTapTime = 0, pressStartTime = 0, lastRandomMood = 0;
 const unsigned long LONG_PRESS_TIME = 800, DOUBLE_TAP_DELAY = 380;
-const unsigned long AUTO_EYE_SHUFFLE_MS = 7000;
+const unsigned long AUTO_EYE_SHUFFLE_MS = 9000;
 
 const unsigned long SCREENSAVER_IDLE_MS = 90000UL;
 bool autoScreensaverActive = false;
@@ -372,6 +361,30 @@ unsigned long lastScreensaverSwitch = 0;
 #define M_TOON_ZIGZAG   178
 #define M_TOON_LAUGH    179
 
+// 8. ПРИШЕЛЕЦ (180..189)
+#define A_ALIEN_GREY    180
+#define A_ALIEN_3EYE    181
+#define A_ALIEN_SATURN  182
+#define A_ALIEN_STALK   183
+#define A_ALIEN_TRIAD   184
+#define A_ALIEN_DUAL    185
+#define A_ALIEN_BEAM    186
+#define A_ALIEN_UFO     187
+#define A_ALIEN_PULSAR  188
+#define A_ALIEN_WHISPER 189
+
+// 9. АНИМЕ (190..199)
+#define N_ANIME_SHOUJO  190
+#define N_ANIME_TSUN    191
+#define N_ANIME_SPARKLE 192
+#define N_ANIME_NEKO_W  193
+#define N_ANIME_DREAM   194
+#define N_ANIME_FIRE    195
+#define N_ANIME_GLASSES 196
+#define N_ANIME_SPEED   197
+#define N_ANIME_SHOCK   198
+#define N_ANIME_FANG    199
+
 #define MOOD_SURPRISED      J_MEGA_SHOCK
 #define MOOD_STAR_EYES      J_STAR_BURST
 #define MOOD_G_SKULL_CROSS  G_CROSS_RAGE
@@ -385,7 +398,9 @@ unsigned long lastScreensaverSwitch = 0;
 #define CHAR_ROMANTIC 5
 #define CHAR_CAT      6
 #define CHAR_CARTOON  7
-#define TOTAL_CHARS   8
+#define CHAR_ALIEN    8
+#define CHAR_ANIME    9
+#define TOTAL_CHARS   10
 
 int robotCharacter = CHAR_CAT;
 int currentMood = K_CAT_CLASSIC;
@@ -401,7 +416,9 @@ const int CHAR_MOODS[TOTAL_CHARS][10] = {
   { C_VISOR_SCAN, C_CYCLOPS_OPTIC, C_BATTERY_DUO, C_CROSSHAIR, C_CYBER_SHADES, C_SQUARE_BOT, C_RADAR_DISH, C_BINARY_10, C_CRYPTO_DOLLAR, C_LASER_SLITS },
   { R_HEART_PULSE, R_BLUSH_LASHES, R_KISS_BLOW, R_ROYAL_TIARA, R_UWU_BIG, R_NESTED_HEARTS, R_ARROW_HEART, R_STARRY_GAZE, R_SHY_ARCHES, R_BUTTERFLY_LUV },
   { K_CAT_CLASSIC, K_CAT_PURR, K_CAT_BEG_FISH, K_CAT_ANGRY_HIS, K_CAT_SLEEP_CUR, K_CAT_WINK_3, K_CAT_HEART_EYE, K_CAT_SPOOKED, K_CAT_YARN_BALL, K_CAT_KING },
-  { M_TOON_SMILE, M_TOON_TEETH, M_TOON_DERP, M_TOON_CRY, M_TOON_BULGE, M_TOON_TIRED, M_TOON_SMUG, M_TOON_NOSE, M_TOON_ZIGZAG, M_TOON_LAUGH }
+  { M_TOON_SMILE, M_TOON_TEETH, M_TOON_DERP, M_TOON_CRY, M_TOON_BULGE, M_TOON_TIRED, M_TOON_SMUG, M_TOON_NOSE, M_TOON_ZIGZAG, M_TOON_LAUGH },
+  { A_ALIEN_GREY, A_ALIEN_3EYE, A_ALIEN_SATURN, A_ALIEN_STALK, A_ALIEN_TRIAD, A_ALIEN_DUAL, A_ALIEN_BEAM, A_ALIEN_UFO, A_ALIEN_PULSAR, A_ALIEN_WHISPER },
+  { N_ANIME_SHOUJO, N_ANIME_TSUN, N_ANIME_SPARKLE, N_ANIME_NEKO_W, N_ANIME_DREAM, N_ANIME_FIRE, N_ANIME_GLASSES, N_ANIME_SPEED, N_ANIME_SHOCK, N_ANIME_FANG }
 };
 
 int charOrderBag[TOTAL_CHARS];
@@ -466,6 +483,8 @@ int getNextCharacterMood() {
   return nextM;
 }
 // === КОНЕЦ БЛОКА 4 ===
+
+
 // =========================================================================
 // БЛОК 5 ИЗ 20: ФИЗИКА ГЛАЗ И НАСТРОЙКИ В NVS
 // =========================================================================
@@ -1045,20 +1064,26 @@ void fetchCurrencyRates() {
 // =========================================================================
 // БЛОК 8А ИЗ 20: ЗАПРОСЫ К ИИ И ТЕМЫ АНЕКДОТОВ
 // =========================================================================
+String recentAiJokes[3] = { "", "", "" };
+int recentAiJokeIdx = 0;
+
 String parseApiErrorMessage(const String& payload, int httpCode) {
   JSONVar errObj = JSON.parse(payload);
+  String resErr = "";
   if (JSON.typeof(errObj) != "undefined") {
     if (JSON.typeof(errObj["error"]) == "object" && JSON.typeof(errObj["error"]["message"]) == "string") {
       String msg = (const char*)errObj["error"]["message"];
       if (msg.length() > 90) msg = msg.substring(0, 90) + "...";
-      return "HTTP " + String(httpCode) + ": " + msg;
-    }
-    if (JSON.typeof(errObj["message"]) == "string") {
+      resErr = "HTTP " + String(httpCode) + ": " + msg;
+    } else if (JSON.typeof(errObj["message"]) == "string") {
       String msg = (const char*)errObj["message"];
       if (msg.length() > 90) msg = msg.substring(0, 90) + "...";
-      return "HTTP " + String(httpCode) + ": " + msg;
+      resErr = "HTTP " + String(httpCode) + ": " + msg;
     }
   }
+  errObj = undefined;
+  if (!resErr.isEmpty()) return resErr;
+
   if (httpCode == 401) return "HTTP 401: Неверный API-ключ";
   if (httpCode == 402) return "HTTP 402: Недостаточно средств на API";
   if (httpCode == 403) return "HTTP 403: Доступ запрещён";
@@ -1104,14 +1129,17 @@ bool refreshGigaChatToken(int timeoutMs) {
 
     if (code == 200) {
       JSONVar resp = JSON.parse(payload);
+      bool ok = false;
       if (JSON.typeof(resp["access_token"]) == "string") {
         gigaAccessToken = (const char*)resp["access_token"];
         gigaTokenExpires = millis() + 25UL * 60UL * 1000UL;
         lastAiError = "";
-        return true;
+        ok = true;
+      } else {
+        lastAiError = "GigaChat: нет токена";
       }
-      lastAiError = "GigaChat: нет токена";
-      return false;
+      resp = undefined;
+      return ok;
     } else {
       lastAiError = (code < 0) ? ("GigaChat таймаут (" + String(code) + ")") : parseApiErrorMessage(payload, code);
       return false;
@@ -1172,7 +1200,7 @@ String askAiAssistant(String prompt, int timeoutMs, bool bypassCooldown = false,
   if (http.begin(client, apiHost, 443, apiPath, true)) {
     http.addHeader("Content-Type", "application/json");
     http.addHeader("Accept", "application/json");
-    http.addHeader("User-Agent", "KotoBotESP32/8.3");
+    http.addHeader("User-Agent", "KotoBotESP32/8.4");
     http.addHeader("Connection", "close");
     http.addHeader("Authorization", authHeader);
 
@@ -1180,21 +1208,25 @@ String askAiAssistant(String prompt, int timeoutMs, bool bypassCooldown = false,
     body["model"] = apiModel;
     body["messages"][0]["role"] = "user";
     body["messages"][0]["content"] = prompt;
-    body["temperature"] = 0.85;
+    body["temperature"] = 0.88;
     body["max_tokens"] = 512;
     if (aiProvider == 0) {
       body["thinking"]["type"] = "disabled";
     }
+    String reqStr = JSON.stringify(body);
+    body = undefined;
 
-    int code = http.POST(JSON.stringify(body));
+    int code = http.POST(reqStr);
+    reqStr = "";
     String payload = http.getString();
     http.end();
     client.stop();
 
     if (code == 200) {
       JSONVar resp = JSON.parse(payload);
+      payload = "";
+      String result = "";
       if (JSON.typeof(resp["choices"]) == "array" && resp["choices"].length() > 0) {
-        String result = "";
         if (JSON.typeof(resp["choices"][0]["message"]["content"]) == "string") {
           result = (const char*)resp["choices"][0]["message"]["content"];
         }
@@ -1202,6 +1234,12 @@ String askAiAssistant(String prompt, int timeoutMs, bool bypassCooldown = false,
         if (result.isEmpty() && JSON.typeof(resp["choices"][0]["message"]["reasoning_content"]) == "string") {
           result = (const char*)resp["choices"][0]["message"]["reasoning_content"];
         }
+      } else {
+        lastAiError = "Ошибка JSON ответа";
+      }
+      resp = undefined;
+
+      if (!result.isEmpty()) {
         int tStart = result.indexOf("<think>");
         int tEnd = result.indexOf("</think>");
         if (tStart >= 0 && tEnd > tStart) {
@@ -1219,8 +1257,8 @@ String askAiAssistant(String prompt, int timeoutMs, bool bypassCooldown = false,
         if (result.isEmpty()) { lastAiError = "Пустой ответ ИИ"; return ""; }
         lastAiError = "";
         return result;
-      } else {
-        lastAiError = "Ошибка JSON ответа";
+      } else if (lastAiError.isEmpty()) {
+        lastAiError = "Пустой ответ ИИ";
       }
     } else {
       lastAiError = (code < 0) ? ("Таймаут " + apiHost + " (" + String(code) + ")") : parseApiErrorMessage(payload, code);
@@ -1232,7 +1270,7 @@ String askAiAssistant(String prompt, int timeoutMs, bool bypassCooldown = false,
   return "";
 }
 
-#define TOTAL_JOKE_TOPICS 16
+#define TOTAL_JOKE_TOPICS 24
 const char* const jokeTopicsList[TOTAL_JOKE_TOPICS] PROGMEM = {
   "IT, программистов и баги в коде",
   "офисные будни, работу и понедельники",
@@ -1249,7 +1287,15 @@ const char* const jokeTopicsList[TOTAL_JOKE_TOPICS] PROGMEM = {
   "технику, гаджеты и севшую батарейку",
   "ремонт, соседей и выходные",
   "сон, будильник и ранний подъём",
-  "космос, инопланетян и будущее"
+  "космос, инопланетян и будущее",
+  "магазины, скидки и спонтанные покупки",
+  "рыбалку, природу и походы с палаткой",
+  "кино, сериалы и спойлеры",
+  "чаты, мессенджеры и голосовые сообщения",
+  "дачу, огород и шашлыки",
+  "почту, посылки и курьеров",
+  "музыку, караоке и танцы",
+  "музеи, историю и древние загадки"
 };
 
 int topicBag[TOTAL_JOKE_TOPICS], topicBagPos = 99, lastJokeTopic = -1;
@@ -1269,61 +1315,96 @@ int getNextUniqueJokeTopic() {
   return lastJokeTopic;
 }
 // === КОНЕЦ БЛОКА 8А ===
+
 // =========================================================================
 // БЛОК 8Б ИЗ 20: ОФЛАЙН-АНЕКДОТЫ И ФУНКЦИЯ fetchAiJoke()
 // =========================================================================
-const char* const offlineThoughtsList[30] PROGMEM = {
-  "Программист ставит на тумбочку два стакана: полный — если захочет пить, и пустой — если не захочет.",
-  "Коты считают, что люди живут у них в квартире исключительно для открытия холодильника и банок.",
-  "Будильник — это устройство, которое будит всех в доме, кроме того, кому надо на работу.",
-  "Ничто так не бодрит с утра, как случайно пролитый на клавиатуру горячий кофе.",
-  "Синоптики ошибаются один раз, но каждый день и с очень уверенным видом.",
-  "Идеальный план на выходные: лечь на диван и успешно завершить все задачи по ничегонеделанию.",
-  "Настоящий оптимист в ливень говорит: зато машину мыть не придётся!",
-  "Если долго смотреть на код, код начинает внимательно смотреть на тебя и искать баги.",
-  "Диета — это когда ты ешь всё то же самое, но с глубоким чувством вины.",
-  "Умный дом хорош до тех пор, пока чайник не начнёт спорить с тостером о смысле жизни.",
-  "Самый быстрый зверь на планете — кот, услышавший звук открываемой пачки корма на кухне.",
-  "В любой непонятной ситуации перезагрузи роутер и сделай вид, что так и было задумано.",
-  "Понедельник — это день, когда даже кофе нуждается в чашке крепкого кофе.",
-  "Память человека удивительна: помнит пароль от старой почты, но забывает, зачем зашёл на кухню.",
-  "Навигатор сказал повернуть направо, но река была категорически против этого маршрута.",
-  "Закон подлости: зарядка на телефоне садится ровно за минуту до того, как ты нашёл розетку.",
-  "Лучший способ проверить качество Wi-Fi — начать важное онлайн-совещание.",
-  "Кот не спит днём — он накапливает энергию для ночного забега по квартире в три часа ночи.",
-  "Фитнес-браслет похвалил меня за активность, пока я просто активно искал ключи от дома.",
-  "Учёные доказали: пятница наступает быстрее, если не смотреть на часы каждые пять минут.",
-  "Ремонт нельзя закончить, его можно только временно приостановить.",
-  "Главная загадка вселенной: куда исчезает второй носок после стирки в стиральной машине?",
-  "Секрет продуктивности: составь список дел, вычеркни из него половину и иди пить чай.",
-  "Когда батарейка на 1 процент, смартфон работает дольше, чем на первых двадцати.",
-  "Чемодан перед отпуском закрывается только методом коллективного прыжка сверху.",
-  "Взрослая жизнь — это когда радуешься новой губке для посуды и тихому вечеру дома.",
-  "Если задача не решается за полчаса — сделай перерыв, решение придёт само.",
-  "Интуиция — это способность головы чуять, что сейчас придётся всё переделывать.",
-  "Хороший собеседник всегда выслушает, даже если у него внутри всего один микроконтроллер.",
-  "Пусть сегодня баги обходят стороной, пинг будет минимальным, а настроение — отличным!"
+#define TOTAL_OFFLINE_JOKES 40
+
+const char* const offlineThoughtsList[TOTAL_OFFLINE_JOKES] PROGMEM = {
+  "Нейросеть научилась писать код, но пока не умеет делать вид, что так и было задумано.",
+  "Робот-пылесос — единственный член семьи, который искренне радуется крошкам на полу.",
+  "Голосовые сообщения длиной в три минуты придумали люди, которые в детстве не наигрались в рацию.",
+  "Если долго смотреть на индикатор загрузки, он начинает стесняться и останавливается на 99 процентах.",
+  "Умные часы напомнили мне размяться ровно в тот момент, когда я наконец-то удобно лёг на диван.",
+  "Самый надёжный пароль — тот, который ты сам не можешь вспомнить через пять минут после создания.",
+  "Режим «ещё пять минуточек» на будильнике работает в другом часовом поясе, где проходит сразу час.",
+  "Кот смотрит на пустую миску с таким укором, будто я лично отменил все поставки корма в стране.",
+  "Главное правило ремонта: после сборки шкафа обязательно должны остаться три загадочных винтика.",
+  "Облачное хранилище — это просто чужой компьютер, который тоже может внезапно уйти на обед.",
+  "Когда навигатор говорит «маршрут перестроен», в его голосе слышится лёгкое разочарование в людях.",
+  "Выходные пролетают со скоростью света, зато понедельник тянется как инструкция к холодильнику.",
+  "Лучший способ найти потерянную вещь — купить точно такую же новую.",
+  "Батарейка в пульте от телевизора садится исключительно в тот вечер, когда ты уже укрылся пледом.",
+  "Антивирус спросил, доверяю ли я этой программе. Честно говоря, я и себе по утрам не всегда доверяю.",
+  "Чай остывает ровно до комнатной температуры в ту секунду, когда ты вспоминаешь, что его заварил.",
+  "Если на коробке написано «открывать здесь», значит, открывать придётся с другой стороны и ножницами.",
+  "В каждом из нас живёт внутренний голос, который перед сном вспоминает неловкую фразу пятилетней давности.",
+  "Кот не портит мебель — он проводит авторский редизайн дивана в стиле лофт.",
+  "Список покупок нужен для того, чтобы забыть его дома и купить всё, кроме нужного.",
+  "Самая тихая музыка в мире играет в наушниках, когда они запутались в кармане в морской узел.",
+  "Тёмная тема в телефоне экономит заряд батареи и скрывает, насколько поздно ты снова лёг спать.",
+  "Фитнес-трекер считает, что я пробежал марафон, пока я просто пытался отбить комара.",
+  "Опытный программист не ищет ошибку в коде — он убеждает заказчика, что это редкая фича.",
+  "Холодильник ночью светит ярче, чем все уличные фонари в городе.",
+  "Если инструкция начинается со слов «всё предельно просто», готовься потратить на это весь вечер.",
+  "Слово «сейчас» у кота означает промежуток времени от трёх секунд до следующей среды.",
+  "Микроволновка греет тарелку до температуры солнца, оставляя суп внутри приятно прохладным.",
+  "Умная колонка сказала «извините, я вас не поняла» — впервые почувствовал полное взаимопонимание с техникой.",
+  "Пятница — это день, когда рабочие задачи плавно превращаются в задачи на понедельник.",
+  "Сон — отличная штука, жаль только, что он всегда заканчивается за пять минут до будильника.",
+  "Доставка обещала приехать с девяти до шести — идеальный повод весь день бояться отойти в душ.",
+  "Кот спит в самой неудобной позе, чтобы доказать законам физики, кто в доме хозяин.",
+  "Кнопка «Отмена» в старых программах работает как кнопка «Задуматься ещё на десять минут».",
+  "Кофе не решает проблем, но после второй чашки они хотя бы перестают так громко раздражать.",
+  "Любой пакет с пакетами на кухне рано или поздно обретает собственный разум.",
+  "Самый быстрый интернет бывает за секунду до того, как ты случайно нажал не на ту ссылку.",
+  "Погода за окном всегда идеальна для прогулок именно в те дни, когда ты работаешь до позднего вечера.",
+  "Если ты нашёл розетку в аэропорту, значит, вокруг неё уже сидят четыре человека с ноутбуками.",
+  "Хороший настольный робот всегда поддержит беседу, даже если собеседник просто нажал на кнопку!"
 };
 
 String getOfflineThoughtByIdx(int idx) {
-  if (idx < 0 || idx >= 30) idx = 0;
+  if (idx < 0 || idx >= TOTAL_OFFLINE_JOKES) idx = 0;
   return String(FPSTR(offlineThoughtsList[idx]));
 }
 
-int thoughtBag[30], thoughtBagPos = 99, lastShownThought = -1;
+int thoughtBag[TOTAL_OFFLINE_JOKES];
+int thoughtBagPos = 99;
+int lastShownThought = -1;
+int offlineJokesShownSinceSave = 0;
+
 int getNextUniqueThoughtIdx() {
-  if (thoughtBagPos >= 30) {
-    for (int i = 0; i < 30; i++) thoughtBag[i] = i;
-    for (int i = 29; i > 0; i--) {
+  if (thoughtBagPos >= TOTAL_OFFLINE_JOKES) {
+    prefs.begin("kotobot", true);
+    int savedLast = prefs.getInt("last_joke", -1);
+    prefs.end();
+    if (lastShownThought < 0 && savedLast >= 0 && savedLast < TOTAL_OFFLINE_JOKES) {
+      lastShownThought = savedLast;
+    }
+
+    for (int i = 0; i < TOTAL_OFFLINE_JOKES; i++) thoughtBag[i] = i;
+    for (int i = TOTAL_OFFLINE_JOKES - 1; i > 0; i--) {
       int j = random(0, i + 1);
       int tmp = thoughtBag[i]; thoughtBag[i] = thoughtBag[j]; thoughtBag[j] = tmp;
     }
     if (thoughtBag[0] == lastShownThought) {
-      int tmp = thoughtBag[0]; thoughtBag[0] = thoughtBag[29]; thoughtBag[29] = tmp;
+      int tmp = thoughtBag[0];
+      thoughtBag[0] = thoughtBag[TOTAL_OFFLINE_JOKES - 1];
+      thoughtBag[TOTAL_OFFLINE_JOKES - 1] = tmp;
     }
     thoughtBagPos = 0;
   }
+
   lastShownThought = thoughtBag[thoughtBagPos++];
+  offlineJokesShownSinceSave++;
+
+  if (offlineJokesShownSinceSave >= 5) {
+    offlineJokesShownSinceSave = 0;
+    prefs.begin("kotobot", false);
+    prefs.putInt("last_joke", lastShownThought);
+    prefs.end();
+  }
   return lastShownThought;
 }
 
@@ -1338,13 +1419,28 @@ void fetchAiJoke() {
   }
   int tIdx = getNextUniqueJokeTopic();
   String topicStr = String(FPSTR(jokeTopicsList[tIdx]));
-  String prompt = "Расскажи один остроумный, смешной короткий анекдот или шутку на тему: " + topicStr +
-                  ". Обычный жизненный юмор без детского сюсюканья, но строго без мата, пошлости и грубости. 1-2 коротких предложения, без смайлов и вступлений.";
+
+  String avoidBlock = "";
+  for (int i = 0; i < 3; i++) {
+    if (!recentAiJokes[i].isEmpty()) {
+      String snippet = recentAiJokes[i].substring(0, min((int)recentAiJokes[i].length(), 45));
+      avoidBlock += " [" + snippet + "]";
+    }
+  }
+
+  String prompt = "Расскажи один остроумный, свежий короткий анекдот или шутку на тему: " + topicStr +
+                  ". Обычный жизненный юмор без детского сюсюканья, строго без мата, пошлости и грубости. 1-2 коротких предложения, без смайлов и вступлений.";
+  if (!avoidBlock.isEmpty()) {
+    prompt += " Не повторяй сюжеты и слова из прошлых шуток:" + avoidBlock;
+  }
+
   String reply = askAiAssistant(prompt, 25000, true, 240);
   stopBuzzerTone();
   bool hasCyr = (reply.indexOf((char)0xD0) >= 0 || reply.indexOf((char)0xD1) >= 0);
   if (hasCyr && reply.length() >= 10) {
     aiThought = reply;
+    recentAiJokes[recentAiJokeIdx] = reply;
+    recentAiJokeIdx = (recentAiJokeIdx + 1) % 3;
   } else {
     aiThought = getOfflineThoughtByIdx(getNextUniqueThoughtIdx());
   }
@@ -1352,6 +1448,7 @@ void fetchAiJoke() {
   if (currentPage == 8) playHappySound();
 }
 // === КОНЕЦ БЛОКА 8Б ===
+
 // =========================================================================
 // БЛОК 9 ИЗ 20: ТАМАГОЧИ-КОТ KOTOBOT (ЭКРАН 4 — МОРДОЧКА И МИНИ-ШКАЛЫ)
 // =========================================================================
@@ -1757,10 +1854,12 @@ void drawEmoPage() {
     int dr = (int)(sin(now / 400.0f) * 2.0f);
     for (int i = 0; i < 2; i++) {
       int cx = (i == 0) ? 34 : 94;
-      display.fillRoundRect(cx - 20, 22 + dr, 40, 12, 5, C_WHITE);
-      display.drawLine(cx - 20, 22 + dr, cx - 25, 16 + dr, C_WHITE); display.drawLine(cx + 20, 22 + dr, cx + 25, 16 + dr, C_WHITE);
+      display.fillRoundRect(cx - 24, 16 + dr, 48, 20, 7, C_WHITE);
+      display.fillCircle(cx, 28 + dr, 6, C_BG);
+      display.fillRect(cx - 25, 14 + dr, 50, 10, C_BG);
+      display.drawFastHLine(cx - 24, 24 + dr, 48, C_WHITE);
     }
-    display.drawCircle(60, 48, 4, C_WHITE); display.drawCircle(68, 48, 4, C_WHITE); display.fillRect(54, 42, 20, 6, C_BG);
+    display.drawCircle(64, 46, 11, C_WHITE); display.fillRect(51, 34, 26, 12, C_BG);
   } else if (currentMood == F_RING_IRIS) {
     int p = (int)(sin(now / 220.0f) * 2.0f);
     for (int i = 0; i < 2; i++) {
@@ -1849,6 +1948,7 @@ void drawEmoPage() {
     display.drawFastHLine(40, 49, 48, C_WHITE);
   }
 
+
 // =========================================================================
 // БЛОК 11А (ЧАСТЬ 2) ИЗ 20: ХАРАКТЕРЫ 2 (ВОРЧУН) И 3 (СОНЯ)
 // =========================================================================
@@ -1887,10 +1987,10 @@ void drawEmoPage() {
     for (int i = 0; i < 2; i++) { int cx = (i == 0) ? 34 : 94; display.fillCircle(cx, 28, 16, C_WHITE); display.fillCircle(cx + px, 28 + py, 6, C_BG); }
     display.drawFastHLine(52, 53, 24, C_WHITE);
   } else if (currentMood == G_RAZOR_SLIT) {
-    int scan = (int)(sin(now / 260.0f) * 10.0f);
-    display.fillRoundRect(10, 26, 46, 8, 3, C_WHITE); display.fillRoundRect(72, 26, 46, 8, 3, C_WHITE);
-    display.fillRect(28 + scan, 27, 10, 6, C_BG); display.fillRect(90 + scan, 27, 10, 6, C_BG);
-    display.drawFastHLine(50, 52, 28, C_WHITE);
+    int scan = (int)(sin(now / 260.0f) * 12.0f);
+    display.fillRoundRect(8, 20, 50, 14, 4, C_WHITE); display.fillRoundRect(70, 20, 50, 14, 4, C_WHITE);
+    display.fillRect(27 + scan, 21, 12, 12, C_BG); display.fillRect(89 + scan, 21, 12, 12, C_BG);
+    display.drawLine(42, 50, 56, 46, C_WHITE); display.drawLine(56, 46, 72, 51, C_WHITE); display.drawLine(72, 51, 86, 47, C_WHITE);
   } else if (currentMood == G_DEVIL_GRIN) {
     int hy = (int)(sin(now / 220.0f) * 1.5f);
     display.drawBitmap(56, 1 + hy, bmp_horns, 16, 16, C_WHITE);
@@ -1907,11 +2007,12 @@ void drawEmoPage() {
     }
     display.drawFastHLine(50, 53 + vib, 28, C_WHITE);
   } else if (currentMood == G_PUFF_CHEEKS) {
-    int puff = (int)(sin(now / 240.0f) * 2.0f);
-    display.fillRoundRect(16, 13, 38, 18, 4, C_WHITE); display.fillRoundRect(74, 13, 38, 18, 4, C_WHITE);
-    display.fillRect(31, 18, 8, 8, C_BG); display.fillRect(89, 18, 8, 8, C_BG);
-    display.drawCircle(20, 45, 6 + puff, C_WHITE); display.drawCircle(108, 45, 6 + puff, C_WHITE);
-    display.drawCircle(64, 53, 9, C_WHITE); display.fillRect(53, 53, 22, 10, C_BG);
+    int puff = (int)(sin(now / 240.0f) * 3.0f);
+    display.fillRoundRect(12, 10, 44, 22, 6, C_WHITE); display.fillRoundRect(72, 10, 44, 22, 6, C_WHITE);
+    display.fillCircle(34, 21, 6, C_BG); display.fillCircle(94, 21, 6, C_BG);
+    display.drawCircle(18, 46, 9 + puff, C_WHITE); display.drawCircle(110, 46, 9 + puff, C_WHITE);
+    display.drawFastHLine(44, 48, 40, C_WHITE);
+    display.drawFastVLine(44, 44, 8, C_WHITE); display.drawFastVLine(84, 44, 8, C_WHITE);
   } else if (currentMood == G_GLARE_SHADOW) {
     int lx = (int)(sin(now / 360.0f) * 6.0f);
     for (int i = 0; i < 2; i++) {
@@ -1961,9 +2062,12 @@ void drawEmoPage() {
     int dr = (int)(sin(now / 450.0f) * 2.0f);
     for (int i = 0; i < 2; i++) {
       int cx = (i == 0) ? 34 : 94;
-      display.fillRoundRect(cx - 20, 26 + dr, 40, 11, 4, C_WHITE); display.fillCircle(cx, 32 + dr, 4, C_BG);
+      display.fillRoundRect(cx - 23, 18 + dr, 46, 18, 6, C_WHITE);
+      display.fillCircle(cx, 29 + dr, 6, C_BG);
+      display.fillRect(cx - 24, 16 + dr, 48, 9, C_BG);
+      display.drawFastHLine(cx - 23, 25 + dr, 46, C_WHITE);
     }
-    display.drawFastHLine(56, 52, 16, C_WHITE);
+    display.drawRoundRect(54, 45, 20, 10, 4, C_WHITE);
   } else if (currentMood == S_CRESCENT_NAP) {
     int br = (int)(sin(now / 480.0f) * 2.0f);
     for (int i = 0; i < 2; i++) {
@@ -1978,9 +2082,10 @@ void drawEmoPage() {
     display.drawFastHLine(56, 51, 16, C_WHITE);
   } else if (currentMood == S_FLAT_TIRED) {
     int br = (int)(sin(now / 520.0f) * 2.0f);
-    display.fillRoundRect(12, 26 + br, 44, 5, 2, C_WHITE);
-    display.fillRoundRect(72, 26 + br, 44, 5, 2, C_WHITE);
-    display.drawFastHLine(57, 51, 14, C_WHITE);
+    display.fillRoundRect(10, 23 + br, 46, 8, 3, C_WHITE);
+    display.fillRoundRect(72, 23 + br, 46, 8, 3, C_WHITE);
+    display.drawFastHLine(52, 49, 24, C_WHITE);
+    display.drawCircle(82, 46, 4 + abs((int)(sin(now / 450.0f) * 4.0f)), C_WHITE);
   } else if (currentMood == S_TREMBLE_TEAR) {
     for (int i = 0; i < 2; i++) {
       int cx = (i == 0) ? 34 : 94;
@@ -2056,9 +2161,13 @@ void drawEmoPage() {
     display.setCursor(26, 36 - hop); display.print("$"); display.setCursor(86, 36 - hop); display.print("$");
     display.drawCircle(64, 46, 10, C_WHITE); display.fillRect(52, 35, 24, 11, C_BG);
   } else if (currentMood == C_LASER_SLITS) {
-    display.fillRoundRect(8, 22, 52, 11, 4, C_WHITE); display.fillRoundRect(68, 22, 52, 11, 4, C_WHITE);
-    int off = (int)(sin(now / 200.0) * 14.0);
-    display.fillRect(30 + off, 24, 8, 7, C_BG); display.fillRect(90 + off, 24, 8, 7, C_BG);
+    display.fillRoundRect(6, 16, 54, 18, 5, C_WHITE);
+    display.fillRoundRect(68, 16, 54, 18, 5, C_WHITE);
+    int off = (int)(sin(now / 200.0) * 15.0);
+    display.fillRect(28 + off, 19, 10, 12, C_BG);
+    display.fillRect(90 + off, 19, 10, 12, C_BG);
+    display.drawRect(44, 46, 40, 8, C_WHITE);
+    display.fillRect(48 + off / 2, 48, 16, 4, C_WHITE);
   }
 
   // ================= 5. РОМАНТИК (150..159) =================
@@ -2252,7 +2361,7 @@ void drawEmoPage() {
 
 
 // =========================================================================
-// БЛОК 11Б (ЧАСТЬ 3) ИЗ 20: ХАРАКТЕР 7 (МУЛЬТЯШКА, 170..179) И ФИНАЛ
+// БЛОК 11Б (ЧАСТЬ 3) ИЗ 20: ХАРАКТЕРЫ 7 (МУЛЬТЯШКА), 8 (ПРИШЕЛЕЦ) И 9 (АНИМЕ)
 // =========================================================================
   // ================= 7. МУЛЬТЯШКА (170..179: УЗНАВАЕМЫЕ СИЛУЭТЫ И ДЕТАЛИ) =================
   else if (currentMood == M_TOON_SMILE) {
@@ -2320,16 +2429,15 @@ void drawEmoPage() {
     int jx = ((now / 85) % 2 == 0) ? -1 : 1;
     int jy = (int)(sin(now / 150.0f) * 2.0f);
     for (int i = 0; i < 2; i++) {
-      int cx = (i == 0) ? 38 : 90;
-      display.fillCircle(cx, 18, 12, C_WHITE);
-      display.fillCircle(cx + jx, 18 + jy, 4, C_BG);
-      display.fillCircle(cx + jx + 2, 16 + jy, 1, C_WHITE);
+      int cx = (i == 0) ? 36 : 92;
+      display.fillCircle(cx, 21, 17, C_WHITE);
+      display.fillCircle(cx + jx * 2, 21 + jy, 6, C_BG);
+      display.fillCircle(cx + jx * 2 + 2, 18 + jy, 2, C_WHITE);
     }
-    display.drawBitmap(12, 10 + ((now / 180) % 7), bmp_tiny_drop, 8, 8, C_WHITE);
-    display.drawBitmap(108, 14 + ((now / 210) % 7), bmp_tiny_drop, 8, 8, C_WHITE);
-    display.drawRoundRect(52, 39, 24, 20, 9, C_WHITE);
-    display.drawRoundRect(53, 40, 22, 18, 8, C_WHITE);
-    display.fillRoundRect(59, 51, 10, 5, 2, C_WHITE);
+    display.drawBitmap(8, 8 + ((now / 180) % 7), bmp_tiny_drop, 8, 8, C_WHITE);
+    display.drawBitmap(112, 12 + ((now / 210) % 7), bmp_tiny_drop, 8, 8, C_WHITE);
+    display.drawRoundRect(48, 41, 32, 19, 8, C_WHITE);
+    display.fillRoundRect(56, 50, 16, 6, 3, C_WHITE);
   } else if (currentMood == M_TOON_TIRED) {
     int lid = 13 + (int)((sin(now / 480.0f) + 1.0f) * 2.5f);
     for (int i = 0; i < 2; i++) {
@@ -2412,6 +2520,237 @@ void drawEmoPage() {
     display.fillRoundRect(57, my + 10, 14, 7, 3, C_WHITE);
   }
 
+
+  // ================= 8. ПРИШЕЛЕЦ (180..189) =================
+  else if (currentMood == A_ALIEN_GREY) {
+    int br = (int)(sin(now / 320.0f) * 2.0f);
+    for (int i = 0; i < 2; i++) {
+      int cx = (i == 0) ? 34 : 94;
+      int dir = (i == 0) ? 1 : -1;
+      for (int k = -4; k <= 4; k++) {
+        display.fillCircle(cx + k * dir, 24 + k, 13, C_WHITE);
+      }
+      display.fillCircle(cx + 3 * dir, 21, 3 + (br > 0 ? 1 : 0), C_BG);
+    }
+    display.drawFastHLine(56, 51, 16, C_WHITE);
+  } else if (currentMood == A_ALIEN_3EYE) {
+    bool topBlink = ((now / 1200) % 2 == 0);
+    for (int i = 0; i < 2; i++) {
+      int cx = (i == 0) ? 30 : 98;
+      display.fillCircle(cx, 28, 14, C_WHITE);
+      display.fillCircle(cx, 28, 5, C_BG);
+    }
+    if (topBlink) {
+      display.fillCircle(64, 15, 11, C_WHITE);
+      display.fillCircle(64, 15, 4, C_BG);
+    } else {
+      display.fillRoundRect(53, 13, 22, 4, 2, C_WHITE);
+    }
+    display.drawCircle(64, 50, 5, C_WHITE);
+  } else if (currentMood == A_ALIEN_SATURN) {
+    float ang = now / 350.0f;
+    for (int i = 0; i < 2; i++) {
+      int cx = (i == 0) ? 34 : 94;
+      display.fillCircle(cx, 25, 13, C_WHITE);
+      display.drawLine(cx - 21, 31, cx + 21, 19, C_WHITE);
+      display.drawLine(cx - 21, 32, cx + 21, 20, C_WHITE);
+      int sx = cx + (int)(cos(ang) * 19.0f);
+      int sy = 25 - (int)(cos(ang) * 5.0f) + (int)(sin(ang) * 4.0f);
+      display.fillCircle(sx, sy, 2, C_WHITE);
+    }
+    display.drawFastHLine(54, 51, 20, C_WHITE);
+  } else if (currentMood == A_ALIEN_STALK) {
+    int sw = (int)(sin(now / 260.0f) * 6.0f);
+    for (int i = 0; i < 2; i++) {
+      int bx = (i == 0) ? 38 : 90;
+      int tx = bx + sw;
+      display.fillRect(bx - 3, 28, 6, 15, C_WHITE);
+      display.drawLine(bx, 30, tx, 18, C_WHITE);
+      display.drawLine(bx + 1, 30, tx + 1, 18, C_WHITE);
+      display.fillCircle(tx, 16, 11, C_WHITE);
+      display.fillCircle(tx + sw / 3, 16, 4, C_BG);
+    }
+    display.drawCircle(64, 50, 9, C_WHITE);
+    display.fillRect(53, 40, 22, 10, C_BG);
+  } else if (currentMood == A_ALIEN_TRIAD) {
+    int activeDot = (now / 240) % 3;
+    int px[3] = { 64, 38, 90 };
+    int py[3] = { 13, 33, 33 };
+    for (int i = 0; i < 3; i++) {
+      if (i == activeDot) display.fillCircle(px[i], py[i], 8, C_WHITE);
+      else display.drawCircle(px[i], py[i], 6, C_WHITE);
+    }
+    display.drawFastHLine(48, 51, 32, C_WHITE);
+  } else if (currentMood == A_ALIEN_DUAL) {
+    int sep = 4 + (int)(sin(now / 260.0f) * 3.0f);
+    for (int i = 0; i < 2; i++) {
+      int cx = (i == 0) ? 34 : 94;
+      display.fillRoundRect(cx - 20, 12, 40, 26, 12, C_WHITE);
+      display.fillRoundRect(cx - sep - 2, 17, 4, 16, 2, C_BG);
+      display.fillRoundRect(cx + sep - 2, 17, 4, 16, 2, C_BG);
+    }
+    display.drawCircle(64, 50, 6, C_WHITE);
+  } else if (currentMood == A_ALIEN_BEAM) {
+    int scanY = 10 + ((now / 70) % 28);
+    for (int i = 0; i < 2; i++) {
+      int cx = (i == 0) ? 34 : 94;
+      display.drawRoundRect(cx - 19, 10, 38, 28, 10, C_WHITE);
+      for (int y = 12; y <= scanY; y += 3) {
+        display.drawFastHLine(cx - 16, y, 32, C_WHITE);
+      }
+    }
+    display.drawFastHLine(52, 51, 24, C_WHITE);
+  } else if (currentMood == A_ALIEN_UFO) {
+    int ux = 64 + (int)(sin(now / 380.0f) * 26.0f);
+    display.drawCircle(ux, 7, 5, C_WHITE);
+    display.fillRoundRect(ux - 14, 7, 28, 5, 2, C_WHITE);
+    int lookX = (ux - 64) / 5;
+    for (int i = 0; i < 2; i++) {
+      int cx = (i == 0) ? 34 : 94;
+      display.fillCircle(cx, 33, 15, C_WHITE);
+      display.fillCircle(cx + lookX, 27, 5, C_BG);
+    }
+  } else if (currentMood == A_ALIEN_PULSAR) {
+    bool diag = ((now / 260) % 2 == 0);
+    for (int i = 0; i < 2; i++) {
+      int cx = (i == 0) ? 34 : 94;
+      display.fillCircle(cx, 25, 16, C_WHITE);
+      if (diag) {
+        for (int k = -1; k <= 1; k++) {
+          display.drawLine(cx - 8 + k, 17, cx + 8 + k, 33, C_BG);
+          display.drawLine(cx + 8 + k, 17, cx - 8 + k, 33, C_BG);
+        }
+      } else {
+        display.fillRect(cx - 9, 23, 18, 4, C_BG);
+        display.fillRect(cx - 2, 16, 4, 18, C_BG);
+      }
+    }
+    display.drawCircle(64, 51, 4, C_WHITE);
+  } else if (currentMood == A_ALIEN_WHISPER) {
+    int lx = (int)(sin(now / 240.0f) * 10.0f);
+    display.drawLine(10, 18, 52, 26, C_WHITE); display.drawLine(10, 19, 52, 27, C_WHITE);
+    display.drawLine(118, 18, 76, 26, C_WHITE); display.drawLine(118, 19, 76, 27, C_WHITE);
+    display.fillCircle(31 + lx, 22 + lx / 5, 3, C_WHITE);
+    display.fillCircle(97 - lx, 22 + lx / 5, 3, C_WHITE);
+    for (int x = 44; x <= 84; x += 6) {
+      int h = 2 + abs((int)(sin(now / 110.0f + x) * 6.0f));
+      display.drawFastVLine(x, 51 - h / 2, h, C_WHITE);
+    }
+  }
+  // ================= 9. АНИМЕ (190..199: СЁДЗЁ И СЁНЭН) =================
+  else if (currentMood == N_ANIME_SHOUJO) {
+    int sp = (int)(sin(now / 200.0f) * 2.0f);
+    for (int i = 0; i < 2; i++) {
+      int cx = (i == 0) ? 34 : 94;
+      display.fillCircle(cx, 25, 17, C_WHITE);
+      display.fillCircle(cx, 25, 11, C_BG);
+      display.fillCircle(cx, 28, 7, C_WHITE);
+      display.fillCircle(cx - 4, 21 + sp / 2, 3, C_WHITE);
+      display.fillCircle(cx + 5, 29 - sp / 2, 2, C_BG);
+      int dir = (i == 0) ? -1 : 1;
+      display.drawLine(cx + 15 * dir, 16, cx + 22 * dir, 12 + sp, C_WHITE);
+      display.drawLine(cx + 16 * dir, 22, cx + 23 * dir, 20 + sp, C_WHITE);
+    }
+    display.drawCircle(64, 49, 7, C_WHITE);
+    display.fillRect(55, 41, 18, 8, C_BG);
+  } else if (currentMood == N_ANIME_TSUN) {
+    int lx = (sin(now / 450.0f) > 0) ? 7 : 4;
+    for (int i = 0; i < 2; i++) {
+      int cx = (i == 0) ? 34 : 94;
+      display.fillRoundRect(cx - 20, 16, 40, 20, 6, C_WHITE);
+      display.fillCircle(cx + lx, 26, 5, C_BG);
+      display.fillRect(cx - 21, 15, 42, 7, C_BG);
+      display.drawFastHLine(cx - 20, 22, 40, C_WHITE);
+    }
+    display.drawLine(54, 52, 64, 48, C_WHITE);
+    display.drawLine(64, 48, 74, 52, C_WHITE);
+  } else if (currentMood == N_ANIME_SPARKLE) {
+    int p = (sin(now / 160.0f) > 0) ? 3 : 0;
+    for (int i = 0; i < 2; i++) {
+      int cx = (i == 0) ? 34 : 94;
+      display.drawCircle(cx, 25, 17, C_WHITE);
+      display.fillTriangle(cx, 12 - p, cx - 4, 25, cx + 4, 25, C_WHITE);
+      display.fillTriangle(cx, 38 + p, cx - 4, 25, cx + 4, 25, C_WHITE);
+      display.fillTriangle(cx - 13 - p, 25, cx, 21, cx, 29, C_WHITE);
+      display.fillTriangle(cx + 13 + p, 25, cx, 21, cx, 29, C_WHITE);
+    }
+    display.drawCircle(64, 48, 8, C_WHITE);
+    display.fillRect(54, 39, 20, 9, C_BG);
+  } else if (currentMood == N_ANIME_NEKO_W) {
+    int mw = (int)(sin(now / 220.0f) * 2.0f);
+    for (int i = 0; i < 2; i++) {
+      int cx = (i == 0) ? 34 : 94;
+      display.fillRoundRect(cx - 20, 20, 40, 12, 5, C_WHITE);
+      display.fillRect(cx - 21, 18, 42, 6, C_BG);
+      display.drawFastHLine(cx - 20, 24, 40, C_WHITE);
+    }
+    display.drawCircle(57, 47, 7, C_WHITE);
+    display.drawCircle(71, 47, 7, C_WHITE);
+    display.fillRect(48, 39, 32, 9 + mw / 2, C_BG);
+  } else if (currentMood == N_ANIME_DREAM) {
+    int fy = (now / 140) % 10;
+    for (int i = 0; i < 2; i++) {
+      int cx = (i == 0) ? 34 : 94;
+      display.fillCircle(cx, 27, 16, C_WHITE);
+      display.fillCircle(cx + 4, 22, 7, C_BG);
+      display.fillCircle(cx + 6, 19, 2, C_WHITE);
+    }
+    display.fillCircle(114, 16 - fy, 2, C_WHITE);
+    display.drawFastVLine(116, 10 - fy, 6, C_WHITE);
+    display.drawLine(116, 10 - fy, 119, 12 - fy, C_WHITE);
+    display.drawCircle(64, 52, 4, C_WHITE);
+  } else if (currentMood == N_ANIME_FIRE) {
+    int fl = (int)(sin(now / 110.0f) * 3.0f);
+    for (int i = 0; i < 2; i++) {
+      int cx = (i == 0) ? 34 : 94;
+      display.drawRoundRect(cx - 20, 12, 40, 24, 5, C_WHITE);
+      display.fillTriangle(cx - 12, 34, cx + 12, 34, cx + fl, 16, C_WHITE);
+      display.fillTriangle(cx - 6, 34, cx + 6, 34, cx - fl, 24, C_BG);
+    }
+    display.drawRoundRect(46, 44, 36, 12, 4, C_WHITE);
+    display.drawFastHLine(46, 50, 36, C_WHITE);
+  } else if (currentMood == N_ANIME_GLASSES) {
+    int gl = (now / 55) % 44;
+    display.drawRect(8, 14, 50, 22, C_WHITE);
+    display.drawRect(70, 14, 50, 22, C_WHITE);
+    display.fillRect(58, 21, 12, 4, C_WHITE);
+    if (gl < 28) {
+      display.drawLine(12 + gl, 33, 24 + gl, 17, C_WHITE);
+      display.drawLine(74 + gl, 33, 86 + gl, 17, C_WHITE);
+    }
+    display.drawLine(50, 52, 68, 52, C_WHITE);
+    display.drawLine(68, 52, 78, 46, C_WHITE);
+  } else if (currentMood == N_ANIME_SPEED) {
+    int ln = (now / 50) % 16;
+    display.drawFastHLine(2 + ln, 10, 14, C_WHITE);
+    display.drawFastHLine(112 - ln, 14, 14, C_WHITE);
+    display.drawFastHLine(4 + (15 - ln), 38, 12, C_WHITE);
+    display.drawFastHLine(110 - (15 - ln), 34, 12, C_WHITE);
+    display.fillRoundRect(18, 18, 38, 14, 3, C_WHITE);
+    display.fillRoundRect(72, 18, 38, 14, 3, C_WHITE);
+    display.fillCircle(39, 25, 4, C_BG);
+    display.fillCircle(89, 25, 4, C_BG);
+    display.drawTriangle(50, 53, 78, 53, 64, 44, C_WHITE);
+  } else if (currentMood == N_ANIME_SHOCK) {
+    int jx = ((now / 65) % 2 == 0) ? -1 : 1;
+    for (int i = 0; i < 2; i++) {
+      int cx = (i == 0) ? 34 : 94;
+      display.fillCircle(cx, 24, 17, C_WHITE);
+      display.fillCircle(cx + jx * 2, 24, 3, C_BG);
+    }
+    display.drawRoundRect(46, 45 + (jx > 0 ? 1 : 0), 36, 12, 3, C_WHITE);
+    display.drawFastHLine(46, 51 + (jx > 0 ? 1 : 0), 36, C_WHITE);
+  } else if (currentMood == N_ANIME_FANG) {
+    int sp = ((now / 260) % 2 == 0) ? 2 : 0;
+    display.fillCircle(34, 24, 16, C_WHITE);
+    display.fillCircle(37, 24, 6, C_BG);
+    display.fillRoundRect(74, 22, 40, 6, 3, C_WHITE);
+    display.drawLine(46, 46, 82, 46, C_WHITE);
+    display.drawCircle(64, 46, 14, C_WHITE);
+    display.fillRect(48, 31, 32, 15, C_BG);
+    display.fillTriangle(72, 46, 79, 46, 75, 53 + sp, C_WHITE);
+  }
+
   // --- ОВЕРЛЕИ ПАСХАЛОК И МЕЛКАЯ НАДПИСЬ ХАРАКТЕРА ---
   extern unsigned long superCatUntil;
   if (now < superCatUntil) {
@@ -2428,6 +2767,8 @@ void drawEmoPage() {
     else if (robotCharacter == CHAR_ROMANTIC) cName = "РОМАНТИК";
     else if (robotCharacter == CHAR_CAT)      cName = "КОТ-ОБЖОРА";
     else if (robotCharacter == CHAR_CARTOON)  cName = "МУЛЬТЯШКА";
+    else if (robotCharacter == CHAR_ALIEN)    cName = "ПРИШЕЛЕЦ";
+    else if (robotCharacter == CHAR_ANIME)    cName = "АНИМЕ";
 
     u8g2_for_adafruit_gfx.setFont(u8g2_font_5x7_t_cyrillic);
     u8g2_for_adafruit_gfx.setFontMode(1);
@@ -3353,17 +3694,17 @@ void drawCurrencyPage() {
     u8g2_for_adafruit_gfx.setCursor(14, 36);
     u8g2_for_adafruit_gfx.print("Обновляю курсы...");
   } else {
-    u8g2_for_adafruit_gfx.setCursor(6, 23);
-    u8g2_for_adafruit_gfx.print("$ USD: ");
-    u8g2_for_adafruit_gfx.print(rateUsdRub > 0 ? String(rateUsdRub, 2) + " ₽" : "Нет данных");
+    u8g2_for_adafruit_gfx.setCursor(8, 23);
+    u8g2_for_adafruit_gfx.print("USD: ");
+    u8g2_for_adafruit_gfx.print(rateUsdRub > 0 ? String(rateUsdRub, 2) + " руб." : "Нет данных");
 
-    u8g2_for_adafruit_gfx.setCursor(6, 36);
-    u8g2_for_adafruit_gfx.print("€ EUR: ");
-    u8g2_for_adafruit_gfx.print(rateEurRub > 0 ? String(rateEurRub, 2) + " ₽" : "Нет данных");
+    u8g2_for_adafruit_gfx.setCursor(8, 36);
+    u8g2_for_adafruit_gfx.print("EUR: ");
+    u8g2_for_adafruit_gfx.print(rateEurRub > 0 ? String(rateEurRub, 2) + " руб." : "Нет данных");
 
-    u8g2_for_adafruit_gfx.setCursor(6, 49);
-    u8g2_for_adafruit_gfx.print("¥ CNY: ");
-    u8g2_for_adafruit_gfx.print(rateCnyRub > 0 ? String(rateCnyRub, 2) + " ₽" : "Нет данных");
+    u8g2_for_adafruit_gfx.setCursor(8, 49);
+    u8g2_for_adafruit_gfx.print("CNY: ");
+    u8g2_for_adafruit_gfx.print(rateCnyRub > 0 ? String(rateCnyRub, 2) + " руб." : "Нет данных");
   }
   display.drawFastHLine(2, 52, 124, C_WHITE);
   u8g2_for_adafruit_gfx.setCursor(18, 62);
@@ -3449,6 +3790,7 @@ void drawCalendarPage() {
   }
 }
 // === КОНЕЦ БЛОКА 14 ===
+
 // =========================================================================
 // БЛОК 15А ИЗ 20: КАЛЕНДАРЬ СОБЫТИЙ 366 ДНЕЙ (ЯНВАРЬ — ИЮНЬ, PROGMEM)
 // =========================================================================
@@ -4200,124 +4542,289 @@ void drawSystemMonitorPage() {
 }
 // === КОНЕЦ БЛОКА 18 ===
 // =========================================================================
-// БЛОК 18Б (ЧАСТЬ 1) ИЗ 20: ФОКУСЫ — МАГИЧЕСКИЙ КВАДРАТ (16) И ТЕЛЕПАТ (17)
+// БЛОК 18Б (ЧАСТЬ 1) ИЗ 20: ГАДАНИЕ «РУНЫ / ТАРО» (16) И ТЕЛЕПАТ (17)
 // =========================================================================
-// --- ЭКРАН 16: МАГИЧЕСКИЙ КВАДРАТ (ПРИНЦИП ДЕВЯТКИ) ---
-int msStep = 0; // 0: правило 1, 1: правило 2, 2: таблица, 3: сканирование, 4: ответ
-int msSecretIcon = 0;
-int msCellNums[9];
-int msCellIcons[9];
-unsigned long msScanStart = 0;
+// --- ЭКРАН 16: ГАДАНИЕ «РУНЫ / ТАРО» (1 ТАП: ВЫТЯНУТЬ, 2 ТАПА: РУНЫ/ТАРО) ---
+int rtMode = 0;   // 0: Руна дня (24 руны), 1: Карта Таро (22 Старших Аркана)
+int rtState = 0;  // 0: ожидание (без автостарта), 1: анимация выбора, 2: итог
+int rtPickIdx = 0;
+unsigned long rtAnimStart = 0;
+int rtScrollX = 128;
+int rtScrollW = 120;
+int rtLastScrollIdx = -1;
+int rtLastScrollMode = -1;
+unsigned long rtLastScrollTick = 0;
 
-void initMagicSquare() {
-  msStep = 0;
-  static int lastSecretIcon = -1;
-  int nextIc = random(0, 9);
-  if (nextIc == lastSecretIcon) nextIc = (nextIc + 1) % 9;
-  msSecretIcon = nextIc;
-  lastSecretIcon = msSecretIcon;
+const char* const runesData[24] PROGMEM = {
+  "ФЕХУ|Удача в делах, прибыль и заслуженная награда!",
+  "УРУЗ|Прилив сил, крепкое здоровье и смелый рывок вперёд!",
+  "ТУРИСАЗ|Подумай дважды, расчисти путь от лишнего.",
+  "АНСУЗ|Хорошие новости, важный разговор и мудрый совет.",
+  "РАЙДО|Удачная дорога, движение к цели и верный маршрут.",
+  "КЕНАЗ|Вдохновение, озарение и ясность в сложной задаче.",
+  "ГЕБО|Приятный подарок, гармония и надёжное партнёрство.",
+  "ВУНЬО|Радость, светлая полоса и исполнение желания!",
+  "ХАГАЛАЗ|Неожиданный поворот, который обновит твою жизнь.",
+  "НАУТИЗ|Прояви терпение: пауза сейчас пойдёт на пользу.",
+  "ИСА|Спокойствие и тишина: не торопи события сегодня.",
+  "ЙЕРА|Время собирать урожай — твои труды окупятся!",
+  "ЭЙВАЗ|Стойкость и защита: ты преодолеешь любые преграды.",
+  "ПЕРТ|Счастливый случай, приятный сюрприз и тайный знак.",
+  "АЛЬГИЗ|Надёжная защита и интуиция подскажут верный шаг.",
+  "СОВУЛО|Блестящая победа, успех и солнечная энергия!",
+  "ТЕЙВАЗ|Решительность, победа в споре и сила духа.",
+  "БЕРКАНА|Рост, уют, обновление и тепло близких людей.",
+  "ЭВАЗ|Быстрые перемены к лучшему и помощь верного друга.",
+  "МАННАЗ|Поддержка окружающих и понимание себя.",
+  "ЛАГУЗ|Доверься интуиции — поток сам вынесет к успеху.",
+  "ИНГУЗ|Удачное завершение дела и начало нового этапа!",
+  "ДАГАЗ|Рассвет после темноты: прорыв и светлые перемены!",
+  "ОТАЛА|Дом, семья, стабильность и надёжный фундамент."
+};
 
-  int mult9[9] = { 9, 18, 27, 36, 45, 54, 63, 72, 81 };
-  for (int i = 8; i > 0; i--) {
-    int j = random(0, i + 1);
-    int tmp = mult9[i]; mult9[i] = mult9[j]; mult9[j] = tmp;
-  }
-  for (int i = 0; i < 9; i++) {
-    msCellNums[i] = mult9[i];
-    msCellIcons[i] = msSecretIcon;
-  }
-  int decoys[3] = { 1, 4, 7 };
-  for (int k = 0; k < 3; k++) {
-    int idx = decoys[k];
-    int fakeNum = random(10, 90);
-    if (fakeNum % 9 == 0) fakeNum += 1;
-    msCellNums[idx] = fakeNum;
-    int fakeIcon = random(0, 9);
-    if (fakeIcon == msSecretIcon) fakeIcon = (msSecretIcon + 1) % 9;
-    msCellIcons[idx] = fakeIcon;
+const char* const tarotData[22] PROGMEM = {
+  "0. ШУТ|Лёгкий старт, спонтанность и шаг в новое приключение!",
+  "I. МАГ|У тебя есть все ресурсы — смело бери инициативу!",
+  "II. ЖРИЦА|Прислушайся к интуиции, ответ уже внутри тебя.",
+  "III. ИМПЕРАТРИЦА|Изобилие, творческий подъём, уют и красота.",
+  "IV. ИМПЕРАТОР|Порядок, чёткий план и уверенный контроль.",
+  "V. ИЕРОФАНТ|Мудрый совет, обучение и следование традициям.",
+  "VI. ВЛЮБЛЁННЫЕ|Выбор сердцем, гармония и тёплая встреча.",
+  "VII. КОЛЕСНИЦА|Стремительный прогресс, победа и движение вперёд!",
+  "VIII. СИЛА|Мягкая уверенность и внутреннее спокойствие победят.",
+  "IX. ОТШЕЛЬНИК|Время отдохнуть в тишине и навести порядок в мыслях.",
+  "X. КОЛЕСО ФОРТУНЫ|Удача поворачивается к тебе — лови счастливый шанс!",
+  "XI. СПРАВЕДЛИВОСТЬ|Честное решение и заслуженный результат.",
+  "XII. ПОВЕШЕННЫЙ|Посмотри на ситуацию под новым углом, не спеши.",
+  "XIII. СМЕРТЬ|Старое уходит, освобождая место для лучшего.",
+  "XIV. УМЕРЕННОСТЬ|Золотая середина, баланс и душевное равновесие.",
+  "XV. ДЬЯВОЛ|Не поддавайся соблазнам и лишней суете.",
+  "XVI. БАШНЯ|Внезапное обновление рушит всё устаревшее.",
+  "XVII. ЗВЕЗДА|Надежда, вдохновение и исполнение заветной мечты!",
+  "XVIII. ЛУНА|Доверяй предчувствиям, не верь слухам и иллюзиям.",
+  "XIX. СОЛНЦЕ|Яркий успех, счастье, тепло и отличное настроение!",
+  "XX. СУД|Важные перемены, обновление и правильный вывод.",
+  "XXI. МИР|Полная гармония, завершение цикла и триумф!"
+};
+void initRuneTarot() {
+  rtState = 0;
+  rtLastScrollIdx = -1;
+}
+
+void triggerRuneTarotDraw() {
+  static int lastRune = -1, lastTarot = -1;
+  rtState = 1;
+  rtAnimStart = millis();
+  rtLastScrollIdx = -1;
+  if (rtMode == 0) {
+    int r = random(0, 24);
+    if (r == lastRune) r = (r + 1) % 24;
+    rtPickIdx = r;
+    lastRune = r;
+  } else {
+    int t = random(0, 22);
+    if (t == lastTarot) t = (t + 1) % 22;
+    rtPickIdx = t;
+    lastTarot = t;
   }
 }
 
-void drawMagicSquarePage() {
+void drawRuneGlyph(int idx, int x, int y) {
+  int cx = x + 11, top = y + 3, mid = y + 14, bot = y + 25;
+  int l = x + 4, r = x + 18;
+  switch (idx) {
+    case 0:  display.drawFastVLine(l + 2, top, 22, C_WHITE); display.drawLine(l + 2, mid, r, top + 3, C_WHITE); display.drawLine(l + 2, top + 6, r, top, C_WHITE); break;
+    case 1:  display.drawFastVLine(l + 1, top, 22, C_WHITE); display.drawLine(l + 1, top, r - 1, top + 8, C_WHITE); display.drawFastVLine(r - 1, top + 8, 14, C_WHITE); break;
+    case 2:  display.drawFastVLine(l + 2, top, 22, C_WHITE); display.drawLine(l + 2, top + 5, r, mid, C_WHITE); display.drawLine(r, mid, l + 2, bot - 5, C_WHITE); break;
+    case 3:  display.drawFastVLine(l + 2, top, 22, C_WHITE); display.drawLine(l + 2, top + 3, r, top + 9, C_WHITE); display.drawLine(l + 2, top + 10, r, top + 16, C_WHITE); break;
+    case 4:  display.drawFastVLine(l + 2, top, 22, C_WHITE); display.drawLine(l + 2, top, r, top + 6, C_WHITE); display.drawLine(r, top + 6, l + 2, mid, C_WHITE); display.drawLine(l + 2, mid, r, bot, C_WHITE); break;
+    case 5:  display.drawLine(r - 2, top + 3, l + 3, mid, C_WHITE); display.drawLine(l + 3, mid, r - 2, bot - 3, C_WHITE); break;
+    case 6:  display.drawLine(l, top + 2, r, bot - 2, C_WHITE); display.drawLine(r, top + 2, l, bot - 2, C_WHITE); break;
+    case 7:  display.drawFastVLine(l + 2, top, 22, C_WHITE); display.drawLine(l + 2, top, r, top + 6, C_WHITE); display.drawLine(r, top + 6, l + 2, mid + 1, C_WHITE); break;
+    case 8:  display.drawFastVLine(l + 1, top, 22, C_WHITE); display.drawFastVLine(r - 1, top, 22, C_WHITE); display.drawLine(l + 1, top + 7, r - 1, bot - 7, C_WHITE); break;
+    case 9:  display.drawFastVLine(cx, top, 22, C_WHITE); display.drawLine(l, top + 7, r, bot - 7, C_WHITE); break;
+    case 10: display.drawFastVLine(cx, top, 22, C_WHITE); display.drawFastVLine(cx + 1, top, 22, C_WHITE); break;
+    case 11: display.drawLine(cx - 1, top + 2, l, mid - 2, C_WHITE); display.drawLine(l, mid - 2, cx - 1, mid + 3, C_WHITE); display.drawLine(cx + 1, mid - 3, r, mid + 2, C_WHITE); display.drawLine(r, mid + 2, cx + 1, bot - 2, C_WHITE); break;
+    case 12: display.drawFastVLine(cx, top, 22, C_WHITE); display.drawLine(cx, top, r, top + 5, C_WHITE); display.drawLine(cx, bot, l, bot - 5, C_WHITE); break;
+    case 13: display.drawFastVLine(l + 1, top, 22, C_WHITE); display.drawLine(l + 1, top, r, top + 5, C_WHITE); display.drawLine(l + 1, bot, r, bot - 5, C_WHITE); break;
+    case 14: display.drawFastVLine(cx, top, 22, C_WHITE); display.drawLine(cx, mid, l, top + 3, C_WHITE); display.drawLine(cx, mid, r, top + 3, C_WHITE); break;
+    case 15: display.drawLine(r - 2, top, l + 2, mid - 1, C_WHITE); display.drawFastHLine(l + 2, mid - 1, 9, C_WHITE); display.drawLine(r - 2, mid - 1, l + 2, bot, C_WHITE); break;
+    case 16: display.drawFastVLine(cx, top, 22, C_WHITE); display.drawLine(cx, top, l, top + 7, C_WHITE); display.drawLine(cx, top, r, top + 7, C_WHITE); break;
+    case 17: display.drawFastVLine(l + 2, top, 22, C_WHITE); display.drawLine(l + 2, top, r - 1, top + 5, C_WHITE); display.drawLine(r - 1, top + 5, l + 2, mid, C_WHITE); display.drawLine(l + 2, mid, r - 1, mid + 5, C_WHITE); display.drawLine(r - 1, mid + 5, l + 2, bot, C_WHITE); break;
+    case 18: display.drawFastVLine(l + 1, top, 22, C_WHITE); display.drawFastVLine(r - 1, top, 22, C_WHITE); display.drawLine(l + 1, top + 3, cx, top + 9, C_WHITE); display.drawLine(r - 1, top + 3, cx, top + 9, C_WHITE); break;
+    case 19: display.drawFastVLine(l + 1, top, 22, C_WHITE); display.drawFastVLine(r - 1, top, 22, C_WHITE); display.drawLine(l + 1, top + 2, r - 1, mid + 2, C_WHITE); display.drawLine(r - 1, top + 2, l + 1, mid + 2, C_WHITE); break;
+    case 20: display.drawFastVLine(l + 3, top, 22, C_WHITE); display.drawLine(l + 3, top, r - 1, top + 8, C_WHITE); break;
+    case 21: display.drawLine(cx, top + 3, l + 1, mid, C_WHITE); display.drawLine(l + 1, mid, cx, bot - 3, C_WHITE); display.drawLine(cx, bot - 3, r - 1, mid, C_WHITE); display.drawLine(r - 1, mid, cx, top + 3, C_WHITE); break;
+    case 22: display.drawFastVLine(l, top + 2, 18, C_WHITE); display.drawFastVLine(r, top + 2, 18, C_WHITE); display.drawLine(l, top + 2, r, bot - 2, C_WHITE); display.drawLine(r, top + 2, l, bot - 2, C_WHITE); break;
+    default: display.drawLine(cx, top, l + 2, top + 7, C_WHITE); display.drawLine(l + 2, top + 7, cx, mid, C_WHITE); display.drawLine(cx, mid, r - 2, top + 7, C_WHITE); display.drawLine(r - 2, top + 7, cx, top, C_WHITE); display.drawLine(cx, mid, l + 1, bot, C_WHITE); display.drawLine(cx, mid, r - 1, bot, C_WHITE); break;
+  }
+}
+
+void drawTarotSymbol(int idx, int x, int y) {
+  int cx = x + 11, cy = y + 14;
+  int m = idx % 6;
+  if (m == 0) {
+    display.fillCircle(cx, cy, 4, C_WHITE);
+    for (int a = 0; a < 8; a++) {
+      float rad = a * (PI / 4.0f);
+      display.drawLine(cx + (int)(cos(rad) * 6), cy + (int)(sin(rad) * 6), cx + (int)(cos(rad) * 8), cy + (int)(sin(rad) * 8), C_WHITE);
+    }
+  } else if (m == 1) {
+    display.fillCircle(cx - 1, cy, 6, C_WHITE);
+    display.fillCircle(cx + 3, cy - 2, 5, C_BG);
+  } else if (m == 2) {
+    display.drawCircle(cx, cy, 7, C_WHITE);
+    display.drawCircle(cx, cy, 3, C_WHITE);
+    display.drawFastHLine(cx - 7, cy, 15, C_WHITE);
+    display.drawFastVLine(cx, cy - 7, 15, C_WHITE);
+  } else if (m == 3) {
+    display.drawFastVLine(cx, cy - 8, 16, C_WHITE);
+    display.drawFastVLine(cx + 1, cy - 8, 16, C_WHITE);
+    display.drawFastHLine(cx - 4, cy + 3, 9, C_WHITE);
+    display.drawTriangle(cx, cy - 9, cx - 2, cy - 6, cx + 3, cy - 6, C_WHITE);
+  } else if (m == 4) {
+    display.fillCircle(cx - 3, cy - 2, 3, C_WHITE);
+    display.fillCircle(cx + 3, cy - 2, 3, C_WHITE);
+    display.fillTriangle(cx - 6, cy - 1, cx + 6, cy - 1, cx, cy + 6, C_WHITE);
+  } else {
+    display.drawRect(cx - 4, cy - 4, 9, 11, C_WHITE);
+    display.fillTriangle(cx - 5, cy - 4, cx + 5, cy - 4, cx, cy - 9, C_WHITE);
+    display.fillRect(cx - 1, cy + 2, 3, 5, C_BG);
+  }
+}
+void drawRuneTarotPage() {
   unsigned long now = millis();
   display.fillRect(0, 0, 128, 11, C_WHITE);
   u8g2_for_adafruit_gfx.setFont(u8g2_font_6x12_t_cyrillic);
   u8g2_for_adafruit_gfx.setFontMode(1);
   u8g2_for_adafruit_gfx.setForegroundColor(C_BG);
-  u8g2_for_adafruit_gfx.setCursor(14, 9);
-  u8g2_for_adafruit_gfx.print("МАГИЧЕСКИЙ КВАДРАТ");
 
-  u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
-  if (msStep == 0) {
-    u8g2_for_adafruit_gfx.setCursor(8, 25);
-    u8g2_for_adafruit_gfx.print("1. Загадай любое");
-    u8g2_for_adafruit_gfx.setCursor(8, 38);
-    u8g2_for_adafruit_gfx.print("число от 10 до 99");
-    display.drawFastHLine(2, 51, 124, C_WHITE);
-    u8g2_for_adafruit_gfx.setCursor(16, 62);
-    u8g2_for_adafruit_gfx.print("1 тап: посчитал");
-  } else if (msStep == 1) {
-    u8g2_for_adafruit_gfx.setCursor(4, 24);
-    u8g2_for_adafruit_gfx.print("2. Вычти из него");
-    u8g2_for_adafruit_gfx.setCursor(4, 36);
-    u8g2_for_adafruit_gfx.print("сумму его цифр");
-    u8g2_for_adafruit_gfx.setCursor(4, 48);
-    u8g2_for_adafruit_gfx.print("(напр. 47-4-7=36)");
-    display.drawFastHLine(2, 51, 124, C_WHITE);
-    u8g2_for_adafruit_gfx.setCursor(16, 62);
-    u8g2_for_adafruit_gfx.print("1 тап: к таблице");
-  } else if (msStep == 2) {
-    for (int i = 0; i < 9; i++) {
-      int col = i % 3;
-      int row = i / 3;
-      int x = 4 + col * 42;
-      int y = 14 + row * 12;
-      u8g2_for_adafruit_gfx.setCursor(x, y + 8);
-      if (msCellNums[i] < 10) u8g2_for_adafruit_gfx.print("0");
-      u8g2_for_adafruit_gfx.print(msCellNums[i]);
-      u8g2_for_adafruit_gfx.print("=");
-      display.drawBitmap(x + 21, y + 1, magic_icons[msCellIcons[i]], 8, 8, C_WHITE);
-    }
-    display.drawFastHLine(2, 51, 124, C_WHITE);
-    u8g2_for_adafruit_gfx.setCursor(6, 62);
-    u8g2_for_adafruit_gfx.print("Запомни знак -> 1т");
-  } else if (msStep == 3) {
-    unsigned long el = now - msScanStart;
-    static int lastScanTick = -1;
-    if (el < 1200UL) {
-      int barW = map(el, 0, 1200, 4, 116);
-      u8g2_for_adafruit_gfx.setCursor(16, 28);
-      u8g2_for_adafruit_gfx.print("Сканирую мысли...");
-      display.drawRect(4, 36, 120, 10, C_WHITE);
-      display.fillRect(6, 38, barW, 6, C_WHITE);
-      int tick = el / 180;
-      if (tick != lastScanTick) {
-        lastScanTick = tick;
-        playNote(650 + tick * 70, 18);
-      }
+  if (rtState == 0) {
+    u8g2_for_adafruit_gfx.setCursor(16, 9);
+    u8g2_for_adafruit_gfx.print(rtMode == 0 ? "ГАДАНИЕ: РУНЫ (24)" : "ГАДАНИЕ: ТАРО (22)");
+
+    u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
+    if (rtMode == 0) {
+      display.drawRoundRect(8, 16, 24, 30, 6, C_WHITE);
+      display.drawRoundRect(10, 18, 20, 26, 4, C_WHITE);
+      u8g2_for_adafruit_gfx.setCursor(17, 35);
+      u8g2_for_adafruit_gfx.print("?");
+      u8g2_for_adafruit_gfx.setCursor(38, 26);
+      u8g2_for_adafruit_gfx.print("Руна дня");
+      u8g2_for_adafruit_gfx.setCursor(38, 39);
+      u8g2_for_adafruit_gfx.print("Ждёт выбора...");
     } else {
-      lastScanTick = -1;
-      msStep = 4;
+      display.drawRoundRect(8, 16, 24, 30, 3, C_WHITE);
+      for (int y = 19; y <= 42; y += 4) {
+        for (int x = 11; x <= 28; x += 4) display.drawPixel(x, y, C_WHITE);
+      }
+      u8g2_for_adafruit_gfx.setCursor(38, 26);
+      u8g2_for_adafruit_gfx.print("Карта Таро");
+      u8g2_for_adafruit_gfx.setCursor(38, 39);
+      u8g2_for_adafruit_gfx.print("Ждёт выбора...");
+    }
+
+    display.drawFastHLine(2, 51, 124, C_WHITE);
+    u8g2_for_adafruit_gfx.setCursor(4, 62);
+    u8g2_for_adafruit_gfx.print(rtMode == 0 ? "1:Руна  2:Таро" : "1:Карта 2:Руны");
+  }
+  else if (rtState == 1) {
+    u8g2_for_adafruit_gfx.setCursor(22, 9);
+    u8g2_for_adafruit_gfx.print(rtMode == 0 ? "ВЫБИРАЮ РУНУ..." : "ТЯНУ КАРТУ...");
+
+    unsigned long el = now - rtAnimStart;
+    static int lastRtTick = -1;
+    if (el < 1050UL) {
+      int tick = el / 110;
+      if (rtMode == 0) {
+        display.drawRoundRect(52, 16, 24, 30, 6, C_WHITE);
+        drawRuneGlyph(tick % 24, 53, 17);
+      } else {
+        int rx = 3 + abs((int)(sin(el / 65.0f) * 10.0f));
+        display.drawRoundRect(64 - rx, 16, rx * 2, 30, 3, C_WHITE);
+        if (rx > 7) drawTarotSymbol(tick % 22, 53, 17);
+      }
+      if (tick != lastRtTick) {
+        lastRtTick = tick;
+        playNote(520 + (tick % 6) * 85, 16);
+      }
+      u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
+      u8g2_for_adafruit_gfx.setCursor(24, 62);
+      u8g2_for_adafruit_gfx.print("Слушаю судьбу...");
+    } else {
+      lastRtTick = -1;
+      rtState = 2;
       playSecretMelody();
     }
-  } else {
-    u8g2_for_adafruit_gfx.setCursor(22, 23);
-    u8g2_for_adafruit_gfx.print("Твой символ:");
-    int ox = 56, oy = 27;
-    display.drawRoundRect(ox - 4, oy - 3, 24, 22, 4, C_WHITE);
-    for (int r = 0; r < 8; r++) {
-      uint8_t rowByte = pgm_read_byte(&magic_icons[msSecretIcon][r]);
-      for (int c = 0; c < 8; c++) {
-        if (rowByte & (0x80 >> c)) {
-          display.fillRect(ox + c * 2, oy + r * 2, 2, 2, C_WHITE);
-        }
-      }
+  }
+  else {
+    char rawBuf[140];
+    if (rtMode == 0) {
+      strncpy_P(rawBuf, runesData[rtPickIdx], sizeof(rawBuf) - 1);
+    } else {
+      strncpy_P(rawBuf, tarotData[rtPickIdx], sizeof(rawBuf) - 1);
     }
+    rawBuf[sizeof(rawBuf) - 1] = '\0';
+
+    char* sep = strchr(rawBuf, '|');
+    const char* titleStr = rawBuf;
+    const char* descStr  = rawBuf;
+    if (sep != nullptr) {
+      *sep = '\0';
+      titleStr = rawBuf;
+      descStr  = sep + 1;
+    }
+
+    int tw = u8g2_for_adafruit_gfx.getUTF8Width(titleStr);
+    u8g2_for_adafruit_gfx.setCursor(max(2, (128 - tw) / 2), 9);
+    u8g2_for_adafruit_gfx.print(titleStr);
+
+    if (rtMode == 0) {
+      display.drawRoundRect(4, 16, 24, 30, 6, C_WHITE);
+      drawRuneGlyph(rtPickIdx, 5, 17);
+    } else {
+      display.drawRoundRect(4, 16, 24, 30, 3, C_WHITE);
+      drawTarotSymbol(rtPickIdx, 5, 17);
+    }
+
+    u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
+    if (rtLastScrollIdx != rtPickIdx || rtLastScrollMode != rtMode) {
+      rtLastScrollIdx = rtPickIdx;
+      rtLastScrollMode = rtMode;
+      rtScrollX = 126;
+      rtScrollW = u8g2_for_adafruit_gfx.getUTF8Width(descStr);
+      if (rtScrollW < 40) rtScrollW = strlen(descStr) * 8;
+    }
+
+    display.drawRoundRect(32, 16, 94, 30, 4, C_WHITE);
+    u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
+    u8g2_for_adafruit_gfx.setCursor(rtScrollX, 36);
+    u8g2_for_adafruit_gfx.print(descStr);
+
+    display.fillRect(0, 15, 32, 32, C_BG);
+    if (rtMode == 0) {
+      display.drawRoundRect(4, 16, 24, 30, 6, C_WHITE);
+      drawRuneGlyph(rtPickIdx, 5, 17);
+    } else {
+      display.drawRoundRect(4, 16, 24, 30, 3, C_WHITE);
+      drawTarotSymbol(rtPickIdx, 5, 17);
+    }
+    display.fillRect(126, 15, 2, 32, C_BG);
+    display.drawRoundRect(32, 16, 94, 30, 4, C_WHITE);
+
+    if (now - rtLastScrollTick > 36UL) {
+      rtLastScrollTick = now;
+      rtScrollX -= 2;
+      if (rtScrollX < 32 - rtScrollW - 10) rtScrollX = 126;
+    }
+
     display.drawFastHLine(2, 51, 124, C_WHITE);
-    u8g2_for_adafruit_gfx.setCursor(18, 62);
-    u8g2_for_adafruit_gfx.print("1 тап: ещё фокус");
+    u8g2_for_adafruit_gfx.setFont(u8g2_font_6x12_t_cyrillic);
+    u8g2_for_adafruit_gfx.setCursor(4, 62);
+    u8g2_for_adafruit_gfx.print(rtMode == 0 ? "1:Ещё   2:Таро" : "1:Ещё   2:Руны");
   }
 }
+
 
 // --- ЭКРАН 17: ДВОИЧНЫЙ ТЕЛЕПАТ (ЧИСЛО 1..31 ЗА 5 КАРТОЧЕК) ---
 int btStep = 0; // 0: загадай, 1..5: карточки, 6: ответ
@@ -5755,11 +6262,11 @@ void drawScreensaverMode() {
 // === КОНЕЦ БЛОКА 19В ===
 
 // =========================================================================
-// БЛОК 20А (ЧАСТЬ 1) ИЗ 20: ВЕБ-ПУЛЬТ KOTOBOT V8.2 В PROGMEM (WEB_HEAD)
+// БЛОК 20А (ЧАСТЬ 1) ИЗ 20: ВЕБ-ПУЛЬТ KOTOBOT V8.4 В PROGMEM (WEB_HEAD)
 // =========================================================================
 const char WEB_HEAD[] PROGMEM = R"rawliteral(<!DOCTYPE html><html lang='ru'><head>
 <meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no'>
-<title>KotoBot V8.2</title><style>
+<title>KotoBot V8.4</title><style>
 *{box-sizing:border-box}body{font-family:sans-serif;background:#0f172a;color:#f8fafc;margin:0 auto;padding:10px;max-width:460px}
 h2{text-align:center;color:#38bdf8;margin:4px 0 10px;font-size:20px}
 .tabs{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:10px}
@@ -5777,7 +6284,7 @@ input,select{flex:1;padding:9px;border-radius:8px;border:1px solid #475569;backg
 #reply{margin-top:8px;padding:9px;border-radius:8px;background:#0f172a;border:1px solid #334155;font-size:13.5px;color:#e0f2fe;min-height:38px;white-space:pre-wrap;word-wrap:break-word}
 .err{margin-top:7px;padding:8px;border-radius:8px;background:#450a0a;border:1px solid #ef4444;color:#fecaca;font-size:12.5px;display:none}
 .st{margin-top:6px;font-size:12.5px;color:#38bdf8}
-</style></head><body><h2>KotoBot V8.2</h2>
+</style></head><body><h2>KotoBot V8.4</h2>
 <div class='tabs'>
 <button id='t0' class='tab act' onclick='sw(0)'>Пульт</button>
 <button id='t1' class='tab' onclick='sw(1)'>Характер</button>
@@ -5816,17 +6323,17 @@ input,select{flex:1;padding:9px;border-radius:8px;border:1px solid #475569;backg
 <button class='accent' onclick="cmd('page=13')">13. Луна</button>
 <button class='accent' onclick="cmd('page=14')">14. Солнце</button>
 <button class='tama' onclick="cmd('page=15')">15. Система</button>
-<button class='accent' onclick="cmd('page=16')">16. Квадрат</button>
+<button class='accent' onclick="cmd('page=16')">16. Руны/Таро</button>
 <button class='accent' onclick="cmd('page=17')">17. Телепат</button>
 <button class='accent' onclick="cmd('page=18')">18. Алхимик</button>
 <button class='accent' onclick="cmd('page=19')">19. Страна</button>
 <button class='tama' style='grid-column:span 2' onclick="cmd('saver=1')">Умная заставка (8 режимов)</button>
 </div></div></div>)rawliteral";
 // =========================================================================
-// БЛОК 20А (ЧАСТЬ 2) ИЗ 20: ВЕБ-ПУЛЬТ KOTOBOT V8.2 В PROGMEM (WEB_TAIL)
+// БЛОК 20А (ЧАСТЬ 2) ИЗ 20: ВЕБ-ПУЛЬТ KOTOBOT V8.4 В PROGMEM (WEB_TAIL)
 // =========================================================================
 const char WEB_TAIL[] PROGMEM = R"rawliteral(<div id='p1' class='pane'>
-<div class='card'><div class='title'>Характер KotoBot (8 режимов)</div><div class='grid'>
+<div class='card'><div class='title'>Характер KotoBot (10 режимов)</div><div class='grid'>
 <button class='tama' onclick="cmd('char=0')">Дружелюбный</button>
 <button class='tama' onclick="cmd('char=1')">Весельчак</button>
 <button class='tama' onclick="cmd('char=2')">Ворчун</button>
@@ -5835,6 +6342,8 @@ const char WEB_TAIL[] PROGMEM = R"rawliteral(<div id='p1' class='pane'>
 <button class='tama' onclick="cmd('char=5')">Романтик</button>
 <button class='tama' onclick="cmd('char=6')">Кот-Обжора</button>
 <button class='accent' onclick="cmd('char=7')">Мультяшка</button>
+<button class='accent' onclick="cmd('char=8')">Пришелец</button>
+<button class='accent' onclick="cmd('char=9')">Аниме</button>
 </div></div>
 <div class='card'><div class='title'>Управление Живой открыткой (Экран 3)</div><div class='grid'>
 <button class='accent' onclick="cmd('card_next=1')">Следующий сюжет</button>
@@ -5905,12 +6414,15 @@ void handleAppPage() {
   server.sendContent("");
 }
 // === КОНЕЦ БЛОКА 20А ===
+
 // =========================================================================
 // БЛОК 20Б ИЗ 20: ОБРАБОТЧИКИ ВЕБ-ПУЛЬТА И МАРШРУТЫ СЕРВЕРА
 // =========================================================================
 bool pendingJokeRequest = false;
 bool pendingWeatherUpdate = false;
 bool touchLocked = false;
+extern int rtMode;
+extern int rtState;
 
 void setOledContrast(bool isHigh) {
   highBrightness = isHigh;
@@ -5933,10 +6445,13 @@ void handleWebCmd() {
       else if (currentPage == 5 && p == 5) pendingRatesUpdate = true;
       else if (currentPage == 6 && p == 6) calMonthOffset = (calMonthOffset + 1) % 12;
       else if (currentPage == 14 && p == 14) sunSubPage = (sunSubPage + 1) % 2;
-      else {
+      else if (currentPage == 16 && p == 16) {
+        rtMode = (rtMode + 1) % 2;
+        rtState = 0;
+      } else {
         currentPage = p; clockSubPage = 0; weatherSubPage = 0; calMonthOffset = 0; sunSubPage = 0;
         if (currentPage == 3) postcardInitialized = false;
-        else if (currentPage == 16) initMagicSquare();
+        else if (currentPage == 16) initRuneTarot();
         else if (currentPage == 17) initBinaryTelepath();
         else if (currentPage == 18) initAlchemistGame();
         else if (currentPage == 19) initCountryAnimalGame();
@@ -6024,7 +6539,9 @@ void handleWebStatus() {
   obj["muted"]  = soundMuted;
   obj["locked"] = touchLocked;
   obj["prov"]   = aiProvider;
-  server.send(200, "application/json", JSON.stringify(obj));
+  String out = JSON.stringify(obj);
+  obj = undefined;
+  server.send(200, "application/json", out);
 }
 
 void handleGetKey() {
@@ -6084,7 +6601,9 @@ void handleScanWifi() {
     if (s.length() > 0) { arr[idx]["s"] = s; arr[idx]["r"] = WiFi.RSSI(i); idx++; }
   }
   WiFi.scanDelete();
-  server.send(200, "application/json", JSON.stringify(arr));
+  String out = JSON.stringify(arr);
+  arr = undefined;
+  server.send(200, "application/json", out);
 }
 
 void handleSaveWifi() {
@@ -6115,6 +6634,7 @@ void setupWebServerRoutes() {
   server.begin();
 }
 // === КОНЕЦ БЛОКА 20Б ===
+
 
 // =========================================================================
 // БЛОК 20В (ЧАСТЬ 1.1) ИЗ 20: ДЕЙСТВИЯ ТАЧ-КНОПКИ И ПАСХАЛКИ
@@ -6224,10 +6744,7 @@ void handleSingleTapAction() {
   else if (currentPage == 12)   rollDicePoly(false);
   else if (currentPage == 14)   { sunSubPage = (sunSubPage + 1) % 2; playTapSound(); }
   else if (currentPage == 16) {
-    if (msStep == 0)      { msStep = 1; playTapSound(); }
-    else if (msStep == 1) { msStep = 2; playTapSound(); }
-    else if (msStep == 2) { msStep = 3; msScanStart = millis(); }
-    else if (msStep == 4) { initMagicSquare(); playTapSound(); }
+    if (rtState == 0 || rtState == 2) triggerRuneTarotDraw();
   } else if (currentPage == 17) {
     if (btStep == 0) {
       btStep = 1;
@@ -6270,6 +6787,10 @@ void handleDoubleTapAction() {
     playTamagotchiCat();
   } else if (currentPage == 12) {
     rollDicePoly(true);
+  } else if (currentPage == 16) {
+    rtMode = (rtMode + 1) % 2;
+    initRuneTarot();
+    playTapSound();
   } else if (currentPage == 17 && btStep >= 1 && btStep <= 5) {
     if (btStep < 5) {
       btStep++;
@@ -6295,9 +6816,6 @@ void handleTripleTapAction() {
     activeFortune = getNextUniqueFortune();
     fortuneUntil = millis() + 4500UL;
     playSecretMelody();
-  } else if (currentPage == 16) {
-    initMagicSquare();
-    playHappySound();
   } else if (currentPage == 17) {
     initBinaryTelepath();
     playHappySound();
@@ -6325,6 +6843,7 @@ void processTouchSensor() {
   static bool prevStableState = false;
   static bool isSuperLongHandled = false;
   static unsigned long longReleaseCooldown = 0;
+  static int pageBeforeLongPress = 0;
 
   int rawRead = digitalRead(TOUCH_PIN);
   if (!idleLevelKnown) { idleLevel = rawRead; idleLevelKnown = true; }
@@ -6341,10 +6860,12 @@ void processTouchSensor() {
     pressStartTime = now;
     isLongPressHandled = false;
     isSuperLongHandled = false;
+    pageBeforeLongPress = currentPage;
   }
 
   if (pinState && !isSuperLongHandled && (now - pressStartTime >= 4000UL)) {
     isSuperLongHandled = true;
+    currentPage = pageBeforeLongPress;
     diagScreenActive = true;
     autoScreensaverActive = false;
     lastUserInteraction = now;
@@ -6377,7 +6898,7 @@ void processTouchSensor() {
     else if (currentPage == 11)   coinSpin = false;
     else if (currentPage == 12)   dicePolySpin = false;
     else if (currentPage == 14)   sunSubPage = 0;
-    else if (currentPage == 16)   initMagicSquare();
+    else if (currentPage == 16)   initRuneTarot();
     else if (currentPage == 17)   initBinaryTelepath();
     else if (currentPage == 18)   initAlchemistGame();
     else if (currentPage == 19)   initCountryAnimalGame();
@@ -6416,7 +6937,7 @@ void processTouchSensor() {
   prevStableState = pinState;
 }
 // =========================================================================
-// БЛОК 20В (ЧАСТЬ 2) ИЗ 20: SETUP() И LOOP() (КОНЕЦ ПРОШИВКИ V8.3)
+// БЛОК 20В (ЧАСТЬ 2) ИЗ 20: SETUP() И LOOP() (КОНЕЦ ПРОШИВКИ V8.4)
 // =========================================================================
 void setup() {
   Serial.begin(115200);
@@ -6568,7 +7089,6 @@ void loop() {
       unsigned long jokeIdle = (aiResponseShownAt > 0 && now >= aiResponseShownAt) ? (now - aiResponseShownAt) : idleElapsed;
       if (jokeIdle > 90000UL) {
         currentPage = 0;
-        lastUserInteraction = now;
       }
     } else if (idleElapsed > 35000UL) {
       if (currentPage != 0 || clockSubPage != 0 || weatherSubPage != 0 || calMonthOffset != 0 || sunSubPage != 0) {
@@ -6581,7 +7101,7 @@ void loop() {
     }
   }
 
-  unsigned long saverThreshold = (currentPage == 0) ? 570000UL
+  unsigned long saverThreshold = (currentPage == 0) ? 910000UL
                                : (currentPage == 3 ? 300000UL
                                : (isMagicTrickPage ? 180000UL : SCREENSAVER_IDLE_MS));
 
@@ -6625,7 +7145,7 @@ void loop() {
       case 13: drawMoonPhasePage(); break;
       case 14: drawSunInfoPage(); break;
       case 15: drawSystemMonitorPage(); break;
-      case 16: drawMagicSquarePage(); break;
+      case 16: drawRuneTarotPage(); break;
       case 17: drawBinaryTelepathPage(); break;
       case 18: drawAlchemistPage(); break;
       case 19: drawCountryAnimalPage(); break;
@@ -6662,4 +7182,4 @@ void loop() {
   pushFrame();
   delay(16);
 }
-// === КОНЕЦ БЛОКА 20В (КОНЕЦ ПРОШИВКИ KOTOBOT V8.3) ===
+// === КОНЕЦ БЛОКА 20В (КОНЕЦ ПРОШИВКИ KOTOBOT V8.4) ===
