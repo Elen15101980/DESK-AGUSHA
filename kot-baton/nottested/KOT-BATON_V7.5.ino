@@ -4617,7 +4617,6 @@ void drawSystemMonitorPage() {
 // КОНЕЦ БЛОКА 21 ИЗ 25
 // =========================================================================
 // =========================================================================
-/// =========================================================================
 // НАЧАЛО БЛОКА 22.1А ИЗ 25: ЖИВЫЕ ОТКРЫТКИ 16-BIT (ЯДРО, ПАЛИТРА И НЕБО)
 // =========================================================================
 #define spr display
@@ -4758,7 +4757,6 @@ void drawPostcardSky(uint8_t dayPhase, bool isRain, uint8_t season) {
     spr.drawFastHLine(0, y, 240, blend565((y * 255) / 142, botCol, topCol));
   }
 
-  // Солнце (утром слева невысоко, днём высоко в зените, вечером крупное закатное справа)
   if (!isRain && dayPhase != 0) {
     int sx = (dayPhase == 1) ? 44 : (dayPhase == 2) ? 174 : 196;
     int sy = (dayPhase == 1) ? 48 : (dayPhase == 2) ? 28  : 62;
@@ -4769,8 +4767,8 @@ void drawPostcardSky(uint8_t dayPhase, bool isRain, uint8_t season) {
     int rayLen = sr + 5 + ((ms / 280) % 3);
     for (int a = 0; a < 8; a++) {
       float rad = a * 0.7854f + (ms / 4000.0f);
-      spr.drawLine(sx + (int)(cosf(rad) * (sr + 2)), sy + (int)(sinf(rad) * (sr + 2)),
-                   sx + (int)(cosf(rad) * rayLen),   sy + (int)(sinf(rad) * rayLen), sunHalo);
+      spr.drawLine(sx + (int)roundf(cosf(rad) * (sr + 2)), sy + (int)roundf(sinf(rad) * (sr + 2)),
+                   sx + (int)roundf(cosf(rad) * rayLen),   sy + (int)roundf(sinf(rad) * rayLen), sunHalo);
     }
     for (int dy = -sr; dy <= sr; dy++) {
       int hw = (int)sqrtf((float)(sr * sr - dy * dy));
@@ -4779,7 +4777,6 @@ void drawPostcardSky(uint8_t dayPhase, bool isRain, uint8_t season) {
     spr.drawCircle(sx, sy, sr, 0x0841);
   }
 
-  // Ночное и вечернее звёздное небо + Луна + падающая звезда
   if (!isRain && (dayPhase == 0 || dayPhase == 3)) {
     int count = (dayPhase == 0) ? 36 : 12;
     for (int i = 0; i < count; i++) {
@@ -4807,7 +4804,6 @@ void drawPostcardSky(uint8_t dayPhase, bool isRain, uint8_t season) {
     }
   }
 
-  // Плывущие облака
   if (dayPhase != 0 || isRain) {
     uint16_t cMain = isRain ? 0x6B4D : (dayPhase == 3) ? 0xFDB2 : 0xFFFF;
     uint16_t cShad = isRain ? 0x39E7 : (dayPhase == 3) ? 0xE488 : 0xDEFB;
@@ -4822,6 +4818,7 @@ void drawPostcardSky(uint8_t dayPhase, bool isRain, uint8_t season) {
 // =========================================================================
 // КОНЕЦ БЛОКА 22.1А ИЗ 25
 // =========================================================================
+
 
 // =========================================================================
 // НАЧАЛО БЛОКА 22.1Б ИЗ 25: ЖИВЫЕ ОТКРЫТКИ 16-BIT (ЭЛЕМЕНТЫ ЛАНДШАФТА)
@@ -4978,8 +4975,8 @@ const uint8_t spr_locomotive[18][32] PROGMEM = {
   {0,1,10,10,10,1,10,10,10,1,1,4,4,4,4,7,4,4,4,4,7,4,4,4,4,4,7,1,0,0,0,0},
   {0,1,4,4,4,4,4,4,4,4,4,4,4,4,4,7,4,4,4,4,7,4,4,4,4,4,7,1,0,0,0,0},
   {0,1,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,1,0,0,0},
-  {1,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,7,1,0,0},
-  {1,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,1,0,0},
+  {1,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,7,1,0,0,0},
+  {1,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,1,0,0,0},
   {0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,0},
   {0,0,1,2,2,1,0,0,1,2,2,2,1,0,0,1,2,2,2,1,0,0,1,2,2,1,0,0,1,1,0,0},
   {0,1,2,5,5,2,1,1,2,5,5,5,2,1,1,2,5,5,5,2,1,1,2,5,5,2,1,0,0,0,0,0},
@@ -5051,8 +5048,8 @@ void drawBiome0_Station(uint8_t hour, uint8_t minute, uint8_t month, bool isRain
   spr.fillRect(108, 52, 24, 22, 0x0841); spr.fillRect(110, 54, 20, 18, 0xFFFF);
   float angM = (minute / 60.0f) * 6.28318f - 1.5708f;
   float angH = (((hour % 12) + minute / 60.0f) / 12.0f) * 6.28318f - 1.5708f;
-  spr.drawLine(120, 63, 120 + cosf(angH) * 6, 63 + sinf(angH) * 6, 0x0841);
-  spr.drawLine(120, 63, 120 + cosf(angM) * 8, 63 + sinf(angM) * 8, 0x0841);
+  spr.drawLine(120, 63, 120 + (int)roundf(cosf(angH) * 6.0f), 63 + (int)roundf(sinf(angH) * 6.0f), 0x0841);
+  spr.drawLine(120, 63, 120 + (int)roundf(cosf(angM) * 8.0f), 63 + (int)roundf(sinf(angM) * 8.0f), 0x0841);
 
   uint16_t winCol = lampsOn ? 0xFFE0 : 0x3A6E;
   for (int i = 0; i < 6; i++) {
@@ -5090,8 +5087,8 @@ void drawBiome0_Station(uint8_t hour, uint8_t minute, uint8_t month, bool isRain
   }
   spr.fillRect(80, 126, 3, 32, 0x0841);
   spr.fillRect(74, 117, 14, 14, 0x0841); spr.fillRect(76, 119, 10, 10, 0xFFFF);
-  spr.drawLine(81, 124, 81 + cosf(angH) * 4, 124 + sinf(angH) * 4, 0x0841);
-  spr.drawLine(81, 124, 81 + cosf(angM) * 5, 124 + sinf(angM) * 5, 0x0841);
+  spr.drawLine(81, 124, 81 + (int)roundf(cosf(angH) * 4.0f), 124 + (int)roundf(sinf(angH) * 4.0f), 0x0841);
+  spr.drawLine(81, 124, 81 + (int)roundf(cosf(angM) * 5.0f), 124 + (int)roundf(sinf(angM) * 5.0f), 0x0841);
 
   const uint32_t CYCLE_MS = 16500UL;
   uint32_t tripId = ms / CYCLE_MS;
@@ -5105,7 +5102,7 @@ void drawBiome0_Station(uint8_t hour, uint8_t minute, uint8_t month, bool isRain
     int guardX = 144 + (int)(sinf(ms / 2000.0f) * 52.0f);
     bool guardLeft = cosf(ms / 2000.0f) < 0;
     drawSprite16(&spr_person[frameWalk][0][0], 12, 18, guardX, 158, 2, guardLeft, 11, 0xFD20);
-    int lx = guardLeft ? (guardX - 13) : (guardX + 13);
+    int lx = guardLeft ? (guardX - 15) : (guardX + 15);
     spr.fillRect(lx - 2, 162, 5, 5, 0xFFE0);
 
     uint32_t tn = ms % 9200;
@@ -5144,9 +5141,9 @@ void drawBiome0_Station(uint8_t hour, uint8_t minute, uint8_t month, bool isRain
         drawSprite16(&spr_person[0][0][0], 12, 18, waitX, 158, 2, faceLeft, 11, coatCol);
       } else if (t >= enterT && t < enterT + 850UL) {
         float k = (t - enterT) / 850.0f;
-        int px = waitX + (int)(k * (86 - waitX));
+        int px = waitX + (int)(k * (66 - waitX));
         int py = 158 + (int)(k * 8);
-        drawSprite16(&spr_person[frameWalk][0][0], 12, 18, px, py, 2, false, 11, coatCol);
+        drawSprite16(&spr_person[frameWalk][0][0], 12, 18, px, py, 2, true, 11, coatCol);
       }
     }
   }
@@ -5171,9 +5168,7 @@ void drawBiome0_Station(uint8_t hour, uint8_t minute, uint8_t month, bool isRain
     }
   }
 }
-// =========================================================================
-// КОНЕЦ БЛОКА 22.2 ИЗ 25
-// =========================================================================
+
 
 // =========================================================================
 // НАЧАЛО БЛОКА 22.3А ИЗ 25: ЖИВЫЕ ОТКРЫТКИ 16-BIT (БИОМ 1: МЕГАПОЛИС)
@@ -5327,18 +5322,7 @@ void drawBiome1_City(uint8_t hour, uint8_t month, bool isRain, uint32_t ms) {
   spr.fillRect(0, 190, 240, 50, riverCol);
   for (int y = 198; y < 236; y += 10) spr.drawFastHLine(16 + (y % 24), y, 38, isNight ? 0x1A6E : 0x5E7F);
 
-  uint32_t period1 = isNight ? 6200 : 4500;
-  uint32_t cyc1 = ms / period1;
-  uint32_t t1 = ms % period1;
-  if (t1 < 4400) {
-    int cx1 = -40 + (int)((t1 * 320) / 4400);
-    uint16_t body1 = (cyc1 % 2 == 0) ? 0xE041 : 0xFFE0;
-    drawSprite16(&spr_car[0][0], 20, 10, cx1, 171, 2, false, 5, body1);
-    if (headlightsOn) {
-      for (int dx = 0; dx < 18; dx++) spr.drawFastVLine(cx1 + 20 + dx, 171 - dx / 4, 3 + dx / 2, 0xFFE0);
-    }
-  }
-
+  // Сначала дальняя (верхняя) полоса движения (y = 154..155)
   uint32_t period2 = isNight ? 7400 : 5800;
   uint32_t cyc2 = (ms + 2300) / period2;
   uint32_t t2 = (ms + 2300) % period2;
@@ -5353,6 +5337,19 @@ void drawBiome1_City(uint8_t hour, uint8_t month, bool isRain, uint32_t ms) {
     }
     if (headlightsOn) {
       for (int dx = 0; dx < 18; dx++) spr.drawFastVLine(bx2 - 26 - dx, 154 - dx / 4, 3 + dx / 2, 0xFFE0);
+    }
+  }
+
+  // Затем ближняя (нижняя) полоса движения (y = 171) поверх дальней
+  uint32_t period1 = isNight ? 6200 : 4500;
+  uint32_t cyc1 = ms / period1;
+  uint32_t t1 = ms % period1;
+  if (t1 < 4400) {
+    int cx1 = -40 + (int)((t1 * 320) / 4400);
+    uint16_t body1 = (cyc1 % 2 == 0) ? 0xE041 : 0xFFE0;
+    drawSprite16(&spr_car[0][0], 20, 10, cx1, 171, 2, false, 5, body1);
+    if (headlightsOn) {
+      for (int dx = 0; dx < 18; dx++) spr.drawFastVLine(cx1 + 20 + dx, 171 - dx / 4, 3 + dx / 2, 0xFFE0);
     }
   }
 
@@ -5373,8 +5370,10 @@ void drawBiome1_City(uint8_t hour, uint8_t month, bool isRain, uint32_t ms) {
     if (tn < 9500) {
       int smallX = -25 + (int)((tn * 290) / 9500);
       drawSprite16(&spr_small_boat[0][0], 15, 7, smallX, 214, 2, false, 10, 0xFFE0);
-      spr.fillRect(smallX + 14, 213, 3, 3, 0x2EE6);
-      spr.fillRect(smallX - 15, 212, 3, 3, 0xE041);
+      // Бортовые огни по левому (красный) и правому (зелёный) бортам + носовой прожектор
+      spr.fillRect(smallX - 4, 210, 3, 2, 0xE041);
+      spr.fillRect(smallX - 4, 216, 3, 2, 0x2EE6);
+      spr.fillRect(smallX + 13, 213, 3, 3, 0xFFFF);
     }
   }
 
@@ -5396,6 +5395,8 @@ void drawBiome1_City(uint8_t hour, uint8_t month, bool isRain, uint32_t ms) {
 // =========================================================================
 // КОНЕЦ БЛОКА 22.3А ИЗ 25
 // =========================================================================
+
+
 // =========================================================================
 // НАЧАЛО БЛОКА 22.3Б-1 ИЗ 25: ЖИВЫЕ ОТКРЫТКИ 16-BIT (БИОМ 2: КОМНАТА КОТА)
 // =========================================================================
@@ -5485,7 +5486,8 @@ void drawBiome2_CatRoom(uint8_t hour, uint8_t minute, uint8_t month, bool isRain
   spr.fillRect(157, 214, 8, 10, 0x1B5B); spr.fillRect(156, 216, 10, 6, 0x1B5B);
   spr.drawLine(158, 217, 164, 221, 0x5E7F); spr.drawLine(166, 223, 176, 226, 0x1B5B);
 
-  int mouseX = (dayPhase == 2) ? (116 + (int)(sinf(ms / 1100.0f) * 34.0f)) : 86;
+  // Заводная мышка днём разворачивается строго до синего клубка (x = 80..142)
+  int mouseX = (dayPhase == 2) ? (111 + (int)(sinf(ms / 1100.0f) * 31.0f)) : 84;
   bool mouseLeft = (dayPhase == 2) && (cosf(ms / 1100.0f) < 0);
   drawSprite16(&spr_toy_mouse[0][0], 10, 6, mouseX, 222, 2, mouseLeft);
   if (dayPhase == 2) {
@@ -5536,8 +5538,8 @@ void drawBiome2_CatRoom(uint8_t hour, uint8_t minute, uint8_t month, bool isRain
   spr.fillRect(198, 38, 20, 20, 0xFFFF); spr.drawRect(198, 38, 20, 20, 0x0841);
   float angM = (minute / 60.0f) * 6.28318f - 1.5708f;
   float angH = (((hour % 12) + minute / 60.0f) / 12.0f) * 6.28318f - 1.5708f;
-  spr.drawLine(208, 48, 208 + cosf(angH) * 5, 48 + sinf(angH) * 5, 0x0841);
-  spr.drawLine(208, 48, 208 + cosf(angM) * 7, 48 + sinf(angM) * 7, 0xE041);
+  spr.drawLine(208, 48, 208 + (int)roundf(cosf(angH) * 5.0f), 48 + (int)roundf(sinf(angH) * 5.0f), 0x0841);
+  spr.drawLine(208, 48, 208 + (int)roundf(cosf(angM) * 7.0f), 48 + (int)roundf(sinf(angM) * 7.0f), 0xE041);
 
   spr.fillRect(180, 92, 56, 88, 0x8C71); spr.drawRect(180, 92, 56, 88, 0x0841);
   spr.fillRect(176, 86, 64, 7, 0x7A21); spr.drawRect(176, 86, 64, 7, 0x0841);
@@ -5561,7 +5563,13 @@ void drawBiome2_CatRoom(uint8_t hour, uint8_t minute, uint8_t month, bool isRain
       drawSprite16(&spr_bird[0][0], 9, 7, bx, 68, 2, true);
     }
   } else if (dayPhase == 2) {
-    drawSprite16(&spr_cat_back[0][0], 16, 19, 98, 110, 2, false);
+    // Днём кот на подоконнике периодически оборачивается лицом к красной миске
+    bool lookAtBowl = ((ms / 3200UL) % 2 == 1);
+    if (lookAtBowl) {
+      drawSprite16(&spr_cat_sit[0][0], 16, 19, 96, 110, 2, false);
+    } else {
+      drawSprite16(&spr_cat_back[0][0], 16, 19, 98, 110, 2, false);
+    }
     spr.fillRect(126, 124, 12, 5, 0xE041); spr.drawRect(126, 124, 12, 5, 0x0841);
   } else if (dayPhase == 3) {
     drawSprite16(&spr_cat_sit[0][0], 16, 19, 36, 144, 2, false);
@@ -5577,6 +5585,8 @@ void drawBiome2_CatRoom(uint8_t hour, uint8_t minute, uint8_t month, bool isRain
 // =========================================================================
 // КОНЕЦ БЛОКА 22.3Б-1 ИЗ 25
 // =========================================================================
+
+
 
 // =========================================================================
 // НАЧАЛО БЛОКА 22.3Б-2 ИЗ 25: ЖИВЫЕ ОТКРЫТКИ 16-BIT (БИОМ 3: ЯПОНСКИЙ ДВОРИК)
@@ -5750,9 +5760,15 @@ void drawBiome3_JapanGarden(uint8_t hour, uint8_t month, bool isRain, uint32_t m
   int animF = (ms / 200) % 2;
   if (dayPhase == 1) {
     uint32_t tk1 = ms % 9000;
-    if (tk1 < 7500) drawSprite16(&spr_koi[animF][0][0], 18, 9, -25 + (int)((tk1 * 290) / 7500), 184, 2, false);
+    if (tk1 < 7500) {
+      int ky1 = 184 + (int)(sinf(ms / 420.0f) * 3.0f);
+      drawSprite16(&spr_koi[animF][0][0], 18, 9, -25 + (int)((tk1 * 290) / 7500), ky1, 2, false);
+    }
     uint32_t tk2 = (ms + 3800) % 10000;
-    if (tk2 < 8000) drawSprite16(&spr_koi[1 - animF][0][0], 18, 9, 265 - (int)((tk2 * 290) / 8000), 212, 2, true);
+    if (tk2 < 8000) {
+      int ky2 = 212 + (int)(cosf(ms / 460.0f) * 3.0f);
+      drawSprite16(&spr_koi[1 - animF][0][0], 18, 9, 265 - (int)((tk2 * 290) / 8000), ky2, 2, true);
+    }
   } else if (dayPhase == 2) {
     uint32_t ts = ms % 14000;
     if (ts < 12000) {
@@ -5850,6 +5866,8 @@ const uint8_t spr_icebreaker[11][24] PROGMEM = {
   {0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}
 };
 
+extern const uint8_t spr_fish_jump[6][10];
+
 void drawArcticFloe(int x0, int y0, int w, int h, uint16_t iceLight, uint16_t iceShade) {
   for (int dx = 0; dx < w; dx++) {
     int topJag = ((dx * 7) % 4) - ((dx > 6 && dx < w - 6) ? 2 : 0);
@@ -5893,7 +5911,7 @@ void drawBiome4_NorthPole(uint8_t hour, uint8_t month, bool isRain, uint32_t ms)
   bool isNight = (dayPhase == 0);
   drawPostcardSky(dayPhase, isRain, season);
 
-  if (!isRain && (isNight || dayPhase == 3)) {
+  if ((!isRain || season == 0) && (isNight || dayPhase == 3)) {
     for (int x = 0; x < 240; x += 2) {
       int ay = 24 + (int)(sinf(x / 32.0f + ms / 1400.0f) * 11);
       spr.drawFastVLine(x, ay, 24, 0x07EC);
@@ -5940,9 +5958,16 @@ void drawBiome4_NorthPole(uint8_t hour, uint8_t month, bool isRain, uint32_t ms)
     drawSprite16(&spr_bear_walk[stepF][0][0], 26, 15, mx, 148, 2, cosf(ms / 2400.0f) < 0);
     drawSprite16(&spr_walrus[0][0], 22, 14, 56, 162, 2, false);
   } else if (dayPhase == 3) {
-    drawPixelFireplaceFire(158, 146, ms);
-    drawSprite16(&spr_bear_walk[0][0][0], 26, 15, 128, 148, 2, false);
-    drawSprite16(&spr_penguin[0][0], 12, 15, 176, 150, 2, true);
+    // Вечером: полынья на краю льдины с выпрыгивающей рыбой вместо костра
+    spr.fillEllipse(156, 167, 13, 4, seaCol);
+    spr.drawEllipse(156, 167, 13, 4, 0x0841);
+    uint32_t jt = ms % 3600UL;
+    if (jt < 1200UL) {
+      int fy = 166 - (int)(sinf((jt / 1200.0f) * 3.14159f) * 20.0f);
+      drawSprite16(&spr_fish_jump[0][0], 10, 6, 156, fy, 2, true);
+    }
+    drawSprite16(&spr_bear_walk[0][0][0], 26, 15, 126, 148, 2, false);
+    drawSprite16(&spr_penguin[0][0], 12, 15, 178, 150, 2, true);
   } else {
     drawSprite16(&spr_bear_sleep[0][0], 22, 10, 152, 152, 2, false);
     drawSprite16(&spr_penguin[0][0], 12, 15, 58, 158, 2, false);
@@ -5951,6 +5976,7 @@ void drawBiome4_NorthPole(uint8_t hour, uint8_t month, bool isRain, uint32_t ms)
 // =========================================================================
 // КОНЕЦ БЛОКА 22.4А ИЗ 25
 // =========================================================================
+
 // =========================================================================
 // НАЧАЛО БЛОКА 22.4Б ИЗ 25: ЖИВЫЕ ОТКРЫТКИ 16-BIT (БИОМ 5: ГОРЫ С ОЗЕРОМ)
 // =========================================================================
@@ -6024,7 +6050,6 @@ void drawPixelPineTree(int cx, int bottomY, int height, uint16_t col, bool snowC
 }
 
 extern const uint8_t spr_seagull[2][7][12];
-
 void drawBiome5_Lake(uint8_t hour, uint8_t month, bool isRain, uint32_t ms) {
   uint8_t season = getPostcardSeason(month);
   uint8_t dayPhase = getPostcardDayPhase(hour);
@@ -6111,9 +6136,9 @@ void drawBiome5_Lake(uint8_t hour, uint8_t month, bool isRain, uint32_t ms) {
       spr.drawLine(hx - 4, hy - 2, hx - 16, hy + wingOff, 0xFFFF);
       spr.drawLine(hx - 4, hy - 1, hx - 16, hy + wingOff + 1, 0x0841);
     } else if (th < 12000UL) {
-      int bob = ((th / 700) % 2 == 0) ? 1 : 0;
-      drawSprite16(&spr_heron[0][0], 14, 21, 46, 130 + bob, 2, false);
       uint32_t jt = (th - 3500UL) % 4200UL;
+      int bow = (jt < 1200UL) ? 2 : (((th / 700) % 2 == 0) ? 1 : 0);
+      drawSprite16(&spr_heron[0][0], 14, 21, 46, 130 + bow, 2, false);
       if (jt < 1200UL) {
         int fy = 178 - (int)(sinf((jt / 1200.0f) * 3.14159f) * 28);
         drawSprite16(&spr_fish_jump[0][0], 10, 6, 78, fy, 2, true);
@@ -6153,12 +6178,17 @@ void drawBiome5_Lake(uint8_t hour, uint8_t month, bool isRain, uint32_t ms) {
     uint32_t tn = ms % 14000;
     if (tn < 13000) {
       int nx = -30 + (int)((tn * 310) / 13000);
-      spr.fillRect(nx - 18, 182, 32, 6, 0x136D);
       drawSprite16(&spr_nessie[0][0], 24, 14, nx, 168, 2, false);
+      // Ватерлиния ряби ровно под основанием туловища Несси (y = 188)
+      spr.fillRect(nx - 22, 188, 38, 4, 0x136D);
+      spr.drawFastHLine(nx - 18, 189, 30, 0x5E7F);
     }
   }
 }
 // =========================================================================
+// КОНЕЦ БЛОКА 22.4Б ИЗ 25
+// =========================================================================
+
 
 // =========================================================================
 // НАЧАЛО БЛОКА 22.5А ИЗ 25: ЖИВЫЕ ОТКРЫТКИ 16-BIT (БИОМ 6: ПУСТЫНЯ)
@@ -6415,8 +6445,18 @@ void drawBiome7_Lighthouse(uint8_t hour, uint8_t month, bool isRain, uint32_t ms
   drawPixelGrassTuft(156, 130, season);
   drawPixelGrassTuft(196, 130, season);
 
+  // Пирс и деревянная лестница на скале (соединяет уступ x=148,y=130 и пирс x=134,y=158)
   spr.fillRect(72, 158, 66, 5, 0x7A21); spr.drawRect(72, 158, 66, 5, 0x0841);
   spr.drawFastVLine(80, 163, 18, 0x0841); spr.drawFastVLine(104, 163, 18, 0x0841); spr.drawFastVLine(128, 163, 18, 0x0841);
+  spr.drawLine(148, 130, 132, 158, 0x7A21);
+  spr.drawLine(153, 130, 137, 158, 0x7A21);
+  for (int st = 0; st <= 6; st++) {
+    int lx = 148 - (st * 16) / 6;
+    int ly = 130 + (st * 28) / 6;
+    spr.drawFastHLine(lx, ly, 6, 0x9B26);
+    spr.drawPixel(lx, ly + 1, 0x0841);
+  }
+
   spr.fillRect(92, 153, 4, 5, 0x39E7);
   spr.fillRect(118, 150, 7, 8, 0x8A22); spr.drawRect(118, 150, 7, 8, 0x0841);
 
@@ -6452,27 +6492,42 @@ void drawBiome7_Lighthouse(uint8_t hour, uint8_t month, bool isRain, uint32_t ms
   int wingF = (ms / 220) % 2;
   int walkF = (ms / 240) % 2;
   if (dayPhase == 1 || dayPhase == 2) {
-    if (tf < 4000UL) {
-      float k = tf / 4000.0f;
-      int fx = 176 - (int)(k * 98);
-      int fy = 116 + (int)(k * 26);
-      drawSprite16(&spr_person[walkF][0][0], 12, 18, fx, fy, 2, true);
-    } else if (tf < 13500UL) {
+    if (tf < 1500UL) {
+      // 1. Выход из дома по площадке скалы до вершины лестницы (x=176->148, y=114)
+      float k = tf / 1500.0f;
+      drawSprite16(&spr_person[walkF][0][0], 12, 18, 176 - (int)(k * 28), 114, 2, true);
+    } else if (tf < 3000UL) {
+      // 2. Спуск по деревянной лестнице (x=148->132, y=114->142)
+      float k = (tf - 1500UL) / 1500.0f;
+      drawSprite16(&spr_person[walkF][0][0], 12, 18, 148 - (int)(k * 16), 114 + (int)(k * 28), 2, true);
+    } else if (tf < 4200UL) {
+      // 3. Подход по пирсу к краю (x=132->78, y=142)
+      float k = (tf - 3000UL) / 1200.0f;
+      drawSprite16(&spr_person[walkF][0][0], 12, 18, 132 - (int)(k * 54), 142, 2, true);
+    } else if (tf < 13800UL) {
+      // 4. Рыбалка на пирсе
       drawSprite16(&spr_person[0][0][0], 12, 18, 78, 142, 2, true);
       spr.drawLine(70, 146, 50, 136, 0x7A21);
-      if (tf < 10500UL) {
+      if (tf < 10800UL) {
         spr.drawFastVLine(50, 136, 30, 0xFFFF);
       } else {
-        float pull = (tf - 10500UL) / 3000.0f;
+        float pull = (tf - 10800UL) / 3000.0f;
         int fishY = 166 - (int)(pull * 28);
         spr.drawFastVLine(50, 136, max(2, fishY - 136), 0xFFFF);
         drawSprite16(&spr_fish_jump[0][0], 10, 6, 50, fishY, 2, false);
       }
+    } else if (tf < 15000UL) {
+      // 5. Возврат по пирсу к основанию лестницы
+      float k = (tf - 13800UL) / 1200.0f;
+      drawSprite16(&spr_person[walkF][0][0], 12, 18, 78 + (int)(k * 54), 142, 2, false);
+    } else if (tf < 16500UL) {
+      // 6. Подъём по лестнице на скалу
+      float k = (tf - 15000UL) / 1500.0f;
+      drawSprite16(&spr_person[walkF][0][0], 12, 18, 132 + (int)(k * 16), 142 - (int)(k * 28), 2, false);
     } else {
-      float k = (tf - 13500UL) / 4500.0f;
-      int fx = 78 + (int)(k * 98);
-      int fy = 142 - (int)(k * 26);
-      drawSprite16(&spr_person[walkF][0][0], 12, 18, fx, fy, 2, false);
+      // 7. Вход обратно в дверь дома
+      float k = (tf - 16500UL) / 1500.0f;
+      drawSprite16(&spr_person[walkF][0][0], 12, 18, 148 + (int)(k * 28), 114, 2, false);
     }
 
     uint32_t tg = ms % 8600;
@@ -6502,6 +6557,7 @@ void drawBiome7_Lighthouse(uint8_t hour, uint8_t month, bool isRain, uint32_t ms
 // =========================================================================
 // КОНЕЦ БЛОКА 22.5Б ИЗ 25
 // =========================================================================
+
 
 // =========================================================================
 // НАЧАЛО БЛОКА 22.6А-1 ИЗ 25: БИОМ 8 (ДЕРЕВНЯ — СПРАЙТЫ И ПОСТРОЙКИ)
@@ -6622,7 +6678,7 @@ void drawBiome8_Village(uint8_t hour, uint8_t month, bool isRain, uint32_t ms) {
   float ang = ms / 900.0f;
   for (int b = 0; b < 4; b++) {
     float a = ang + b * 1.5708f;
-    int bx = 119 + (int)(cosf(a) * 32), by = 78 + (int)(sinf(a) * 32);
+    int bx = 119 + (int)roundf(cosf(a) * 32.0f), by = 78 + (int)roundf(sinf(a) * 32.0f);
     spr.drawLine(119, 78, bx, by, 0x0841);
     spr.drawLine(119 + 1, 78, bx + 1, by, 0x8A22);
   }
@@ -6676,27 +6732,33 @@ void drawBiome8_Village(uint8_t hour, uint8_t month, bool isRain, uint32_t ms) {
 // КОНЕЦ БЛОКА 22.6А-1 ИЗ 25
 // =========================================================================
 
+
+
 // =========================================================================
 // НАЧАЛО БЛОКА 22.6А-2 ИЗ 25: БИОМ 8 (АНИМАЦИЯ ПО ВРЕМЕНИ СУТОК)
 // =========================================================================
   int stepF = (ms / 200) % 2;
   if (dayPhase == 1) {
-    // УТРО: НЛО нет. Корова выходит из ворот амбара (55, 144) на луг (182, 178), пасётся и возвращается в амбар
+    // УТРО: Корова выходит из открытых ворот амбара на луг, пасётся и возвращается обратно
     int dogX = 104 + (int)(sinf(ms / 1800.0f) * 24);
     drawSprite16(&spr_dog[stepF][0][0], 16, 11, dogX, 180, 2, cosf(ms / 1800.0f) < 0);
 
     uint32_t tm = ms % 16000UL;
     if (tm < 4000UL) {
       float k = tm / 4000.0f;
-      drawSprite16(&spr_cow[stepF][0][0], 24, 15, 55 + (int)(k * 127), 144 + (int)(k * 34), 2, false);
+      int cx = 55 + (int)(k * 127);
+      if (cx < 78) spr.fillRect(46, 115, 18, 28, 0x1082);
+      drawSprite16(&spr_cow[stepF][0][0], 24, 15, cx, 144 + (int)(k * 34), 2, false);
     } else if (tm < 11500UL) {
       drawSprite16(&spr_cow[0][0][0], 24, 15, 182, 178 + (((tm / 600) % 2 == 0) ? 1 : 0), 2, true);
     } else if (tm < 15500UL) {
       float k = (tm - 11500UL) / 4000.0f;
-      drawSprite16(&spr_cow[stepF][0][0], 24, 15, 182 - (int)(k * 127), 178 - (int)(k * 34), 2, true);
+      int cx = 182 - (int)(k * 127);
+      if (cx < 78) spr.fillRect(46, 115, 18, 28, 0x1082);
+      drawSprite16(&spr_cow[stepF][0][0], 24, 15, cx, 178 - (int)(k * 34), 2, true);
     }
   } else if (dayPhase == 2) {
-    // ДЕНЬ: Корова выходит из амбара на луг -> через некоторое время прилетает НЛО -> собака лает -> луч поднимает корову и улетает
+    // ДЕНЬ: Корова выходит из ворот на луг -> прилетает НЛО -> луч затягивает корову внутрь тарелки
     uint32_t tc = ms % 15000UL;
     int cowX = 182, cowY = 178;
     bool cowVisible = false;
@@ -6707,29 +6769,25 @@ void drawBiome8_Village(uint8_t hour, uint8_t month, bool isRain, uint32_t ms) {
     bool dogBark = false;
 
     if (tc < 3500UL) {
-      // Выходит из амбара на луг
       float k = tc / 3500.0f;
       cowX = 55 + (int)(k * 127);
       cowY = 144 + (int)(k * 34);
+      if (cowX < 78) spr.fillRect(46, 115, 18, 28, 0x1082);
       cowVisible = true;
       cowWalking = true;
     } else if (tc < 5200UL) {
-      // Пасётся на лугу
       cowVisible = true;
     } else if (tc < 7700UL) {
-      // Прилетает НЛО, собака начинает лаять
       cowVisible = true; cowFaceLeft = true;
       float k = (tc - 5200UL) / 2500.0f;
       ufoX = -30 + (int)(k * (cowX + 30));
       dogBark = true;
     } else if (tc < 11500UL) {
-      // НЛО лучом поднимает корову
       ufoX = cowX; beam = true; dogBark = true; cowFaceLeft = true;
       float k = (tc - 7700UL) / 3800.0f;
-      cowY = 178 - (int)(k * 108);
-      cowVisible = (cowY > 76);
+      cowY = 178 - (int)(k * 116);
+      cowVisible = (cowY > 64);
     } else {
-      // НЛО улетает с коровой
       float k = (tc - 11500UL) / 3500.0f;
       ufoX = cowX + (int)(k * 110);
       dogBark = true;
@@ -6745,12 +6803,13 @@ void drawBiome8_Village(uint8_t hour, uint8_t month, bool isRain, uint32_t ms) {
     if (beam) {
       for (int dy = 0; dy < 118; dy += 2) spr.drawFastHLine(ufoX - 4 - dy / 6, ufoY + 12 + dy, 8 + dy / 3, 0x2EE6);
     }
+    // Корова рисуется ДО корпуса НЛО, чтобы плавно затягиваться внутрь тарелки
     if (cowVisible) drawSprite16(&spr_cow[cowWalking ? stepF : 0][0][0], 24, 15, cowX, cowY, 2, cowFaceLeft);
     if (ufoX > -35 && ufoX < 280) drawUfoAlien(ufoX, ufoY + (int)(sinf(ms / 300.0f) * 3), 2, ms);
   } else if (dayPhase == 3) {
-    // ВЕЧЕР: На дворе только собака -> прилетает НЛО -> выпускает корову и улетает -> корова уходит в амбар -> цикл повторяется
+    // ВЕЧЕР: Прилетает НЛО -> возвращает корову на луг -> улетает -> корова уходит в амбар
     uint32_t te = ms % 15000UL;
-    int cowX = 182, cowY = 74;
+    int cowX = 182, cowY = 66;
     bool cowVisible = false;
     bool cowWalking = false;
     int ufoX = -40, ufoY = 54;
@@ -6760,25 +6819,22 @@ void drawBiome8_Village(uint8_t hour, uint8_t month, bool isRain, uint32_t ms) {
     if (te < 1200UL) {
       // На дворе только собака
     } else if (te < 3800UL) {
-      // Прилетает НЛО, собака лает
       float k = (te - 1200UL) / 2600.0f;
       ufoX = 270 - (int)(k * (270 - cowX));
       dogBark = true;
     } else if (te < 7600UL) {
-      // НЛО лучом опускает корову на луг
       ufoX = cowX; beam = true; cowVisible = true; dogBark = true;
       float k = (te - 3800UL) / 3800.0f;
-      cowY = 74 + (int)(k * 104);
+      cowY = 66 + (int)(k * 112);
     } else if (te < 10500UL) {
-      // НЛО улетает, корова стоит на лугу
       float k = (te - 7600UL) / 2900.0f;
       ufoX = cowX - (int)(k * 225);
       cowVisible = true; cowY = 178; dogBark = true;
     } else if (te < 14200UL) {
-      // Корова уходит в амбар
       float k = (te - 10500UL) / 3700.0f;
       cowX = 182 - (int)(k * 127);
       cowY = 178 - (int)(k * 34);
+      if (cowX < 78) spr.fillRect(46, 115, 18, 28, 0x1082);
       cowVisible = true;
       cowWalking = true;
     }
@@ -6786,7 +6842,8 @@ void drawBiome8_Village(uint8_t hour, uint8_t month, bool isRain, uint32_t ms) {
     int dogX = dogBark ? (126 + (int)(sinf(ms / 120.0f) * 4)) : (116 + (int)(sinf(ms / 1500.0f) * 16));
     int dogJump = dogBark ? abs((int)(sinf(ms / 110.0f) * 5)) : 0;
     bool dogFaceLeft = dogBark ? false : (cosf(ms / 1500.0f) < 0);
-    drawSprite16(&spr_dog[(dogBark || !dogBark) ? stepF : 0][0][0], 16, 11, dogX, 180 - dogJump, 2, dogFaceLeft);
+    bool dogMoving = (dogBark || fabsf(cosf(ms / 1500.0f)) > 0.12f);
+    drawSprite16(&spr_dog[dogMoving ? stepF : 0][0][0], 16, 11, dogX, 180 - dogJump, 2, dogFaceLeft);
     if (dogBark && ((ms / 180) % 2 == 0)) {
       spr.drawLine(dogX + 18, 168 - dogJump, dogX + 24, 164 - dogJump, 0xFFFF);
       spr.drawLine(dogX + 19, 173 - dogJump, dogX + 25, 173 - dogJump, 0xFFE0);
@@ -6797,7 +6854,7 @@ void drawBiome8_Village(uint8_t hour, uint8_t month, bool isRain, uint32_t ms) {
     if (cowVisible) drawSprite16(&spr_cow[cowWalking ? stepF : 0][0][0], 24, 15, cowX, cowY, 2, true);
     if (ufoX > -35 && ufoX < 280) drawUfoAlien(ufoX, ufoY + (int)(sinf(ms / 300.0f) * 3), 2, ms);
   } else {
-    // НОЧЬ: пёс спит в будке, корова спит на сене у амбара
+    // НОЧЬ: пёс спит в будке (Zzz вылетает из входа в будку y = 138), корова спит на сене
     spr.fillRect(136, 148, 10, 10, 0xFD20);
     spr.fillRect(136, 146, 3, 3, 0x7A21);
     spr.fillRect(143, 146, 3, 3, 0x7A21);
@@ -6807,10 +6864,10 @@ void drawBiome8_Village(uint8_t hour, uint8_t month, bool isRain, uint32_t ms) {
     spr.fillRect(136, 158, 4, 2, 0xFDE8); spr.drawRect(136, 158, 4, 2, 0x0841);
     spr.fillRect(142, 158, 4, 2, 0xFDE8); spr.drawRect(142, 158, 4, 2, 0x0841);
 
-    int zOff = (ms / 350) % 8;
-    spr.drawFastHLine(148, 124 - zOff, 4, 0x5E7F);
-    spr.drawLine(151, 124 - zOff, 148, 127 - zOff, 0x5E7F);
-    spr.drawFastHLine(148, 127 - zOff, 4, 0x5E7F);
+    int zOff = (ms / 350) % 7;
+    spr.drawFastHLine(152, 140 - zOff, 4, 0x5E7F);
+    spr.drawLine(155, 140 - zOff, 152, 143 - zOff, 0x5E7F);
+    spr.drawFastHLine(152, 143 - zOff, 4, 0x5E7F);
 
     drawSprite16(&spr_cow_sleep[0][0], 24, 11, 92, 142, 2, false);
   }
@@ -6832,6 +6889,37 @@ const uint8_t spr_deer[16][18] PROGMEM = {
   {0,0,1,8,1,1,1,1,1,1,8,1,0,0,0,0,0,0},{0,0,1,8,1,0,0,0,0,1,8,1,0,0,0,0,0,0},
   {0,0,1,8,1,0,0,0,0,1,8,1,0,0,0,0,0,0},{0,0,1,4,1,0,0,0,0,1,4,1,0,0,0,0,0,0},
   {0,0,1,1,1,0,0,0,0,1,1,1,0,0,0,0,0,0},{0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}
+};
+
+const uint8_t spr_fox_walk[2][12][18] PROGMEM = {
+  {
+    {0,0,0,0,0,0,0,0,0,0,0,1,1,0,1,1,0,0},
+    {0,0,0,0,0,0,0,0,0,0,1,6,6,1,6,6,1,0},
+    {0,0,0,0,0,0,0,0,0,0,1,6,6,6,6,6,1,0},
+    {0,1,1,1,0,0,0,0,0,0,1,6,1,6,6,2,1,1},
+    {1,2,2,6,1,1,1,1,1,1,1,6,6,6,2,2,2,1},
+    {1,2,6,6,6,6,6,6,6,6,6,6,6,2,2,1,1,0},
+    {0,1,6,6,6,6,6,6,6,6,6,6,6,6,1,0,0,0},
+    {0,0,1,1,6,6,6,6,6,6,6,6,6,1,0,0,0,0},
+    {0,0,0,0,1,6,1,0,0,0,1,6,1,0,0,0,0,0},
+    {0,0,0,0,1,6,1,0,0,0,1,6,1,0,0,0,0,0},
+    {0,0,0,0,1,4,1,0,0,0,1,4,1,0,0,0,0,0},
+    {0,0,0,0,1,1,1,0,0,0,1,1,1,0,0,0,0,0}
+  },
+  {
+    {0,0,0,0,0,0,0,0,0,0,0,1,1,0,1,1,0,0},
+    {0,0,0,0,0,0,0,0,0,0,1,6,6,1,6,6,1,0},
+    {0,0,0,0,0,0,0,0,0,0,1,6,6,6,6,6,1,0},
+    {1,1,1,0,0,0,0,0,0,0,1,6,1,6,6,2,1,1},
+    {1,2,6,1,1,1,1,1,1,1,1,6,6,6,2,2,2,1},
+    {1,2,6,6,6,6,6,6,6,6,6,6,6,2,2,1,1,0},
+    {0,1,6,6,6,6,6,6,6,6,6,6,6,6,1,0,0,0},
+    {0,0,1,1,6,6,6,6,6,6,6,6,6,1,0,0,0,0},
+    {0,0,0,1,6,1,0,0,0,0,0,1,6,1,0,0,0,0},
+    {0,0,1,6,1,0,0,0,0,0,0,0,1,6,1,0,0,0},
+    {0,0,1,4,1,0,0,0,0,0,0,0,1,4,1,0,0,0},
+    {0,0,1,1,1,0,0,0,0,0,0,0,1,1,1,0,0,0}
+  }
 };
 
 const uint8_t spr_fox_sit[15][14] PROGMEM = {
@@ -6875,7 +6963,6 @@ const uint8_t spr_campfire[6][12] PROGMEM = {
   {0,0,1,8,8,1,1,8,8,1,0,0},{0,1,8,8,9,8,8,9,8,8,1,0},
   {1,8,9,8,1,1,1,1,8,9,8,1},{0,1,1,1,0,0,0,0,1,1,1,0}
 };
-
 void drawBiome9_ForestGlade(uint8_t hour, uint8_t month, bool isRain, uint32_t ms) {
   uint8_t season = getPostcardSeason(month);
   uint8_t dayPhase = getPostcardDayPhase(hour);
@@ -6912,7 +6999,6 @@ void drawBiome9_ForestGlade(uint8_t hour, uint8_t month, bool isRain, uint32_t m
   drawPixelBush(164, 140, leaf1, season == 0, 0xFFE0);
   drawPixelBush(192, 142, pineCol, season == 0, 0);
   drawPixelBush(224, 144, leaf1, season == 0, 0xFB38);
-  drawPixelBush(18, 182, leaf1, season == 0, 0xFFE0);
   drawPixelBush(222, 198, leaf1, season == 0, 0xFB38);
 
   drawPixelRock(36, 166, 18, 7, season == 0);
@@ -6925,7 +7011,7 @@ void drawBiome9_ForestGlade(uint8_t hour, uint8_t month, bool isRain, uint32_t m
     drawPixelMushroom(198, 212, true);
   }
   for (int gx = 30; gx <= 214; gx += 28) {
-    drawPixelGrassTuft(gx, 222 + (gx % 12), season);
+    drawPixelGrassTuft(gx, 226 + (gx % 10), season);
     drawPixelGrassTuft(gx + 10, 152 + (gx % 8), season);
   }
 
@@ -6946,63 +7032,73 @@ void drawBiome9_ForestGlade(uint8_t hour, uint8_t month, bool isRain, uint32_t m
     drawSprite16(&spr_bird[0][0], 9, 7, bx, 38 + (int)(sinf(ms / 400.0f) * 3), 2, false);
   }
 
-  drawSprite16(&spr_campfire[0][0], 12, 6, 120, 190, 2, false);
-  if (dayPhase == 3) drawPixelFireplaceFire(120, 172, ms);
+  drawSprite16(&spr_campfire[0][0], 12, 6, 120, 192, 2, false);
+  if (dayPhase == 3) drawPixelFireplaceFire(120, 174, ms);
   else if (dayPhase == 0) {
-    spr.fillRect(116, 187, 3, 3, 0xE041); spr.fillRect(122, 188, 3, 3, 0xFD20);
+    spr.fillRect(116, 189, 3, 3, 0xE041); spr.fillRect(122, 190, 3, 3, 0xFD20);
   }
 
+  int walkF = (ms / 180) % 2;
   if (dayPhase == 1) {
-    // УТРО: Оленёнок выходит из левого леса (-28), пьёт у озера (146) и уходит в правый лес (268)
+    // УТРО: Оленёнок выходит слева (-28), останавливается на левом берегу пруда (x = 114) пить воду и уходит
     uint32_t td = ms % 16000UL;
-    if (td < 5000UL) {
-      int dx = -28 + (int)((td * 174UL) / 5000UL);
+    if (td < 4500UL) {
+      int dx = -28 + (int)((td * 142UL) / 4500UL);
       drawSprite16(&spr_deer[0][0], 18, 16, dx, 142 + (((td / 200) % 2 == 0) ? 1 : 0), 3, false);
     } else if (td < 11000UL) {
-      drawSprite16(&spr_deer[0][0], 18, 16, 146, 142, 3, false);
+      int drinkBow = ((td / 900) % 2 == 0) ? 2 : 0;
+      drawSprite16(&spr_deer[0][0], 18, 16, 114, 142 + drinkBow, 3, false);
     } else {
-      int dx = 146 + (int)(((td - 11000UL) * 122UL) / 5000UL);
+      int dx = 114 + (int)(((td - 11000UL) * 154UL) / 5000UL);
       drawSprite16(&spr_deer[0][0], 18, 16, dx, 142 + (((td / 200) % 2 == 0) ? 1 : 0), 3, false);
     }
   } else if (dayPhase == 2) {
-    // ДЕНЬ: Замкнутые выходы из леса для всех 3 зверей
+    // ДЕНЬ: Идущая лиса выходит из-за кустов на поляну (x = 64, y = 148), садится, затем уходит обратно
     uint32_t tf = ms % 15000UL;
     if (tf < 4000UL) {
-      int fx = -24 + (int)((tf * 84UL) / 4000UL);
-      drawSprite16(&spr_fox_sit[0][0], 14, 15, fx, 134, 3, false);
+      int fx = -26 + (int)((tf * 90UL) / 4000UL);
+      drawSprite16(&spr_fox_walk[walkF][0][0], 18, 12, fx, 152, 3, false);
     } else if (tf < 10500UL) {
-      drawSprite16(&spr_fox_sit[0][0], 14, 15, 60, 134, 3, false);
+      drawSprite16(&spr_fox_sit[0][0], 14, 15, 64, 148, 3, false);
     } else if (tf < 14500UL) {
-      int fx = 60 - (int)(((tf - 10500UL) * 84UL) / 4000UL);
-      drawSprite16(&spr_fox_sit[0][0], 14, 15, fx, 134, 3, true);
+      int fx = 64 - (int)(((tf - 10500UL) * 90UL) / 4000UL);
+      drawSprite16(&spr_fox_walk[walkF][0][0], 18, 12, fx, 152, 3, true);
     }
+    // Передний кустик слева, чтобы лиса плавно выходила из-за него
+    drawPixelBush(16, 174, leaf1, season == 0, 0xFFE0);
 
+    // Заяц выпрыгивает справа мордочкой влево (flipX = true), смотрит на лису, затем убегает вправо (flipX = false)
     uint32_t tr = (ms + 2000UL) % 14000UL;
     if (tr < 3500UL) {
-      int bx = 262 - (int)((tr * 144UL) / 3500UL);
+      int bx = 262 - (int)((tr * 120UL) / 3500UL);
       int hop = abs((int)(sinf(ms / 140.0f) * 4));
-      drawSprite16(&spr_bunny[0][0], 11, 12, bx, 158 - hop, 3, false);
+      drawSprite16(&spr_bunny[0][0], 11, 12, bx, 164 - hop, 3, true);
     } else if (tr < 10000UL) {
-      drawSprite16(&spr_bunny[0][0], 11, 12, 118, 158, 3, false);
+      drawSprite16(&spr_bunny[0][0], 11, 12, 142, 164, 3, true);
     } else if (tr < 13500UL) {
-      int bx = 118 + (int)(((tr - 10000UL) * 144UL) / 3500UL);
+      int bx = 142 + (int)(((tr - 10000UL) * 120UL) / 3500UL);
       int hop = abs((int)(sinf(ms / 140.0f) * 4));
-      drawSprite16(&spr_bunny[0][0], 11, 12, bx, 158 - hop, 3, true);
+      drawSprite16(&spr_bunny[0][0], 11, 12, bx, 164 - hop, 3, false);
     }
 
+    // Ёжик идёт по переднему плану (y = 216) строго ниже кострища без наложений
     uint32_t th = ms % 13000UL;
     if (th < 12000UL) {
       int hx = -20 + (int)((th * 280UL) / 12000UL);
-      drawSprite16(&spr_hedgehog[0][0], 12, 8, hx, 202, 3, false);
+      drawSprite16(&spr_hedgehog[0][0], 12, 8, hx, 216, 3, false);
     }
   } else if (dayPhase == 3) {
-    drawSprite16(&spr_fox_sit[0][0], 14, 15, 80, 174, 3, false);
-    drawSprite16(&spr_bunny[0][0], 11, 12, 156, 176, 3, true);
-    drawSprite16(&spr_hedgehog[0][0], 12, 8, 100, 204, 3, false);
+    // ВЕЧЕР: Лиса слева, костёр в центре, заяц справа, ёжик снизу справа — без пересечений
+    drawPixelBush(18, 182, leaf1, season == 0, 0xFFE0);
+    drawSprite16(&spr_fox_sit[0][0], 14, 15, 68, 176, 3, false);
+    drawSprite16(&spr_bunny[0][0], 11, 12, 172, 178, 3, true);
+    drawSprite16(&spr_hedgehog[0][0], 12, 8, 156, 216, 3, false);
   } else {
-    drawSprite16(&spr_fox_sleep[0][0], 16, 8, 82, 182, 3, false);
-    drawSprite16(&spr_bunny[0][0], 11, 12, 154, 178, 3, true);
-    drawSprite16(&spr_hedgehog[0][0], 12, 8, 118, 206, 3, false);
+    // НОЧЬ: Лиса спит клубочком слева, заяц и ёжик спят поодаль
+    drawPixelBush(18, 182, leaf1, season == 0, 0xFFE0);
+    drawSprite16(&spr_fox_sleep[0][0], 16, 8, 72, 184, 3, false);
+    drawSprite16(&spr_bunny[0][0], 11, 12, 172, 180, 3, true);
+    drawSprite16(&spr_hedgehog[0][0], 12, 8, 156, 216, 3, false);
     for (int i = 0; i < 6; i++) {
       spr.drawPixel(40 + ((i * 31 + (int)(sinf(ms / 800.0f + i) * 12)) % 160), 90 + ((i * 23) % 70), 0xFFE0);
     }
@@ -7011,28 +7107,69 @@ void drawBiome9_ForestGlade(uint8_t hour, uint8_t month, bool isRain, uint32_t m
 // =========================================================================
 // КОНЕЦ БЛОКА 22.6Б ИЗ 25
 // =========================================================================
+
 // =========================================================================
 // НАЧАЛО БЛОКА 22.7 ИЗ 25: ЖИВЫЕ ОТКРЫТКИ 16-BIT (БИОМ 10: КОСМОС)
 // =========================================================================
-const uint8_t spr_astronaut[18][14] PROGMEM = {
-  {0,0,0,0,1,1,1,1,1,0,0,1,1,0},
-  {0,0,0,1,2,2,2,2,2,1,1,2,1,0},
-  {0,0,1,2,10,10,10,2,2,1,2,1,0,0},
-  {0,0,1,2,10,10,10,2,2,1,2,1,0,0},
-  {0,0,1,2,2,2,2,2,2,1,2,1,0,0},
-  {0,1,1,1,1,1,1,1,1,1,2,1,0,0},
-  {1,3,3,1,2,5,2,11,2,2,1,0,0,0},
-  {1,3,3,1,2,2,2,2,2,1,0,0,0,0},
-  {1,3,3,1,2,2,2,2,2,1,0,0,0,0},
-  {0,1,1,1,2,2,2,2,2,1,0,0,0,0},
-  {0,0,1,2,2,2,2,2,2,1,0,0,0,0},
-  {0,0,0,1,2,2,1,2,2,1,0,0,0,0},
-  {0,0,0,1,2,2,1,2,2,1,0,0,0,0},
-  {0,0,0,1,2,2,1,2,2,1,0,0,0,0},
-  {0,0,0,1,3,3,1,3,3,1,0,0,0,0},
-  {0,0,1,3,3,3,1,3,3,3,1,0,0,0},
-  {0,0,1,1,1,1,1,1,1,1,1,0,0,0},
-  {0,0,0,0,0,0,0,0,0,0,0,0,0,0}
+const uint8_t spr_astronaut[2][18][14] PROGMEM = {
+  // Кадр 0: Обычная стойка / ходьба
+  {
+    {0,0,0,0,1,1,1,1,1,0,0,1,1,0},
+    {0,0,0,1,2,2,2,2,2,1,1,2,1,0},
+    {0,0,1,2,10,10,10,2,2,1,2,1,0,0},
+    {0,0,1,2,10,10,10,2,2,1,2,1,0,0},
+    {0,0,1,2,2,2,2,2,2,1,2,1,0,0},
+    {0,1,1,1,1,1,1,1,1,1,2,1,0,0},
+    {1,3,3,1,2,5,2,11,2,2,1,0,0,0},
+    {1,3,3,1,2,2,2,2,2,1,0,0,0,0},
+    {1,3,3,1,2,2,2,2,2,1,0,0,0,0},
+    {0,1,1,1,2,2,2,2,2,1,0,0,0,0},
+    {0,0,1,2,2,2,2,2,2,1,0,0,0,0},
+    {0,0,0,1,2,2,1,2,2,1,0,0,0,0},
+    {0,0,0,1,2,2,1,2,2,1,0,0,0,0},
+    {0,0,0,1,2,2,1,2,2,1,0,0,0,0},
+    {0,0,0,1,3,3,1,3,3,1,0,0,0,0},
+    {0,0,1,3,3,3,1,3,3,3,1,0,0,0},
+    {0,0,1,1,1,1,1,1,1,1,1,0,0,0},
+    {0,0,0,0,0,0,0,0,0,0,0,0,0,0}
+  },
+  // Кадр 1: Приветствие НЛО (поднятая вверх левая рука)
+  {
+    {0,1,1,0,1,1,1,1,1,0,0,1,1,0},
+    {1,2,2,1,2,2,2,2,2,1,1,2,1,0},
+    {1,2,2,1,10,10,10,2,2,1,2,1,0,0},
+    {1,2,1,2,10,10,10,2,2,1,2,1,0,0},
+    {1,2,1,2,2,2,2,2,2,1,2,1,0,0},
+    {0,1,1,1,1,1,1,1,1,1,2,1,0,0},
+    {0,0,1,2,2,5,2,11,2,2,1,0,0,0},
+    {0,0,1,2,2,2,2,2,2,1,0,0,0,0},
+    {0,0,1,2,2,2,2,2,2,1,0,0,0,0},
+    {0,0,1,2,2,2,2,2,2,1,0,0,0,0},
+    {0,0,1,2,2,2,2,2,2,1,0,0,0,0},
+    {0,0,0,1,2,2,1,2,2,1,0,0,0,0},
+    {0,0,0,1,2,2,1,2,2,1,0,0,0,0},
+    {0,0,0,1,2,2,1,2,2,1,0,0,0,0},
+    {0,0,0,1,3,3,1,3,3,1,0,0,0,0},
+    {0,0,1,3,3,3,1,3,3,3,1,0,0,0},
+    {0,0,1,1,1,1,1,1,1,1,1,0,0,0},
+    {0,0,0,0,0,0,0,0,0,0,0,0,0,0}
+  }
+};
+
+// 16-bit 6-колёсный луноход с солнечной панелью, антенной и маячком 22x12
+const uint8_t spr_lunar_rover[12][22] PROGMEM = {
+  {0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,5,1,0,0,0},
+  {0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0},
+  {0,0,0,1,1,1,1,1,1,1,0,0,0,0,1,1,1,1,1,0,0,0},
+  {0,0,1,11,10,11,10,11,10,1,0,0,0,1,10,10,10,2,1,0,0,0},
+  {0,0,1,11,10,11,10,11,10,1,1,1,1,1,10,10,10,2,1,1,0,0},
+  {0,1,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,7,1,0},
+  {1,2,2,7,7,2,2,2,2,2,2,2,2,2,2,2,2,2,2,7,1,0},
+  {1,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,1,0},
+  {0,1,1,1,1,0,0,0,1,1,1,1,0,0,0,1,1,1,1,0,0,0},
+  {0,1,4,2,4,1,0,1,4,2,4,1,0,1,4,2,4,1,0,0,0,0},
+  {0,1,4,4,4,1,0,1,4,4,4,1,0,1,4,4,4,1,0,0,0,0},
+  {0,0,1,1,1,0,0,0,1,1,1,0,0,0,1,1,1,0,0,0,0,0}
 };
 
 // 16-bit орбитальный спутник с солнечными батареями 18x9
@@ -7089,13 +7226,14 @@ void drawSpaceDistantMoon(int cx, int cy) {
   spr.fillRect(cx + 2, cy + 2, 2, 2, 0x6B4D);
 }
 
-void drawSpaceStation(int x0, int baseY, bool lightsOn) {
+void drawSpaceStation(int x0, int baseY, bool lightsOn, bool airlockOpen) {
   spr.fillRect(x0, baseY - 22, 54, 22, 0xAD55); spr.drawRect(x0, baseY - 22, 54, 22, 0x0841);
   spr.fillRect(x0 + 6, baseY - 28, 42, 6, 0xDEFB); spr.drawRect(x0 + 6, baseY - 28, 42, 6, 0x0841);
   spr.drawFastVLine(x0 + 27, baseY - 38, 10, 0x0841);
   spr.fillRect(x0 + 6, baseY - 44, 42, 6, 0x1B5B); spr.drawRect(x0 + 6, baseY - 44, 42, 6, 0x0841);
   spr.drawFastHLine(x0 + 7, baseY - 41, 40, 0x5E7F);
-  spr.fillRect(x0 + 6, baseY - 16, 10, 16, 0x39E7); spr.drawRect(x0 + 6, baseY - 16, 10, 16, 0x0841);
+  spr.fillRect(x0 + 6, baseY - 16, 10, 16, airlockOpen ? 0xFFE0 : 0x39E7);
+  spr.drawRect(x0 + 6, baseY - 16, 10, 16, 0x0841);
   uint16_t portCol = lightsOn ? 0xFFE0 : 0x2965;
   for (int i = 0; i < 3; i++) {
     int px = x0 + 21 + i * 10;
@@ -7103,7 +7241,6 @@ void drawSpaceStation(int x0, int baseY, bool lightsOn) {
     spr.fillRect(px + 1, baseY - 14, 5, 5, portCol);
   }
 }
-
 void drawBiome10_Space(uint8_t hour, uint32_t ms) {
   uint8_t dayPhase = getPostcardDayPhase(hour);
   bool isNight = (dayPhase == 0);
@@ -7155,7 +7292,7 @@ void drawBiome10_Space(uint8_t hour, uint32_t ms) {
   drawSpacePlanet(52, 48, planetKind);
   drawSpaceDistantMoon(196, 36);
 
-  // 5. Орбитальный спутник с солнечными батареями (летит справа налево по высокой орбите)
+  // 5. Орбитальный спутник с солнечными батареями
   uint32_t tSat = (ms + 4500UL) % 14000UL;
   if (tSat < 12000UL) {
     int satX = 264 - (int)((tSat * 290UL) / 12000UL);
@@ -7164,14 +7301,13 @@ void drawBiome10_Space(uint8_t hour, uint32_t ms) {
     drawSprite16(&spr_satellite[0][0], 18, 9, satX, satY, 2, false, 5, ledC);
   }
 
-  // 6. Поверхность планеты, рельефные камни и космическая станция
+  // 6. Поверхность планеты, рельефные камни, луноход слева и флаг
   uint16_t surfMain = (dayPhase == 1) ? 0xC444 : (dayPhase == 2) ? 0x9CF3 : (dayPhase == 3) ? 0x9B26 : 0x39E7;
   uint16_t surfRim  = (dayPhase == 1) ? 0xFDE8 : (dayPhase == 2) ? 0xDEFB : (dayPhase == 3) ? 0xFD20 : 0x6B4D;
   spr.fillRect(0, 184, 240, 56, surfMain);
   spr.drawFastHLine(0, 184, 240, surfRim);
   spr.drawFastHLine(0, 185, 240, 0x0841);
 
-  drawPixelRock(22, 198, 22, 8, false);
   drawPixelRock(138, 212, 18, 6, false);
   drawPixelRock(48, 226, 26, 7, false);
   for (int k = 0; k < 18; k++) {
@@ -7181,27 +7317,122 @@ void drawBiome10_Space(uint8_t hour, uint32_t ms) {
     spr.drawPixel(kx, ky + 2, 0x0841);
   }
 
-  drawSpaceStation(178, 184, lightsOn);
+  // Луноход припаркован слева (x = 34, y = 174)
+  uint16_t roverLed = isNight ? 0x1B5B : (((ms / 300) % 2 == 0) ? 0xE041 : 0xFFE0);
+  drawSprite16(&spr_lunar_rover[0][0], 22, 12, 34, 174, 2, false, 5, roverLed);
+  if (dayPhase == 3) {
+    // Вечером включена фара лунохода
+    for (int dx = 0; dx < 18; dx++) spr.drawFastVLine(54 + dx, 173 - dx / 5, 2 + dx / 3, 0xFFE0);
+  }
 
-  drawSprite16(&spr_astronaut[0][0], 14, 18, 84, 168, 2, false);
-  spr.drawFastVLine(108, 148, 36, 0xDEFB);
+  // Флаг на площадке (x = 96)
+  spr.drawFastVLine(96, 148, 36, 0xDEFB);
   int wave = (int)(sinf(ms / 260.0f) * 2);
-  spr.fillRect(109, 148 + wave, 16, 3, 0xFFFF);
-  spr.fillRect(109, 151 + wave, 16, 3, 0x001F);
-  spr.fillRect(109, 154 + wave, 16, 3, 0xF800);
-  spr.drawRect(109, 148 + wave, 16, 9, 0x0841);
+  spr.fillRect(97, 148 + wave, 16, 3, 0xFFFF);
+  spr.fillRect(97, 151 + wave, 16, 3, 0x001F);
+  spr.fillRect(97, 154 + wave, 16, 3, 0xF800);
+  spr.drawRect(97, 148 + wave, 16, 9, 0x0841);
 
-  // 7. Сквозной пролёт НЛО с зелёным пришельцем
-  uint32_t tu = ms % 9000;
-  if (tu < 7500) {
-    int ux = -30 + (int)((tu * 300) / 7500);
-    int uy = 104 + (int)(sinf(ms / 600.0f) * 10);
-    drawUfoAlien(ux, uy, 2, ms);
+  // 7. Замкнутый суточный цикл космонавта и станции
+  bool airlockOpen = false;
+  int astroX = 118, astroY = 168;
+  int astroFrame = 0;
+  bool astroFlip = false;
+  bool astroVisible = false;
+  int ufoX = -40, ufoY = 96;
+
+  if (dayPhase == 1) {
+    // УТРО: Выход из шлюза -> работа у флага -> осмотр/ремонт лунохода -> возврат в модуль (цикл 16 с)
+    uint32_t tm = ms % 16000UL;
+    int hop = (((ms / 180) % 2 == 0) ? 1 : 0);
+    if (tm < 1500UL) {
+      airlockOpen = true;
+      float k = tm / 1500.0f;
+      astroX = 188 - (int)(k * 64);
+      astroY = 168 - hop;
+      astroFlip = true;
+      astroVisible = true;
+    } else if (tm < 6000UL) {
+      astroX = 124; astroY = 168; astroFlip = true; astroVisible = true;
+      if (((ms / 260) % 2) == 0) spr.fillCircle(110, 164, 2, 0x5E7F);
+    } else if (tm < 8500UL) {
+      float k = (tm - 6000UL) / 2500.0f;
+      astroX = 124 - (int)(k * 60);
+      astroY = 168 - hop;
+      astroFlip = true;
+      astroVisible = true;
+    } else if (tm < 12500UL) {
+      astroX = 64; astroY = 168; astroFlip = true; astroVisible = true;
+      // Искры диагностики у колеса лунохода
+      if (((ms / 140) % 2) == 0) {
+        spr.drawPixel(54, 174, 0xFFE0);
+        spr.drawPixel(52, 171, 0xFD20);
+        spr.drawPixel(56, 172, 0xFFFF);
+      }
+    } else if (tm < 15500UL) {
+      float k = (tm - 12500UL) / 3000.0f;
+      astroX = 64 + (int)(k * 124);
+      astroY = 168 - hop;
+      astroFlip = false;
+      astroVisible = true;
+      if (tm > 14200UL) airlockOpen = true;
+    }
+  } else if (dayPhase == 2) {
+    // ДЕНЬ: Выход к центру -> прилёт НЛО -> космонавт машет тарелке -> НЛО улетает -> возврат в шлюз (15 с)
+    uint32_t td = ms % 15000UL;
+    int hop = (((ms / 180) % 2 == 0) ? 1 : 0);
+    if (td < 2200UL) {
+      if (td < 1200UL) airlockOpen = true;
+      float k = td / 2200.0f;
+      astroX = 188 - (int)(k * 64);
+      astroY = 168 - hop;
+      astroFlip = true;
+      astroVisible = true;
+    } else if (td < 5200UL) {
+      astroX = 124; astroY = 168; astroFlip = true; astroVisible = true;
+      float k = (td - 2200UL) / 3000.0f;
+      ufoX = -30 + (int)(k * 154);
+    } else if (td < 9800UL) {
+      astroX = 124; astroY = 168; astroFlip = true; astroVisible = true;
+      astroFrame = ((ms / 240) % 2); // Машет рукой НЛО
+      ufoX = 124;
+    } else if (td < 12600UL) {
+      astroX = 124; astroY = 168; astroFlip = false; astroVisible = true;
+      float k = (td - 9800UL) / 2800.0f;
+      ufoX = 124 + (int)(k * 150);
+    } else if (td < 14600UL) {
+      float k = (td - 12600UL) / 2000.0f;
+      astroX = 124 + (int)(k * 64);
+      astroY = 168 - hop;
+      astroFlip = false;
+      astroVisible = true;
+      if (td > 13400UL) airlockOpen = true;
+    }
+  } else if (dayPhase == 3) {
+    // ВЕЧЕР: Космонавт стоит у флага и любуется Марсом и падающими кометами
+    astroX = 124; astroY = 168; astroFlip = true; astroVisible = true;
+  }
+
+  drawSpaceStation(178, 184, lightsOn, airlockOpen);
+  if (astroVisible) {
+    drawSprite16(&spr_astronaut[astroFrame][0][0], 14, 18, astroX, astroY, 2, astroFlip);
+  }
+  if (isNight) {
+    // НОЧЬ: Космонавт спит внутри станции, над модулем поднимаются Zzz
+    int zOff = (ms / 380) % 10;
+    spr.drawFastHLine(204, 134 - zOff, 5, 0x5E7F);
+    spr.drawLine(208, 134 - zOff, 204, 138 - zOff, 0x5E7F);
+    spr.drawFastHLine(204, 138 - zOff, 5, 0x5E7F);
+  }
+  if (ufoX > -35 && ufoX < 280) {
+    drawUfoAlien(ufoX, ufoY + (int)(sinf(ms / 300.0f) * 3), 2, ms);
   }
 }
 // =========================================================================
 // КОНЕЦ БЛОКА 22.7 ИЗ 25
 // =========================================================================
+
+
 // =========================================================================
 // НАЧАЛО БЛОКА 22.8А ИЗ 25: ПРАЗДНИЧНЫЕ ОТКРЫТКИ 16-BIT (НОВЫЙ ГОД И РОЖДЕСТВО)
 // =========================================================================
@@ -7276,7 +7507,7 @@ void drawHoliday1_NewYear(uint32_t ms) {
 
   bool blink = ((ms / 350) % 2) == 0;
   drawSprite16(&spr_xmas_tree[0][0], 20, 25, 58, 148, 3, false, 5, blink ? 0xE041 : 0xFFE0);
-  drawGiftBox(16, 172, 14, 14, 0x2545, 0xFFE0);
+  drawGiftBox(11, 172, 14, 14, 0x2545, 0xFFE0);
   drawGiftBox(84, 174, 16, 12, 0xE041, 0xFFE0);
 
   spr.fillRect(156, 76, 56, 44, 0xB800); spr.drawRect(156, 76, 56, 44, 0x0841);
@@ -7288,7 +7519,7 @@ void drawHoliday1_NewYear(uint32_t ms) {
   spr.fillRect(162, 92, 10, 12, 0xFFE0); spr.drawRect(162, 92, 10, 12, 0x0841);
   spr.fillRect(196, 92, 10, 12, 0xFFE0); spr.drawRect(196, 92, 10, 12, 0x0841);
 
-  drawSprite16(&spr_snowman[0][0], 13, 18, 128, 180, 2, false);
+  drawSprite16(&spr_snowman[0][0], 13, 18, 126, 180, 2, false);
   drawGiftBox(162, 186, 16, 12, 0xE041, 0xFFE0);
   drawGiftBox(180, 184, 18, 14, 0x1B5B, 0xFFFF);
   drawGiftBox(200, 186, 16, 12, 0x2EE6, 0xFFE0);
@@ -7297,7 +7528,7 @@ void drawHoliday1_NewYear(uint32_t ms) {
   drawGiftBox(189, 172, 16, 12, 0xFB38, 0xFFE0);
   drawGiftBox(181, 162, 13, 10, 0xE041, 0xFFE0);
 
-  // Крупный Дед Мороз с санями и оленем (scale = 3)
+  // Дед Мороз с санями и сброс подарка на свободную поляну между снеговиком и домом (x = 142 -> 147)
   uint32_t ts = ms % 11000;
   if (ts < 9000) {
     int sx = -55 + (int)((ts * 360) / 9000);
@@ -7305,8 +7536,8 @@ void drawHoliday1_NewYear(uint32_t ms) {
     drawSprite16(&spr_santa_sleigh[0][0], 28, 11, sx, sy, 3, false);
     if (ts >= 4200 && ts < 8200) {
       float k = (ts - 4200) / 4000.0f;
-      int dropX = 156 + (int)(k * 34);
-      int dropY = 44 + (int)(k * 116);
+      int dropX = 142 + (int)(k * 5);
+      int dropY = 44 + (int)(k * 140);
       spr.drawFastHLine(dropX + 1, dropY - 7, 10, 0xFFFF);
       spr.drawFastHLine(dropX + 3, dropY - 9, 6, 0xE041);
       spr.drawLine(dropX + 2, dropY - 6, dropX + 4, dropY, 0xDEFB);
@@ -7343,28 +7574,33 @@ void drawHoliday2_Christmas(uint8_t hour, uint32_t ms) {
   spr.fillRect(162, 118, 6, 66, 0x6283); spr.drawRect(162, 118, 6, 66, 0x0841);
   drawPixelRoof(62, 120, 116, 38, 0x8A22, true);
 
+  // Вертеп, ясли и светлое сияние над младенцем
   spr.fillRect(104, 152, 32, 30, 0x6300);
   spr.fillRect(108, 174, 24, 8, 0xFD20);
   spr.fillRect(117, 170, 6, 5, 0xFFE0);
+  spr.drawFastHLine(116, 168, 8, 0xFFFF);
   spr.fillRect(94, 146, 10, 36, 0x3B9F); spr.fillRect(96, 138, 6, 7, 0xFDB6);
   spr.fillRect(136, 142, 10, 40, 0x7A21); spr.fillRect(138, 134, 6, 7, 0xFDB6);
 
   drawSprite16(&spr_sheep[0][0], 12, 9, 58, 186, 2, false);
   drawSprite16(&spr_sheep[0][0], 12, 9, 182, 188, 2, true);
+
+  // Голуби опущены на y = 82, а Вифлеемская звезда поднята на y = 40 (чистый просвет между ними)
   int dy = (int)(sinf(ms / 600.0f) * 3);
-  drawSprite16(&spr_seagull[(ms / 250) % 2][0][0], 12, 7, 84, 72 + dy, 2, false);
-  drawSprite16(&spr_seagull[(ms / 250) % 2][0][0], 12, 7, 156, 70 - dy, 2, true);
+  drawSprite16(&spr_seagull[(ms / 250) % 2][0][0], 12, 7, 84, 82 + dy, 2, false);
+  drawSprite16(&spr_seagull[(ms / 250) % 2][0][0], 12, 7, 156, 80 - dy, 2, true);
 
   int r = 14 + ((ms / 250) % 4);
-  spr.drawFastVLine(120, 54 - r, r * 2, 0xFFE0);
-  spr.drawFastHLine(120 - r, 54, r * 2, 0xFFE0);
-  spr.drawLine(120 - 8, 54 - 8, 120 + 8, 54 + 8, 0xFFF0);
-  spr.drawLine(120 + 8, 54 - 8, 120 - 8, 54 + 8, 0xFFF0);
-  spr.fillRect(117, 51, 7, 7, 0xFFFF);
+  spr.drawFastVLine(120, 40 - r, r * 2, 0xFFE0);
+  spr.drawFastHLine(120 - r, 40, r * 2, 0xFFE0);
+  spr.drawLine(120 - 8, 40 - 8, 120 + 8, 40 + 8, 0xFFF0);
+  spr.drawLine(120 + 8, 40 - 8, 120 - 8, 40 + 8, 0xFFF0);
+  spr.fillRect(117, 37, 7, 7, 0xFFFF);
 }
 // =========================================================================
 // КОНЕЦ БЛОКА 22.8А ИЗ 25
 // =========================================================================
+
 
 // =========================================================================
 // НАЧАЛО БЛОКА 22.8Б-1 ИЗ 25: ПРАЗДНИЧНЫЕ ОТКРЫТКИ (23 ФЕВ, 8 МАРТА, 1 МАЯ)
@@ -7417,9 +7653,11 @@ void drawHoliday3_Feb23(uint32_t ms) {
   drawBattleCityTank(176 + (int)(cosf(ms / 700.0f) * 20), 168, false, 0xFFE0);
   drawBattleCityTank(58 + (int)(sinf(ms / 800.0f) * 26), 42, true, 0xAD55);
   drawBattleCityTank(182, 44 + (int)(cosf(ms / 650.0f) * 14), true, 0xDEFB);
-  spr.fillRect(73, 148 - ((ms / 8) % 100), 3, 5, 0xFFE0);
-  spr.fillRect(181, 58 + ((ms / 9) % 100), 3, 5, 0xE041);
-  if (((ms / 350) % 4) == 0) { spr.fillRect(114, 138, 12, 12, 0xFD20); spr.fillRect(117, 141, 6, 6, 0xFFE0); }
+
+  // Снаряды летят строго до границ надписи (y = 122 снизу, y = 86 сверху) и взрываются в свободном месте
+  spr.fillRect(73, 148 - ((ms / 18) % 26), 3, 5, 0xFFE0);
+  spr.fillRect(181, 58 + ((ms / 18) % 26), 3, 5, 0xE041);
+  if (((ms / 350) % 4) == 0) { spr.fillRect(114, 134, 12, 12, 0xFD20); spr.fillRect(117, 137, 6, 6, 0xFFE0); }
 }
 
 const uint8_t spr_cute_flower[18][15] PROGMEM = {
@@ -7471,10 +7709,11 @@ void drawHoliday4_Mar8(uint32_t ms) {
   drawSprite16(&spr_big_gift[0][0], 16, 15, 106, 182, 2, false, 14, 0xFB38);
   drawSprite16(&spr_big_gift[0][0], 16, 15, 136, 186, 2, true, 14, 0x5E7F);
 
+  // Сердечки опущены ниже текста «С 8 МАРТА!» (y = 78 и y = 72)
   int h1x = 84 + (int)(sinf(ms / 750.0f) * 22);
-  int h1y = 66 + (int)(cosf(ms / 450.0f) * 6);
+  int h1y = 78 + (int)(cosf(ms / 450.0f) * 6);
   int h2x = 158 + (int)(cosf(ms / 820.0f) * 22);
-  int h2y = 54 + (int)(sinf(ms / 490.0f) * 6);
+  int h2y = 72 + (int)(sinf(ms / 490.0f) * 6);
   drawSprite16(&spr_cute_heart[0][0], 17, 11, h1x, h1y, 2, false);
   drawSprite16(&spr_cute_heart[0][0], 17, 11, h2x, h2y, 2, true, 14, 0xE041);
 
@@ -7493,27 +7732,30 @@ void drawHoliday5_May1(uint32_t ms) {
     int fx = 178 - i, fy = 38 + (i / 4) + (int)(sinf(ms / 350.0f + i * 0.12f) * 3);
     spr.drawFastVLine(fx, fy, 11, 0xFFFF); spr.drawFastVLine(fx, fy + 11, 11, 0x001F); spr.drawFastVLine(fx, fy + 22, 11, 0xE041);
   }
+  // Воздушные шарики улетают в свободном коридоре неба (x = 132..148) без пересечения с деревом и транспарантом
   int by = 155 - ((ms / 45) % 175);
   int sway = (int)(sinf(ms / 320.0f) * 4);
-  spr.drawLine(78 + sway, by + 6, 76 + sway, by + 18, 0xFFFF);
-  spr.fillRect(74 + sway, by - 4, 9, 10, 0xE041); spr.drawRect(74 + sway, by - 4, 9, 10, 0x0841);
-  spr.drawLine(92 - sway, by + 14, 90 - sway, by + 26, 0xFFFF);
-  spr.fillRect(88 - sway, by + 4, 9, 10, 0x3B9F); spr.drawRect(88 - sway, by + 4, 9, 10, 0x0841);
+  spr.drawLine(134 + sway, by + 6, 132 + sway, by + 18, 0xFFFF);
+  spr.fillRect(130 + sway, by - 4, 9, 10, 0xE041); spr.drawRect(130 + sway, by - 4, 9, 10, 0x0841);
+  spr.drawLine(148 - sway, by + 14, 146 - sway, by + 26, 0xFFFF);
+  spr.fillRect(144 - sway, by + 4, 9, 10, 0x3B9F); spr.drawRect(144 - sway, by + 4, 9, 10, 0x0841);
 
   spr.fillRect(0, 174, 240, 66, 0x4EC7);
   uint16_t coats[4] = {0x1B5B, 0xE041, 0x2EE6, 0xFB38};
   int walkF = (ms / 220) % 2;
   for (int p = 0; p < 4; p++) drawSprite16(&spr_person[walkF][0][0], 12, 18, 42 + p * 48, 170, 2, false, 11, coats[p]);
 
-  spr.fillRect(62, 132, 66, 18, 0xE041); spr.drawRect(62, 132, 66, 18, 0x0841);
+  spr.fillRect(54, 132, 66, 18, 0xE041); spr.drawRect(54, 132, 66, 18, 0x0841);
   u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
   u8g2_for_adafruit_gfx.setForegroundColor(0xFFFF);
-  u8g2_for_adafruit_gfx.setCursor(70, 146);
+  u8g2_for_adafruit_gfx.setCursor(62, 146);
   u8g2_for_adafruit_gfx.print("1 МАЯ!");
 }
 // =========================================================================
 // КОНЕЦ БЛОКА 22.8Б-1 ИЗ 25
 // =========================================================================
+
+
 // =========================================================================
 // НАЧАЛО БЛОКА 22.8Б-2 ИЗ 25: ПРАЗДНИЧНЫЕ ОТКРЫТКИ (9 МАЯ И ДИСПЕТЧЕР)
 // =========================================================================
@@ -7612,11 +7854,14 @@ void drawHoliday6_May9(uint8_t hour, uint32_t ms) {
   spr.drawFastHLine(0, 184, 240, 0xFFE0); spr.drawFastHLine(0, 214, 240, 0xFFE0);
   int shift = (ms / 40) % 90;
   for (int t = 0; t < 4; t++) drawSprite16(&spr_tank_parade[0][0], 24, 12, 260 - shift - t * 88, 174, 2, true);
-  int fwX[2] = {44, 202};
+
+  // Залпы салюта разведены в свободное небо по бокам от Спасской башни и флага
+  int fwX[2] = {36, 214};
+  int fwY[2] = {42, 36};
   uint16_t fwC[2] = {0xFFE0, 0xE041};
-  int rad = 8 + ((ms / 90) % 18);
+  int rad = 8 + ((ms / 90) % 15);
   for (int f = 0; f < 2; f++)
-    for (int a = 0; a < 8; a++) spr.drawPixel(fwX[f] + cosf(a * 0.7854f) * rad, 44 + sinf(a * 0.7854f) * rad, fwC[f]);
+    for (int a = 0; a < 8; a++) spr.drawPixel(fwX[f] + (int)roundf(cosf(a * 0.7854f) * rad), fwY[f] + (int)roundf(sinf(a * 0.7854f) * rad), fwC[f]);
 
   u8g2_for_adafruit_gfx.setFont(u8g2_font_10x20_t_cyrillic);
   u8g2_for_adafruit_gfx.setForegroundColor(0x0841);
@@ -7670,6 +7915,9 @@ void drawLivePostcardPage() {
 
   if (forcedHolidayCode == 0 && (ms - lastPostcardAutoSwitch >= POSTCARD_AUTO_INTERVAL_MS)) {
     lastPostcardAutoSwitch = ms;
+    forcedDayPhase = -1;
+    forcedSeason = -1;
+    forcedWeather = -1;
     biomeIndex = getNextUniqueBiome();
   }
 
@@ -7688,6 +7936,7 @@ void drawLivePostcardPage() {
 // =========================================================================
 // КОНЕЦ БЛОКА 22.8Б-2 ИЗ 25
 // =========================================================================
+
 // =========================================================================
 // НАЧАЛО БЛОКА 23.1 ИЗ 25: ИГРОВЫЕ СКРИНСЕЙВЕРЫ (МЕШОК, АРКАНОИД, INVADERS)
 // =========================================================================
@@ -9520,7 +9769,14 @@ void initPageOnEnter(int page, unsigned long now) {
   calMonthOffset = 0;
   sunSubPage = 0;
   if (page == 0)       triggerNextUniqueMoodAndChar();
-  else if (page == 3)  { biomeIndex = getNextUniqueBiome(); lastPostcardAutoSwitch = now; }
+  else if (page == 3)  {
+    forcedHolidayCode = 0;
+    forcedDayPhase = -1;
+    forcedSeason = -1;
+    forcedWeather = -1;
+    biomeIndex = (getTodayPostcardHoliday() > 0) ? 11 : getNextUniqueBiome();
+    lastPostcardAutoSwitch = now;
+  }
   else if (page == 5)  aiPageOpenedTime = now;
   else if (page == 10 && (!ratesLoadedOnce || now - lastRatesUpdate > 3600000UL)) pendingRatesUpdate = true;
   else if (page == 11) { rpsChoice = -1; rpsSpinning = false; }
@@ -9584,8 +9840,14 @@ void handleWebCmd() {
     currentPage = 3; playTapSound();
   }
   if (server.hasArg("p_auto")) {
-    forcedHolidayCode = 0; forcedDayPhase = -1; forcedSeason = -1; forcedWeather = -1;
-    currentPage = 3; playHappySound();
+    forcedHolidayCode = 0;
+    forcedDayPhase = -1;
+    forcedSeason = -1;
+    forcedWeather = -1;
+    biomeIndex = (getTodayPostcardHoliday() > 0) ? 11 : getNextUniqueBiome();
+    lastPostcardAutoSwitch = now;
+    currentPage = 3;
+    playHappySound();
   }
   if (server.hasArg("mood")) {
     currentPage = 0; triggerNextUniqueMoodAndChar();
@@ -9691,7 +9953,6 @@ void handleScanWifi() {
   server.send(200, "text/html; charset=utf-8", opts);
 }
 
-
 void handleSaveWifi() {
   server.sendHeader("Connection", "close");
   String s = server.hasArg("ssid") ? server.arg("ssid") : "";
@@ -9720,6 +9981,7 @@ void setupWebServerRoutes() {
 // =========================================================================
 // КОНЕЦ БЛОКА 25.3 ИЗ 25
 // =========================================================================
+
 
 // =========================================================================
 // НАЧАЛО БЛОКА 25.4А ИЗ 25: ФИЗИКА ГЛАЗ И ТАЧ-КНОПКА (ЭКРАНЫ 0..19)
