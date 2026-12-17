@@ -469,7 +469,7 @@ extern String sttApiKey;
 
 Preferences prefs;
 
-Preferences prefs;
+
 
 void setScreenBrightness(int val) {
   brightnessLevel = constrain(val, 20, 255);
@@ -7207,7 +7207,8 @@ void runSaverDino() {
   int dy = (int)dinoY;
   display.fillRoundRect(22, dy, 14, 18, 3, C_GREEN);
   display.fillRect(30, dy - 4, 10, 8, C_GREEN);
-  display.fillPixel(36, dy - 2, C_BG);
+  display.drawPixel(36, dy - 2, C_BG);
+
 
   int ox = (int)obsX;
   display.fillRoundRect(ox, 96, 7, 16, 2, C_ORANGE);
