@@ -52,6 +52,8 @@
 #include <WebServer.h>
 #include <Preferences.h>
 #include <ESPmDNS.h>
+#include <Update.h>
+
 #include <HTTPClient.h>
 #include <WiFiClientSecure.h>
 #include <Arduino_JSON.h>
@@ -8875,6 +8877,157 @@ void runColorSaverArkanoid(bool forceReset) {
   display.fillCircle((int)bx, (int)by, 4, C_WHITE);
 }
 
+// -------------------------------------------------------------------------
+// 2. SPACE INVADERS (СТРЕЛЬБА С УПРЕЖДЕНИЕМ И ПЛАВНОЕ УКЛОНЕНИЕ)
+// -------------------------------------------------------------------------
+void runColorSaverInvaders(bool forceReset) {
+  static uint8_t aliens[3][6];
+  static float shipX = 108.0f, fleetX = 18.0f, fleetY = 34.0f, fleetDir = 1.4f;
+  static float bulletX = -1.0f, bulletY = -1.0f, eBulletX = -1.0f, eBulletY = -1.0f;
+  static int boomX = -1, boomY = -1, boomTimer = 0, wave = 1;
+  static uint32_t wavePauseUntil = 0, waveStartTime = 0;
+  static bool init = false;
+
+  if (forceReset) { init = false; wavePauseUntil = 0; }
+
+  int alive = 0;
+  for (int r = 0; r < 3; r++)
+    for (int c = 0; c < 6; c++) alive += aliens[r][c];
+
+  if (init && alive == 0 && wavePauseUntil == 0) {
+    wavePauseUntil = millis() + 1100UL;
+  }
+
+  if (wavePauseUntil > 0) {
+    if (millis() < wavePauseUntil) {
+      u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
+      u8g2_for_adafruit_gfx.setForegroundColor(C_CYAN);
+      char buf[28];
+      snprintf(buf, sizeof(buf), "ВОЛНА %d ОТБИТА!", wave);
+      int tw = u8g2_for_adafruit_gfx.getUTF8Width(buf);
+      u8g2_for_adafruit_gfx.setCursor((240 - tw) / 2, 125);
+      u8g2_for_adafruit_gfx.print(buf);
+      return;
+    }
+    wavePauseUntil = 0;
+    wave++;
+    init = false;
+    saverRoundFinished = true;
+    return;
+  }
+
+  if (!init) {
+    memset(aliens, 1, sizeof(aliens));
+    shipX = 108.0f; fleetX = 18.0f; fleetY = 34.0f;
+    fleetDir = min(2.4f, 1.4f + (wave - 1) * 0.2f);
+    bulletY = -1.0f; eBulletY = -1.0f; boomTimer = 0;
+    waveStartTime = millis();
+    init = true;
+  }
+
+  fleetX += fleetDir;
+  if (fleetX > 52.0f) {
+    fleetX = 52.0f;
+    fleetDir = -fabs(fleetDir);
+    fleetY += 5.0f;
+  } else if (fleetX < 8.0f) {
+    fleetX = 8.0f;
+    fleetDir = fabs(fleetDir);
+    fleetY += 5.0f;
+  }
+  if (fleetY > 82.0f) fleetY = 34.0f;
+
+  float targetX = shipX, bestDist = 999.0f;
+  for (int r = 2; r >= 0; r--) {
+    for (int c = 0; c < 6; c++) {
+      if (aliens[r][c]) {
+        float ay = fleetY + r * 22.0f + 8.0f;
+        float framesToHit = max(1.0f, (204.0f - ay) / 8.0f);
+        float predFleetX = fleetX + fleetDir * framesToHit;
+        if (predFleetX > 52.0f) predFleetX = 104.0f - predFleetX;
+        if (predFleetX < 8.0f)  predFleetX = 16.0f - predFleetX;
+        float aimCenter = predFleetX + c * 30.0f + 10.0f;
+        float dist = fabs(aimCenter - (shipX + 12.0f)) + (2 - r) * 26.0f;
+        if (dist < bestDist) { bestDist = dist; targetX = aimCenter - 12.0f; }
+      }
+    }
+  }
+
+  bool overTime = (millis() - waveStartTime > 15000UL);
+  bool dodging = false;
+  if (!overTime && eBulletY > 135.0f && fabs(eBulletX - (shipX + 12.0f)) < 20.0f) {
+    dodging = true;
+    float shipCenter = shipX + 12.0f;
+    if (shipCenter >= eBulletX && shipX < 182.0f) targetX = eBulletX + 14.0f;
+    else if (shipX > 32.0f)                       targetX = eBulletX - 38.0f;
+    else                                          targetX = eBulletX + 14.0f;
+  }
+
+  float desiredX = constrain(targetX, 8.0f, 208.0f);
+  float stepX = desiredX - shipX;
+  float speed = dodging ? 5.6f : 5.2f;
+  if (fabs(stepX) > speed) shipX += (stepX > 0 ? speed : -speed);
+  else shipX = desiredX;
+
+  if (bulletY < 0.0f && (fabs((shipX + 12.0f) - (desiredX + 12.0f)) < 5.0f || overTime)) {
+    bulletX = shipX + 12.0f; bulletY = 204.0f;
+  }
+  if (bulletY >= 0.0f) {
+    bulletY -= 8.0f;
+    display.fillRect((int)bulletX - 1, (int)bulletY, 3, 10, C_YELLOW);
+    if (bulletY < 26.0f) bulletY = -1.0f;
+  }
+
+  if (eBulletY < 0.0f && alive > 0 && !overTime && random(0, 26) == 0) {
+    int rc = random(0, 6);
+    for (int r = 2; r >= 0; r--) {
+      if (aliens[r][rc]) {
+        eBulletX = fleetX + rc * 30.0f + 10.0f;
+        eBulletY = fleetY + r * 22.0f + 16.0f;
+        break;
+      }
+    }
+  }
+  if (eBulletY >= 0.0f) {
+    eBulletY += 3.8f;
+    display.fillRect((int)eBulletX - 1, (int)eBulletY, 3, 8, C_RED);
+    if (eBulletY > 236.0f) eBulletY = -1.0f;
+  }
+
+  uint16_t alienCols[3] = { C_PINK, C_PURPLE, C_GREEN };
+  bool animStep = ((millis() / 300) % 2 == 0);
+  for (int r = 0; r < 3; r++) {
+    for (int c = 0; c < 6; c++) {
+      if (!aliens[r][c]) continue;
+      int ax = (int)fleetX + c * 30, ay = (int)fleetY + r * 22;
+      if (bulletY >= 0.0f && bulletX >= ax - 2 && bulletX <= ax + 22 && bulletY >= ay && bulletY <= ay + 16) {
+        aliens[r][c] = 0; bulletY = -1.0f;
+        boomX = ax + 10; boomY = ay + 8; boomTimer = 6;
+        continue;
+      }
+      display.fillRoundRect(ax + 3, ay + 2, 14, 9, 3, alienCols[r]);
+      display.fillRect(ax + 6, ay + 4, 2, 3, C_BG);
+      display.fillRect(ax + 12, ay + 4, 2, 3, C_BG);
+      if (animStep) {
+        display.fillRect(ax + 1, ay + 11, 4, 4, alienCols[r]);
+        display.fillRect(ax + 15, ay + 11, 4, 4, alienCols[r]);
+      } else {
+        display.fillRect(ax + 5, ay + 11, 4, 4, alienCols[r]);
+        display.fillRect(ax + 11, ay + 11, 4, 4, alienCols[r]);
+      }
+    }
+  }
+
+  if (boomTimer > 0) {
+    display.drawCircle(boomX, boomY, (7 - boomTimer) * 3, C_ORANGE);
+    display.drawCircle(boomX, boomY, (7 - boomTimer) * 2, C_YELLOW);
+    boomTimer--;
+  }
+
+  int sx = (int)shipX, sy = 212;
+  display.fillTriangle(sx + 12, sy, sx + 1, sy + 16, sx + 23, sy + 16, C_CYAN);
+  display.fillRect(sx + 10, sy + 6, 4, 6, C_WHITE);
+}
 
 
 // =========================================================================
@@ -8889,8 +9042,9 @@ bool isColorSnakeBlocked(int x, int y, const int8_t* sx, const int8_t* sy, int l
 }
 
 int countColorSnakeSpace(int startX, int startY, const int8_t* sx, const int8_t* sy, int len, bool* canReachTail) {
-  uint8_t visited[30][30] = {0};
-  int8_t qx[96], qy[96];
+  static uint8_t visited[30][30];
+  static int8_t qx[96], qy[96];
+  memset(visited, 0, sizeof(visited));
   int head = 0, tail = 0;
   qx[tail] = startX; qy[tail] = startY; tail++;
   visited[startX][startY] = 1;
@@ -8917,10 +9071,39 @@ int countColorSnakeSpace(int startX, int startY, const int8_t* sx, const int8_t*
   return count;
 }
 
+int getSnakeBfsDist(int startX, int startY, int targetX, int targetY, const int8_t* sx, const int8_t* sy, int len) {
+  if (startX == targetX && startY == targetY) return 0;
+  static uint8_t dist[30][30];
+  static int8_t qx[512], qy[512];
+  memset(dist, 255, sizeof(dist));
+  int head = 0, tail = 0;
+  qx[tail] = startX; qy[tail] = startY; tail++;
+  dist[startX][startY] = 0;
+
+  const int dx[4] = { 1, -1, 0, 0 };
+  const int dy[4] = { 0, 0, 1, -1 };
+
+  while (head < tail) {
+    int cx = qx[head], cy = qy[head];
+    head++;
+    uint8_t nd = dist[cx][cy] + 1;
+    for (int d = 0; d < 4; d++) {
+      int nx = cx + dx[d], ny = cy + dy[d];
+      if (nx < 1 || nx > 28 || ny < 4 || ny > 28) continue;
+      if (dist[nx][ny] != 255) continue;
+      if (isColorSnakeBlocked(nx, ny, sx, sy, len)) continue;
+      if (nx == targetX && ny == targetY) return nd;
+      dist[nx][ny] = nd;
+      if (tail < 512) { qx[tail] = nx; qy[tail] = ny; tail++; }
+    }
+  }
+  return 999;
+}
+
 void runColorSaverSnake(bool forceReset) {
   static int8_t sx[50], sy[50];
-  static int8_t histX[10], histY[10];
-  static int histIdx = 0, stepsSinceApple = 0;
+  static int8_t histX[8], histY[8];
+  static int histIdx = 0, stepsSinceApple = 0, lastDir = 0;
   static int len = 6, ax = 15, ay = 15, roundNum = 1;
   static uint32_t winPauseUntil = 0;
   static bool init = false;
@@ -8950,6 +9133,7 @@ void runColorSaverSnake(bool forceReset) {
     len = 6;
     stepsSinceApple = 0;
     histIdx = 0;
+    lastDir = 0;
     memset(histX, -1, sizeof(histX));
     memset(histY, -1, sizeof(histY));
     for (int i = 0; i < len; i++) { sx[i] = 12 - i; sy[i] = 14; }
@@ -8967,34 +9151,39 @@ void runColorSaverSnake(bool forceReset) {
     for (int d = 0; d < 4; d++) {
       int nx = sx[0] + dx[d], ny = sy[0] + dy[d];
       if (isColorSnakeBlocked(nx, ny, sx, sy, len)) continue;
+
       bool reachesTail = false;
       int freeCells = countColorSnakeSpace(nx, ny, sx, sy, len, &reachesTail);
-      int distToApple = abs(nx - ax) + abs(ny - ay);
+      int pathDist = getSnakeBfsDist(nx, ny, ax, ay, sx, sy, len);
 
       int loopPenalty = 0;
-      for (int h = 0; h < 10; h++) {
-        if (histX[h] == nx && histY[h] == ny) loopPenalty += 260;
+      for (int h = 0; h < 8; h++) {
+        if (histX[h] == nx && histY[h] == ny) loopPenalty += 180;
       }
 
-      int score = (reachesTail ? 5000 : 0)
-                + ((freeCells >= len) ? (1200 - distToApple * 22 + freeCells) : (freeCells * 20 - distToApple * 5))
-                - loopPenalty
-                + random(0, 8);
+      int straightBonus = (d == lastDir) ? 15 : 0;
+
+      int score = (reachesTail ? 10000 : 0)
+                + ((freeCells >= len) ? 3000 : (freeCells * 40))
+                + ((pathDist < 900) ? (1500 - pathDist * 25) : 0)
+                + straightBonus
+                - loopPenalty;
 
       if (score > bestScore) { bestScore = score; bestD = d; }
     }
 
     stepsSinceApple++;
-    if (bestD < 0 || stepsSinceApple > 240) {
+    if (bestD < 0 || stepsSinceApple > 260) {
       init = false;
       saverRoundFinished = true;
       return;
     }
 
+    lastDir = bestD;
     int nx = sx[0] + dx[bestD], ny = sy[0] + dy[bestD];
     histX[histIdx] = nx;
     histY[histIdx] = ny;
-    histIdx = (histIdx + 1) % 10;
+    histIdx = (histIdx + 1) & 7;
 
     if (nx == ax && ny == ay) {
       len++;
@@ -9022,7 +9211,6 @@ void runColorSaverSnake(bool forceReset) {
     else display.fillRoundRect(sx[i] * 8 + 1, sy[i] * 8 + 1, 6, 6, 2, C_GREEN);
   }
 }
-
 // -------------------------------------------------------------------------
 // 4. ФРУКТОВЫЙ НИНДЗЯ (КРУПНЫЕ СОЧНЫЕ ФРУКТЫ И ВЗМАХИ КЛИНКА НА ВЕСЬ ЭКРАН)
 // -------------------------------------------------------------------------
@@ -9038,7 +9226,7 @@ void runColorSaverFruitNinja(bool forceReset) {
   static FruitItem fruits[5];
   static int slicedCount = 0, roundNum = 1;
   static float slashX1 = 0, slashY1 = 0, slashX2 = 0, slashY2 = 0;
-  static uint32_t slashUntil = 0, spawnTimer = 0, winPauseUntil = 0;
+  static uint32_t slashUntil = 0, spawnTimer = 0, winPauseUntil = 0, roundStartTime = 0;
   static bool init = false;
 
   if (forceReset) { init = false; winPauseUntil = 0; slashUntil = 0; }
@@ -9065,10 +9253,11 @@ void runColorSaverFruitNinja(bool forceReset) {
     memset(fruits, 0, sizeof(fruits));
     slicedCount = 0;
     spawnTimer = 0;
+    roundStartTime = millis();
     init = true;
   }
 
-  if (millis() - spawnTimer > 760UL) {
+  if (millis() - spawnTimer > 740UL) {
     spawnTimer = millis();
     int toLaunch = random(1, 3);
     for (int f = 0; f < 5 && toLaunch > 0; f++) {
@@ -9080,7 +9269,7 @@ void runColorSaverFruitNinja(bool forceReset) {
         fruits[f].x = random(48, 192);
         fruits[f].y = 246.0f;
         fruits[f].vx = (120.0f - fruits[f].x) * 0.022f + (random(-10, 11) / 10.0f);
-        fruits[f].vy = -11.6f - (random(0, 18) / 10.0f);
+        fruits[f].vy = -11.4f - (random(0, 16) / 10.0f);
         toLaunch--;
       }
     }
@@ -9095,14 +9284,14 @@ void runColorSaverFruitNinja(bool forceReset) {
     fruits[f].y += fruits[f].vy;
     fruits[f].vy += 0.36f;
 
-    if (!fruits[f].sliced && millis() >= slashUntil && fruits[f].vy > -2.5f && fruits[f].y < 168.0f && fruits[f].y > 38.0f) {
+    if (!fruits[f].sliced && millis() >= slashUntil && fruits[f].vy > -3.0f && fruits[f].y < 175.0f && fruits[f].y > 32.0f) {
       fruits[f].sliced = true;
       fruits[f].vy = -2.2f;
       slashX1 = fruits[f].x - 34.0f;
       slashY1 = fruits[f].y + 22.0f;
       slashX2 = fruits[f].x + 34.0f;
       slashY2 = fruits[f].y - 22.0f;
-      slashUntil = millis() + 135UL;
+      slashUntil = millis() + 130UL;
       slicedCount++;
     }
 
@@ -9147,22 +9336,23 @@ void runColorSaverFruitNinja(bool forceReset) {
   u8g2_for_adafruit_gfx.setCursor(192, 18);
   u8g2_for_adafruit_gfx.print(scBuf);
 
-  if (slicedCount >= 12) winPauseUntil = millis() + 1200UL;
+  if (slicedCount >= 12 || (millis() - roundStartTime > 17000UL)) {
+    slicedCount = 12;
+    winPauseUntil = millis() + 1200UL;
+  }
 }
 // =========================================================================
 // КОНЕЦ БЛОКА 23.2 ИЗ 25
 // =========================================================================
 
-// =========================================================================
-// НАЧАЛО БЛОКА 24.1 ИЗ 25: ИГРОВЫЕ СКРИНСЕЙВЕРЫ (УМНЫЙ ТЕТРИС И ПОНГ)
-// =========================================================================
+
 
 // =========================================================================
 // НАЧАЛО БЛОКА 24.1 ИЗ 25: ИГРОВЫЕ СКРИНСЕЙВЕРЫ (УМНЫЙ ТЕТРИС И ПОНГ)
 // =========================================================================
 
 // -------------------------------------------------------------------------
-// 5. УМНЫЙ ТЕТРИС (УЧЁТ РОВНОСТИ СТАКАНА И БЫСТРОЕ ПОЗИЦИОНИРОВАНИЕ)
+// 5. УМНЫЙ ТЕТРИС (УЧЁТ РОВНОСТИ СТАКАНА И ВЫСОТЫ ПОСАДКИ)
 // -------------------------------------------------------------------------
 const uint16_t TETRIS_SHAPES[7][4] PROGMEM = {
   {0x0F00, 0x2222, 0x00F0, 0x4444}, // I
@@ -9275,7 +9465,7 @@ void runColorSaverTetris(bool forceReset) {
           }
           if (c > 0) bumpiness += abs(colH[c] - colH[c - 1]);
         }
-        int score = fullLines * 140 - holes * 45 - aggH * 4 - bumpiness * 6 - maxH * 6;
+        int score = fullLines * 180 - holes * 55 - aggH * 4 - bumpiness * 8 - maxH * 6 - (18 - y) * 8;
         if (score > bestScore) { bestScore = score; targetRot = rot; targetX = x; }
       }
     }
@@ -9343,6 +9533,8 @@ void runColorSaverTetris(bool forceReset) {
     }
   }
 }
+
+
 // -------------------------------------------------------------------------
 // 6. ПОНГ (ДИНАМИЧНЫЙ МАТЧ ДО 5 ОЧКОВ С БЫСТРЫМ ТЕМПОМ)
 // -------------------------------------------------------------------------
@@ -9744,9 +9936,9 @@ void runColorSaverMario(bool forceReset) {
 // =========================================================================
 struct EnemyTank {
   float x, y;
-  uint8_t dir; // 0=вверх, 1=вправо, 2=вниз, 3=влево
+  uint8_t dir;
   uint8_t hp;
-  uint8_t type; // 0=обычный, 1=быстрый, 2=бронированный
+  uint8_t type;
   bool alive;
 };
 
@@ -9807,11 +9999,11 @@ void runColorSaverTanks(bool forceReset) {
   static uint8_t grid[12][13];
   static float pX = 63.0f, pY = 216.0f;
   static uint8_t pDir = 0, evadeDir = 0;
-  static int evadeTimer = 0;
+  static int evadeTimer = 0, stuckFrames = 0;
   static EnemyTank enemies[4];
   static TankBullet bullets[8];
   static int level = 1, enemiesLeftToSpawn = 4;
-  static uint32_t stagePauseUntil = 0, lastSpawn = 0, lastShot = 0;
+  static uint32_t stagePauseUntil = 0, lastSpawn = 0, lastShot = 0, stageStartTime = 0;
   static bool init = false;
 
   if (forceReset) { init = false; stagePauseUntil = 0; }
@@ -9863,9 +10055,11 @@ void runColorSaverTanks(bool forceReset) {
 
     pX = 63.0f; pY = 216.0f; pDir = 0;
     evadeTimer = 0;
+    stuckFrames = 0;
     enemiesLeftToSpawn = 4 + (level % 3);
     lastSpawn = 0;
     lastShot = 0;
+    stageStartTime = millis();
     init = true;
   }
 
@@ -9889,8 +10083,8 @@ void runColorSaverTanks(bool forceReset) {
     }
   }
 
-  if (enemiesLeftToSpawn == 0 && activeEnemies == 0) {
-    stagePauseUntil = millis() + 1300UL;
+  if ((enemiesLeftToSpawn == 0 && activeEnemies == 0) || (millis() - stageStartTime > 28000UL)) {
+    stagePauseUntil = millis() + 1200UL;
     return;
   }
 
@@ -9928,17 +10122,20 @@ void runColorSaverTanks(bool forceReset) {
     float ny = pY + dy[pDir] * 2.3f;
     if (!tankMapBlocked(grid, nx, ny)) {
       pX = nx; pY = ny;
+      stuckFrames = 0;
     } else {
+      stuckFrames++;
       int aheadC = constrain((int)((pX + dx[pDir] * 14.0f) / 18.0f), 0, 12);
       int aheadR = constrain((int)((pY + dy[pDir] * 14.0f - 24.0f) / 18.0f), 0, 11);
       uint8_t aheadCell = grid[aheadR][aheadC];
       bool isOwnWall = (aheadR >= 10 && aheadC >= 5 && aheadC <= 7);
-      if (aheadCell != 1 || isOwnWall) {
+      if (aheadCell != 1 || isOwnWall || stuckFrames > 14) {
         uint8_t try1 = (pX < 120.0f) ? 1 : 3;
         if (pDir == 1 || pDir == 3) try1 = (pY > 120.0f) ? 0 : 2;
         if (!tankMapBlocked(grid, pX + dx[try1] * 6.0f, pY + dy[try1] * 6.0f)) evadeDir = try1;
         else evadeDir = (pDir + (random(0, 2) ? 1 : 3)) & 3;
-        evadeTimer = 28;
+        evadeTimer = 30;
+        stuckFrames = 0;
       }
     }
 
@@ -9960,6 +10157,7 @@ void runColorSaverTanks(bool forceReset) {
 // =========================================================================
 // КОНЕЦ БЛОКА 24.3А ИЗ 25
 // =========================================================================
+
 // =========================================================================
 // НАЧАЛО БЛОКА 24.3Б ИЗ 25: ТАНЧИКИ (ОКОНЧАНИЕ) И ДИСПЕТЧЕР СКРИНСЕЙВЕРОВ
 // =========================================================================
@@ -10095,11 +10293,9 @@ void drawColorScreensaverPage() {
   if (saverRoundFinished) {
     saverRoundFinished = false;
     activeSaverId = getNextUniqueSaver(TOTAL_GAME_SAVERS);
-    int sid = activeSaverId % TOTAL_GAME_SAVERS;
-    if (sid == 4)      playTetrisMelody();
-    else if (sid == 6) playMarioMelody();
-    else               playHappySound();
   }
+
+ 
 
   bool doReset = saverNeedReset;
   saverNeedReset = false;
@@ -10578,8 +10774,13 @@ const char WEB_TAIL[] PROGMEM = R"rawliteral(<!-- ВКЛАДКА 2: НАСТРО
   <div class="row"><input id="wifiPassIn" type="text" placeholder="Пароль от Wi-Fi"></div>
   <button class="accent" style="width:100%" onclick="saveWifi()">Сохранить Wi-Fi и перезагрузить</button>
   <div id="wifiStatus" class="st-txt"></div>
-  <button class="danger" style="width:100%;margin-top:8px" onclick="resetWifi()">Сбросить Wi-Fi</button></div>
+    <button class="danger" style="width:100%;margin-top:8px" onclick="resetWifi()">Сбросить Wi-Fi</button></div>
+  <div class="card"><div class="title">Обновление прошивки (OTA)</div>
+  <div class="row"><input type="file" id="otaFile" accept=".bin"></div>
+  <button class="purp" style="width:100%" onclick="uploadOta()">Загрузить и обновить (.bin)</button>
+  <div id="otaStatus" class="st-txt"></div></div>
 </div>
+
 
 <script>
 function openTab(i,el){document.querySelectorAll('.tab').forEach(x=>x.classList.remove('act'));document.querySelectorAll('.sec').forEach(x=>x.classList.remove('act'));el.classList.add('act');document.getElementById('tab'+i).classList.add('act');}
@@ -10596,6 +10797,8 @@ async function saveKey(){let k=document.getElementById('apikey').value.trim();le
 async function scanWifi(){let sel=document.getElementById('wifiScanSel');document.getElementById('wifiStatus').innerText='Сканирую сети...';try{let r=await(await fetch('/scanwifi?t='+Date.now(),{cache:'no-store'})).text();sel.innerHTML=r;document.getElementById('wifiStatus').innerText='Выберите сеть из списка';}catch(e){document.getElementById('wifiStatus').innerText='Ошибка поиска';}}
 async function saveWifi(){let s=document.getElementById('wifiSsidIn').value.trim();let p=document.getElementById('wifiPassIn').value;if(!s)return;document.getElementById('wifiStatus').innerText='Сохранено! Перезагрузка...';try{await fetch('/savewifi?ssid='+encodeURIComponent(s)+'&pass='+encodeURIComponent(p),{cache:'no-store'});}catch(e){}}
 function resetWifi(){if(confirm('Сбросить Wi-Fi?'))fetch('/cmd?resetwifi=1',{cache:'no-store'});}
+function uploadOta(){let f=document.getElementById('otaFile').files[0];if(!f){alert('Выберите .bin!');return;}let st=document.getElementById('otaStatus');let fd=new FormData();fd.append('update',f);let xhr=new XMLHttpRequest();xhr.upload.onprogress=e=>{if(e.lengthComputable)st.innerText='Загрузка: '+Math.round(e.loaded*100/e.total)+'%';};xhr.onload=()=>{st.innerText=xhr.responseText;};xhr.onerror=()=>{st.innerText='Ошибка сети';};xhr.open('POST','/update',true);xhr.send(fd);}
+
 window.onload=async()=>{document.getElementById('prov').value=')rawliteral";
 
 void handleAppPage() {
@@ -10868,8 +11071,34 @@ void setupWebServerRoutes() {
   server.on("/savecity", HTTP_GET, handleSaveCity);
   server.on("/scanwifi", HTTP_GET, handleScanWifi);
   server.on("/savewifi", HTTP_GET, handleSaveWifi);
+  server.on("/update", HTTP_POST, []() {
+    server.sendHeader("Connection", "close");
+    bool ok = !Update.hasError();
+    server.send(200, "text/plain; charset=utf-8", ok ? "Успешно! Перезагрузка..." : "Ошибка OTA");
+    delay(600);
+    if (ok) ESP.restart();
+  }, []() {
+    HTTPUpload& upload = server.upload();
+    if (upload.status == UPLOAD_FILE_START) {
+      clearSoundQueue();
+      display.fillScreen(C_BG);
+      display.setFont(NULL);
+      display.setTextSize(2);
+      display.setTextColor(C_YELLOW, C_BG);
+      display.setCursor(32, 112);
+      display.print("OTA UPDATE...");
+      display.setTextSize(1);
+      pushFrame();
+      Update.begin(UPDATE_SIZE_UNKNOWN);
+    } else if (upload.status == UPLOAD_FILE_WRITE) {
+      Update.write(upload.buf, upload.currentSize);
+    } else if (upload.status == UPLOAD_FILE_END) {
+      Update.end(true);
+    }
+  });
   server.begin();
 }
+
 // =========================================================================
 // КОНЕЦ БЛОКА 25.3 ИЗ 25
 // =========================================================================
