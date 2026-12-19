@@ -204,19 +204,26 @@ const unsigned char magic_icons[9][8] PROGMEM = {
 // =========================================================================
 
 // =========================================================================
-// НАЧАЛО БЛОКА 3 ИЗ 25: МНОГОПОТОЧНЫЙ I2S-ПЛЕЕР (20 СТАНЦИЙ + УСИЛИТЕЛЬ x4)
+// НАЧАЛО БЛОКА 3 ИЗ 25: МНОГОПОТОЧНЫЙ I2S-ПЛЕЕР (20 ПРЯМЫХ HTTP MP3-ВОЛН)
 // =========================================================================
 bool soundMuted = false;
 volatile bool pendingRadioStart = false;
 volatile bool pendingRadioStop = false;
 TaskHandle_t radioAudioTaskHandle = nullptr;
+portMUX_TYPE radioMux = portMUX_INITIALIZER_UNLOCKED;
 
-// Цифровое усиление аудиопотока x4 (+12 дБ) с мягкой защитой от клиппинга
+void setSafeStreamTitle(const String& title) {
+  portENTER_CRITICAL(&radioMux);
+  radioStreamTitle = title;
+  portEXIT_CRITICAL(&radioMux);
+}
+
+// Цифровое усиление аудиопотока x3 (+9.5 дБ) с защитой от клиппинга и просадок
 void audio_process_i2s(int16_t* outBuff, int32_t validSamples, bool *continueI2S) {
   *continueI2S = true;
   if (outBuff == nullptr || validSamples <= 0) return;
   for (int32_t i = 0; i < validSamples * 2; i++) {
-    int32_t s = (int32_t)outBuff[i] * 4;
+    int32_t s = (int32_t)outBuff[i] * 3;
     if (s > 32767) s = 32767;
     else if (s < -32768) s = -32768;
     outBuff[i] = (int16_t)s;
@@ -225,54 +232,57 @@ void audio_process_i2s(int16_t* outBuff, int32_t validSamples, bool *continueI2S
 
 void audio_showstreamtitle(const char *info) {
   if (info && strlen(info) > 0) {
-    radioStreamTitle = String(info);
-    radioStreamTitle.trim();
+    String t = String(info);
+    t.trim();
+    if (t.length() > 64) t = t.substring(0, 64);
+    setSafeStreamTitle(t);
   }
 }
 
 void audio_info(const char *info) {
   if (!info) return;
   String s = String(info);
-  if (s.indexOf("failed") >= 0 || s.indexOf("refused") >= 0 || s.indexOf("timeout") >= 0 || s.indexOf("404") >= 0 || s.indexOf("403") >= 0 || s.indexOf("400") >= 0) {
-    radioStreamTitle = "Ошибка: " + s.substring(0, 22);
+  if (s.indexOf("failed") >= 0 || s.indexOf("refused") >= 0 || s.indexOf("timeout") >= 0 ||
+      s.indexOf("404") >= 0 || s.indexOf("403") >= 0 || s.indexOf("400") >= 0) {
+    setSafeStreamTitle("Ошибка потока");
     isRadioPlaying = false;
-  } else if (s.indexOf("BitRate") >= 0 && radioStreamTitle.startsWith("Подключ")) {
-    radioStreamTitle = "В эфире (MP3 поток)";
+  } else if (s.indexOf("BitRate") >= 0) {
+    setSafeStreamTitle("В эфире (MP3)");
   }
 }
 
 void applyAudioBoostSettings() {
   if (audioPtr == nullptr) return;
-  audioPtr->forceMono(true);       // Сложение каналов L+R для максимальной плотности звука
-  audioPtr->setTone(6, 4, 4);      // Эквалайзер: +6 дБ Бас, +4 дБ СЧ, +4 дБ ВЧ
+  audioPtr->forceMono(true);
+  audioPtr->setTone(4, 2, 3);
   audioPtr->setVolume(constrain(radioVolume, 0, 21));
 }
 
-// Прямые рабочие HTTP MP3-потоки для всех 20 станций (с защитой от автопарсинга ссылок)
+// Прямые HTTP MP3-потоки без SSL-редиректов (с защитой от автопарсинга ссылок)
 String getRadioStationUrl(int idx) {
   String h = "http"; h += "://";
   String d = ".";
   switch (idx) {
-    case 0:  return h + "ep128" + d + "hostingradio" + d + "ru:8030/ep128";                          // 0: Европа Плюс
-    case 1:  return h + "rusradio" + d + "hostingradio" + d + "ru/rusradio128" + d + "mp3";             // 1: Русское Радио
-    case 2:  return h + "srv21" + d + "gpmradio" + d + "ru:8000/stream/air/mp3/128/100";                // 2: Авторадио
+    case 0:  return h + "ep128" + d + "streamr" + d + "ru";                                          // 0: Европа Плюс
+    case 1:  return h + "rusradio" + d + "hostingradio" + d + "ru/rusradio128" + d + "mp3";          // 1: Русское Радио
+    case 2:  return h + "ic7" + d + "101" + d + "ru:8000/v3_1";                                      // 2: Авторадио
     case 3:  return h + "retroserver" + d + "streamr" + d + "ru:8043/retro128";                      // 3: Ретро FM
     case 4:  return h + "dorognoe" + d + "hostingradio" + d + "ru:8000/dorognoe";                    // 4: Дорожное Радио
-    case 5:  return h + "radiorecord" + d + "hostingradio" + d + "ru/rr_main96" + d + "aacp";        // 5: Радио Рекорд
+    case 5:  return h + "radio-srv1" + d + "11one" + d + "ru/record192k" + d + "mp3";                // 5: Радио Рекорд
     case 6:  return h + "dfm" + d + "hostingradio" + d + "ru/dfm128" + d + "mp3";                    // 6: DFM Dance
-    case 7:  return h + "srv21" + d + "gpmradio" + d + "ru:8000/stream/air/mp3/128/200";                // 7: Relax FM
-    case 8:  return h + "srv21" + d + "gpmradio" + d + "ru:8000/stream/air/mp3/128/199";                // 8: Детское Радио
-    case 9:  return h + "icecast-vgtrk" + d + "cdnvideo" + d + "ru/mayakfm_mp3_128kbps";             // 9: Радио Маяк
-    case 10: return h + "icecast-vgtrk" + d + "cdnvideo" + d + "ru/vestifm_mp3_128kbps";             // 10: Вести FM
-    case 11: return h + "online-1" + d + "gkvr" + d + "ru:8000/dacha_eka_128" + d + "mp3";           // 11: Радио Дача
+    case 7:  return h + "ic7" + d + "101" + d + "ru:8000/v12_1";                                     // 7: Relax FM
+    case 8:  return h + "zaycevfm" + d + "cdnvideo" + d + "ru/ZaycevFM_zaychata_256" + d + "mp3";    // 8: Детское Радио (Зайчата MP3)
+    case 9:  return h + "icecast" + d + "vgtrk" + d + "cdnvideo" + d + "ru/mayakfm_mp3_128kbps";     // 9: Радио Маяк
+    case 10: return h + "icecast" + d + "vgtrk" + d + "cdnvideo" + d + "ru/vestifm_mp3_128kbps";     // 10: Вести FM
+    case 11: return h + "listen2" + d + "vdfm" + d + "ru:8000/dacha";                                // 11: Радио Дача
     case 12: return h + "hitfm" + d + "hostingradio" + d + "ru:8000/hitfm128" + d + "mp3";           // 12: Хит FM
     case 13: return h + "radio7" + d + "hostingradio" + d + "ru:8040/radio7128" + d + "mp3";         // 13: Радио 7
     case 14: return h + "montecarlo" + d + "hostingradio" + d + "ru:8000/montecarlo128" + d + "mp3"; // 14: Монте-Карло
     case 15: return h + "maximum" + d + "hostingradio" + d + "ru:8000/maximum128" + d + "mp3";       // 15: MAXIMUM
     case 16: return h + "novoe" + d + "hostingradio" + d + "ru:8000/novoe128" + d + "mp3";           // 16: Новое Радио
     case 17: return h + "studio21" + d + "hostingradio" + d + "ru:8000/studio21_128" + d + "mp3";    // 17: Studio 21
-    case 18: return h + "icecast-vgtrk" + d + "cdnvideo" + d + "ru/rrzonam_mp3_128kbps";             // 18: Радио России
-    default: return h + "icecast-vgtrk" + d + "cdnvideo" + d + "ru/kulturafm_mp3_128kbps";           // 19: Культура FM
+    case 18: return h + "icecast" + d + "vgtrk" + d + "cdnvideo" + d + "ru/rrzonam_mp3_128kbps";     // 18: Радио России
+    default: return h + "icecast" + d + "vgtrk" + d + "cdnvideo" + d + "ru/kulturafm_mp3_128kbps";   // 19: Культура FM
   }
 }
 
@@ -285,14 +295,18 @@ void radioAudioTask(void* param) {
       if (audioPtr != nullptr) {
         audioPtr->stopSong();
       }
-      radioStreamTitle = "Эфир на паузе";
+      setSafeStreamTitle("Эфир на паузе");
+      vTaskDelay(pdMS_TO_TICKS(50));
     }
 
     if (pendingRadioStart) {
       pendingRadioStart = false;
+      isRadioPlaying = false;
+
       if (isOfflineMode || WiFi.status() != WL_CONNECTED) {
-        radioStreamTitle = "Нет Wi-Fi для радио";
-        isRadioPlaying = false;
+        setSafeStreamTitle("Нет Wi-Fi для радио");
+      } else if (ESP.getMaxAllocHeap() < 24000) {
+        setSafeStreamTitle("Мало RAM: " + String(ESP.getMaxAllocHeap() / 1024) + "K");
       } else {
         if (audioPtr == nullptr) {
           audioPtr = new Audio();
@@ -301,19 +315,19 @@ void radioAudioTask(void* param) {
           }
         }
         if (audioPtr == nullptr) {
-          radioStreamTitle = "Не хватило RAM";
-          isRadioPlaying = false;
+          setSafeStreamTitle("Ошибка памяти I2S");
         } else {
           audioPtr->stopSong();
-          vTaskDelay(pdMS_TO_TICKS(20));
+          vTaskDelay(pdMS_TO_TICKS(80));
           applyAudioBoostSettings();
           String url = getRadioStationUrl(currentRadioIndex);
-          radioStreamTitle = "Подключение к эфиру...";
-          isRadioPlaying = true;
+          setSafeStreamTitle("Подключение...");
           bool ok = audioPtr->connecttohost(url.c_str());
-          if (!ok) {
+          if (ok) {
+            isRadioPlaying = true;
+          } else {
             isRadioPlaying = false;
-            radioStreamTitle = "Станция недоступна";
+            setSafeStreamTitle("Станция недоступна");
           }
         }
       }
@@ -321,15 +335,15 @@ void radioAudioTask(void* param) {
 
     if (isRadioPlaying && audioPtr != nullptr) {
       audioPtr->loop();
-      vTaskDelay(1);
+      vTaskDelay(pdMS_TO_TICKS(2));
     } else {
-      vTaskDelay(pdMS_TO_TICKS(15));
+      vTaskDelay(pdMS_TO_TICKS(20));
     }
   }
 }
 
 void initI2SNoteDriver() {
-  if (radioVolume < 18) radioVolume = 19; // Повышенная стартовая громкость по умолчанию
+  if (radioVolume < 18) radioVolume = 19;
   if (audioPtr == nullptr) {
     audioPtr = new Audio();
     if (audioPtr != nullptr) {
@@ -341,11 +355,11 @@ void initI2SNoteDriver() {
     xTaskCreatePinnedToCore(
       radioAudioTask,
       "RadioI2S",
-      8192,
+      16384,
       nullptr,
-      3,
+      2,
       &radioAudioTaskHandle,
-      0
+      1
     );
   }
 }
@@ -377,7 +391,7 @@ void setRadioVolume(int vol) {
 
 void startWebRadio(int idx) {
   if (idx >= 0 && idx < TOTAL_RADIO_STATIONS) currentRadioIndex = idx;
-  radioStreamTitle = "Подключение...";
+  setSafeStreamTitle("Подключение...");
   pendingRadioStop = false;
   pendingRadioStart = true;
 }
@@ -418,7 +432,6 @@ void playRandomMelody()  {}
 // =========================================================================
 // КОНЕЦ БЛОКА 3 ИЗ 25
 // =========================================================================
-
 
 // =========================================================================
 // НАЧАЛО БЛОКА 4 ИЗ 25: 10 ХАРАКТЕРОВ (100 ГЛАЗ/МОРДОЧЕК) И 23 ЭКРАНА
