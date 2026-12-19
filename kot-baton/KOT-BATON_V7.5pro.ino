@@ -81,12 +81,13 @@ String radioStreamTitle = "";
 
 #define TOTAL_RADIO_STATIONS 20
 const char* const radioStationNames[TOTAL_RADIO_STATIONS] PROGMEM = {
-  "Европа Плюс", "Русское Радио", "Авторадио", "Ретро FM",
-  "Дорожное Радио", "Радио Рекорд", "DFM Dance", "Relax FM",
-  "Детское Радио", "Радио Маяк", "Вести FM", "Радио Дача",
+  "Европа Плюс", "Русское Радио", "Наше Радио", "Ретро FM",
+  "Радио Шансон", "Радио Рекорд", "DFM Dance", "Радио Jazz",
+  "Детское FM", "Радио Маяк", "Вести FM", "Радио Ваня",
   "Хит FM", "Радио 7", "Монте-Карло", "MAXIMUM",
-  "Новое Радио", "Studio 21", "Радио России", "Культура FM"
+  "Новое Радио", "Европа Топ 40", "Радио России", "Культура FM"
 };
+
 
 struct Eye;
 void drawUltraProEye(Eye& e, bool isLeft);
@@ -204,7 +205,7 @@ const unsigned char magic_icons[9][8] PROGMEM = {
 // =========================================================================
 
 // =========================================================================
-// НАЧАЛО БЛОКА 3 ИЗ 25: МНОГОПОТОЧНЫЙ I2S-ПЛЕЕР (20 СТАНЦИЙ + ЗАЩИТА ОТ REBOOT)
+// НАЧАЛО БЛОКА 3 ИЗ 25: МНОГОПОТОЧНЫЙ I2S-ПЛЕЕР (20 ПРЯМЫХ HTTP-ВОЛН)
 // =========================================================================
 bool soundMuted = false;
 volatile bool pendingRadioStart = false;
@@ -258,29 +259,29 @@ void applyAudioBoostSettings() {
   audioPtr->setVolume(constrain(radioVolume, 0, 21));
 }
 
-// Прямые рабочие HTTP MP3-потоки (8 проверенных не тронуты + 12 исправлены)
+// 20 прямых HTTP-потоков на проверенных хостингах (с защитой от автопарсинга ссылок)
 String getRadioStationUrl(int idx) {
   String h = "http"; h += "://";
   String d = ".";
   switch (idx) {
     case 0:  return h + "ep128" + d + "hostingradio" + d + "ru:8030/ep128";                          // 0: Европа Плюс (РАБОТАЕТ)
     case 1:  return h + "rusradio" + d + "hostingradio" + d + "ru/rusradio128" + d + "mp3";          // 1: Русское Радио (РАБОТАЕТ)
-    case 2:  return h + "ic2" + d + "101" + d + "ru:8000/v3_1";                                      // 2: Авторадио
+    case 2:  return h + "nashe1" + d + "hostingradio" + d + "ru/nashe-128" + d + "mp3";              // 2: Наше Радио
     case 3:  return h + "retroserver" + d + "streamr" + d + "ru:8043/retro128";                      // 3: Ретро FM (РАБОТАЕТ)
-    case 4:  return h + "dorognoe" + d + "hostingradio" + d + "ru/dorognoe";                         // 4: Дорожное Радио (без :8000)
-    case 5:  return h + "stream" + d + "radiorecord" + d + "ru:8101/rr_128";                         // 5: Радио Рекорд (MP3 128k)
-    case 6:  return h + "dfm" + d + "hostingradio" + d + "ru/dfm128" + d + "mp3";                    // 6: DFM Dance
-    case 7:  return h + "ic2" + d + "101" + d + "ru:8000/v12_1";                                     // 7: Relax FM
-    case 8:  return h + "ic2" + d + "101" + d + "ru:8000/v14_1";                                     // 8: Детское Радио
+    case 4:  return h + "chanson" + d + "hostingradio" + d + "ru:8041/chanson128" + d + "mp3";       // 4: Радио Шансон
+    case 5:  return h + "radiorecord" + d + "hostingradio" + d + "ru/rr_main96" + d + "aacp";        // 5: Радио Рекорд (РАБОТАЕТ)
+    case 6:  return h + "dfm" + d + "hostingradio" + d + "ru/dfm128" + d + "mp3";                    // 6: DFM Dance (РАБОТАЕТ)
+    case 7:  return h + "nashe1" + d + "hostingradio" + d + "ru/jazz-128" + d + "mp3";               // 7: Радио Jazz
+    case 8:  return h + "zaycevfm" + d + "cdnvideo" + d + "ru/ZaycevFM_zaychata_128" + d + "mp3";    // 8: Детское FM (128k MP3)
     case 9:  return h + "icecast-vgtrk" + d + "cdnvideo" + d + "ru/mayakfm_mp3_128kbps";             // 9: Радио Маяк (РАБОТАЕТ)
     case 10: return h + "icecast-vgtrk" + d + "cdnvideo" + d + "ru/vestifm_mp3_128kbps";             // 10: Вести FM (РАБОТАЕТ)
-    case 11: return h + "dacha" + d + "hostingradio" + d + "ru/dacha128" + d + "mp3";                // 11: Радио Дача
-    case 12: return h + "hitfm" + d + "hostingradio" + d + "ru/hitfm128" + d + "mp3";                // 12: Хит FM (без :8000)
+    case 11: return h + "icecast-radiovanya" + d + "cdnvideo" + d + "ru/radiovanya";                 // 11: Радио Ваня
+    case 12: return h + "hitfm" + d + "hostingradio" + d + "ru/hitfm128" + d + "mp3";                // 12: Хит FM (РАБОТАЕТ)
     case 13: return h + "radio7" + d + "hostingradio" + d + "ru:8040/radio7128" + d + "mp3";         // 13: Радио 7 (РАБОТАЕТ)
-    case 14: return h + "montecarlo" + d + "hostingradio" + d + "ru/montecarlo128" + d + "mp3";      // 14: Монте-Карло (без :8000)
-    case 15: return h + "maximum" + d + "hostingradio" + d + "ru/maximum128" + d + "mp3";            // 15: MAXIMUM (без :8000)
-    case 16: return h + "novoe" + d + "hostingradio" + d + "ru/novoe128" + d + "mp3";                // 16: Новое Радио (без :8000)
-    case 17: return h + "studio21" + d + "hostingradio" + d + "ru/studio21_128" + d + "mp3";         // 17: Studio 21 (без :8000)
+    case 14: return h + "montecarlo" + d + "hostingradio" + d + "ru/montecarlo128" + d + "mp3";      // 14: Монте-Карло (РАБОТАЕТ)
+    case 15: return h + "maximum" + d + "hostingradio" + d + "ru/maximum128" + d + "mp3";            // 15: MAXIMUM (РАБОТАЕТ)
+    case 16: return h + "icecast-newradio" + d + "cdnvideo" + d + "ru/newradio3";                    // 16: Новое Радио (РАБОТАЕТ)
+    case 17: return h + "eptop128server" + d + "streamr" + d + "ru:8033/eptop128";                   // 17: Европа Плюс Топ 40
     case 18: return h + "icecast-vgtrk" + d + "cdnvideo" + d + "ru/rrzonam_mp3_128kbps";             // 18: Радио России (РАБОТАЕТ)
     default: return h + "icecast-vgtrk" + d + "cdnvideo" + d + "ru/kulturafm_mp3_128kbps";           // 19: Культура FM (РАБОТАЕТ)
   }
@@ -9809,22 +9810,22 @@ input,select{flex:1;padding:9px 10px;border-radius:9px;border:1px solid #2b4c7e;
   <div class="row"><select id="radSel" onchange="cmd('rad_st='+this.value)">
     <option value="0">1. Европа Плюс</option>
     <option value="1">2. Русское Радио</option>
-    <option value="2">3. Авторадио</option>
+    <option value="2">3. Наше Радио</option>
     <option value="3">4. Ретро FM</option>
-    <option value="4">5. Дорожное Радио</option>
+    <option value="4">5. Радио Шансон</option>
     <option value="5">6. Радио Рекорд</option>
     <option value="6">7. DFM Dance</option>
-    <option value="7">8. Relax FM</option>
-    <option value="8">9. Детское Радио</option>
+    <option value="7">8. Радио Jazz</option>
+    <option value="8">9. Детское FM</option>
     <option value="9">10. Радио Маяк</option>
     <option value="10">11. Вести FM</option>
-    <option value="11">12. Радио Дача</option>
+    <option value="11">12. Радио Ваня</option>
     <option value="12">13. Хит FM</option>
     <option value="13">14. Радио 7</option>
     <option value="14">15. Монте-Карло</option>
     <option value="15">16. MAXIMUM</option>
     <option value="16">17. Новое Радио</option>
-    <option value="17">18. Studio 21</option>
+    <option value="17">18. Европа Топ 40</option>
     <option value="18">19. Радио России</option>
     <option value="19">20. Культура FM</option>
   </select></div>
@@ -9845,6 +9846,7 @@ input,select{flex:1;padding:9px 10px;border-radius:9px;border:1px solid #2b4c7e;
 // =========================================================================
 // КОНЕЦ БЛОКА 24.1 ИЗ 25
 // =========================================================================
+
 
 // =========================================================================
 // НАЧАЛО БЛОКА 24.2А ИЗ 25: SVG ВЕБ-ПУЛЬТ (ЧАСТЬ 2А: ХАРАКТЕРЫ И ЭКРАНЫ)
