@@ -1,8 +1,4 @@
 // =========================================================================
-//ПРОЕКТ: Умный настольный робот-помощник «Кот-Батон» (KOT-BATON V7.5+ PRO)
-// =========================================================================
-// ЖЕЛЕЗО: ESP32-WROOM-32 + Чёрный шилд + ST7735 160x128 (1.8") + MAX98357
-// =========================================================================
 // НАЧАЛО БЛОКА 1 ИЗ 25: БИБЛИОТЕКИ, ПИНЫ, ПАЛИТРА И ПРОТОТИПЫ ФУНКЦИЙ
 // =========================================================================
 #include <WiFi.h>
@@ -77,17 +73,19 @@ unsigned long lastAiCallTime = 0;
 bool isOfflineMode = false;
 extern String tzString;
 
-// Интернет-Радио (Экран 22)
+// Интернет-Радио (Экран 22 — 20 волн)
 volatile bool isRadioPlaying = false;
 int currentRadioIndex = 0;
-int radioVolume = 14;
+int radioVolume = 19;
 String radioStreamTitle = "";
 
-#define TOTAL_RADIO_STATIONS 12
+#define TOTAL_RADIO_STATIONS 20
 const char* const radioStationNames[TOTAL_RADIO_STATIONS] PROGMEM = {
   "Европа Плюс", "Русское Радио", "Авторадио", "Ретро FM",
   "Дорожное Радио", "Радио Рекорд", "DFM Dance", "Relax FM",
-  "Детское Радио", "Радио Маяк", "Вести FM", "Радио Дача"
+  "Детское Радио", "Радио Маяк", "Вести FM", "Радио Дача",
+  "Хит FM", "Радио 7", "Монте-Карло", "MAXIMUM",
+  "Новое Радио", "Studio 21", "Радио России", "Культура FM"
 };
 
 struct Eye;
@@ -206,12 +204,24 @@ const unsigned char magic_icons[9][8] PROGMEM = {
 // =========================================================================
 
 // =========================================================================
-// НАЧАЛО БЛОКА 3 ИЗ 25: МНОГОПОТОЧНЫЙ I2S-ПЛЕЕР ДЛЯ ИНТЕРНЕТ-РАДИО (БЕЗ ХРУСТА)
+// НАЧАЛО БЛОКА 3 ИЗ 25: МНОГОПОТОЧНЫЙ I2S-ПЛЕЕР (20 СТАНЦИЙ + УСИЛИТЕЛЬ x4)
 // =========================================================================
 bool soundMuted = false;
 volatile bool pendingRadioStart = false;
 volatile bool pendingRadioStop = false;
 TaskHandle_t radioAudioTaskHandle = nullptr;
+
+// Цифровое усиление аудиопотока x4 (+12 дБ) с мягкой защитой от клиппинга
+void audio_process_i2s(int16_t* outBuff, int32_t validSamples, bool *continueI2S) {
+  *continueI2S = true;
+  if (outBuff == nullptr || validSamples <= 0) return;
+  for (int32_t i = 0; i < validSamples * 2; i++) {
+    int32_t s = (int32_t)outBuff[i] * 4;
+    if (s > 32767) s = 32767;
+    else if (s < -32768) s = -32768;
+    outBuff[i] = (int16_t)s;
+  }
+}
 
 void audio_showstreamtitle(const char *info) {
   if (info && strlen(info) > 0) {
@@ -223,11 +233,46 @@ void audio_showstreamtitle(const char *info) {
 void audio_info(const char *info) {
   if (!info) return;
   String s = String(info);
-  if (s.indexOf("failed") >= 0 || s.indexOf("refused") >= 0 || s.indexOf("timeout") >= 0 || s.indexOf("404") >= 0 || s.indexOf("403") >= 0) {
+  if (s.indexOf("failed") >= 0 || s.indexOf("refused") >= 0 || s.indexOf("timeout") >= 0 || s.indexOf("404") >= 0 || s.indexOf("403") >= 0 || s.indexOf("400") >= 0) {
     radioStreamTitle = "Ошибка: " + s.substring(0, 22);
     isRadioPlaying = false;
   } else if (s.indexOf("BitRate") >= 0 && radioStreamTitle.startsWith("Подключ")) {
     radioStreamTitle = "В эфире (MP3 поток)";
+  }
+}
+
+void applyAudioBoostSettings() {
+  if (audioPtr == nullptr) return;
+  audioPtr->forceMono(true);       // Сложение каналов L+R для максимальной плотности звука
+  audioPtr->setTone(6, 4, 4);      // Эквалайзер: +6 дБ Бас, +4 дБ СЧ, +4 дБ ВЧ
+  audioPtr->setVolume(constrain(radioVolume, 0, 21));
+}
+
+// Прямые рабочие HTTP MP3-потоки для всех 20 станций (с защитой от автопарсинга ссылок)
+String getRadioStationUrl(int idx) {
+  String h = "http"; h += "://";
+  String d = ".";
+  switch (idx) {
+    case 0:  return h + "ep128" + d + "hostingradio" + d + "ru:8030/ep128";                          // 0: Европа Плюс
+    case 1:  return h + "rusradio" + d + "hostingradio" + d + "ru/rusradio128" + d + "mp3";             // 1: Русское Радио
+    case 2:  return h + "srv21" + d + "gpmradio" + d + "ru:8000/stream/air/mp3/128/100";                // 2: Авторадио
+    case 3:  return h + "retroserver" + d + "streamr" + d + "ru:8043/retro128";                      // 3: Ретро FM
+    case 4:  return h + "dorognoe" + d + "hostingradio" + d + "ru:8000/dorognoe";                    // 4: Дорожное Радио
+    case 5:  return h + "radiorecord" + d + "hostingradio" + d + "ru/rr_main96" + d + "aacp";        // 5: Радио Рекорд
+    case 6:  return h + "dfm" + d + "hostingradio" + d + "ru/dfm128" + d + "mp3";                    // 6: DFM Dance
+    case 7:  return h + "srv21" + d + "gpmradio" + d + "ru:8000/stream/air/mp3/128/200";                // 7: Relax FM
+    case 8:  return h + "srv21" + d + "gpmradio" + d + "ru:8000/stream/air/mp3/128/199";                // 8: Детское Радио
+    case 9:  return h + "icecast-vgtrk" + d + "cdnvideo" + d + "ru/mayakfm_mp3_128kbps";             // 9: Радио Маяк
+    case 10: return h + "icecast-vgtrk" + d + "cdnvideo" + d + "ru/vestifm_mp3_128kbps";             // 10: Вести FM
+    case 11: return h + "online-1" + d + "gkvr" + d + "ru:8000/dacha_eka_128" + d + "mp3";           // 11: Радио Дача
+    case 12: return h + "hitfm" + d + "hostingradio" + d + "ru:8000/hitfm128" + d + "mp3";           // 12: Хит FM
+    case 13: return h + "radio7" + d + "hostingradio" + d + "ru:8040/radio7128" + d + "mp3";         // 13: Радио 7
+    case 14: return h + "montecarlo" + d + "hostingradio" + d + "ru:8000/montecarlo128" + d + "mp3"; // 14: Монте-Карло
+    case 15: return h + "maximum" + d + "hostingradio" + d + "ru:8000/maximum128" + d + "mp3";       // 15: MAXIMUM
+    case 16: return h + "novoe" + d + "hostingradio" + d + "ru:8000/novoe128" + d + "mp3";           // 16: Новое Радио
+    case 17: return h + "studio21" + d + "hostingradio" + d + "ru:8000/studio21_128" + d + "mp3";    // 17: Studio 21
+    case 18: return h + "icecast-vgtrk" + d + "cdnvideo" + d + "ru/rrzonam_mp3_128kbps";             // 18: Радио России
+    default: return h + "icecast-vgtrk" + d + "cdnvideo" + d + "ru/kulturafm_mp3_128kbps";           // 19: Культура FM
   }
 }
 
@@ -261,8 +306,7 @@ void radioAudioTask(void* param) {
         } else {
           audioPtr->stopSong();
           vTaskDelay(pdMS_TO_TICKS(20));
-          audioPtr->setVolume(radioVolume);
-          audioPtr->setTone(6, -3, 2); // Тёплый сочный звук: +6 дБ Бас, -3 дБ Середина, +2 дБ Верх
+          applyAudioBoostSettings();
           String url = getRadioStationUrl(currentRadioIndex);
           radioStreamTitle = "Подключение к эфиру...";
           isRadioPlaying = true;
@@ -285,12 +329,12 @@ void radioAudioTask(void* param) {
 }
 
 void initI2SNoteDriver() {
+  if (radioVolume < 18) radioVolume = 19; // Повышенная стартовая громкость по умолчанию
   if (audioPtr == nullptr) {
     audioPtr = new Audio();
     if (audioPtr != nullptr) {
       audioPtr->setPinout(I2S_BCLK, I2S_LRC, I2S_DOUT);
-      audioPtr->setVolume(radioVolume);
-      audioPtr->setTone(6, -3, 2);
+      applyAudioBoostSettings();
     }
   }
   if (radioAudioTaskHandle == nullptr) {
@@ -331,24 +375,6 @@ void setRadioVolume(int vol) {
   }
 }
 
-String getRadioStationUrl(int idx) {
-  String h = "http"; h += "://";
-  switch (idx) {
-    case 0:  return h + "ep128.hostingradio.ru:8030/ep128";              // Европа Плюс
-    case 1:  return h + "rusradio.hostingradio.ru/rusradio96.aacp";      // Русское Радио
-    case 2:  return h + "ic7.101.ru:8000/a199";                          // Авторадио
-    case 3:  return h + "retroserver.streamr.ru:8043/retro128";          // Ретро FM
-    case 4:  return h + "dorognoe.hostingradio.ru:8000/dorognoe";        // Дорожное Радио
-    case 5:  return h + "radiorecord.hostingradio.ru/rr_main96.aacp";     // Радио Рекорд
-    case 6:  return h + "dfm.hostingradio.ru/dfm96.aacp";                // DFM Dance
-    case 7:  return h + "ic7.101.ru:8000/a200";                          // Relax FM
-    case 8:  return h + "ic7.101.ru:8000/a199";                          // Детское Радио
-    case 9:  return h + "icecast-vgtrk.cdnvideo.ru/mayakfm_mp3_128kbps"; // Радио Маяк
-    case 10: return h + "icecast-vgtrk.cdnvideo.ru/vestifm_mp3_128kbps"; // Вести FM
-    default: return h + "listen.vdfm.ru:8000/dacha";                     // Радио Дача
-  }
-}
-
 void startWebRadio(int idx) {
   if (idx >= 0 && idx < TOTAL_RADIO_STATIONS) currentRadioIndex = idx;
   radioStreamTitle = "Подключение...";
@@ -363,12 +389,12 @@ void stopWebRadio() {
 
 void nextRadioStation() {
   currentRadioIndex = (currentRadioIndex + 1) % TOTAL_RADIO_STATIONS;
-  if (isRadioPlaying || pendingRadioStart) startWebRadio(currentRadioIndex);
+  startWebRadio(currentRadioIndex);
 }
 
 void prevRadioStation() {
   currentRadioIndex = (currentRadioIndex - 1 + TOTAL_RADIO_STATIONS) % TOTAL_RADIO_STATIONS;
-  if (isRadioPlaying || pendingRadioStart) startWebRadio(currentRadioIndex);
+  startWebRadio(currentRadioIndex);
 }
 
 void playHappySound()    {}
@@ -7507,172 +7533,331 @@ void drawBiome7_Lighthouse(uint8_t hour, uint8_t month, bool isRain, uint32_t ms
 // =========================================================================
 
 // =========================================================================
-// НАЧАЛО БЛОКА 22.6А ИЗ 25: ЖИВЫЕ ОТКРЫТКИ 16-BIT (БИОМ 8: ДЕРЕВНЯ)
+// НАЧАЛО БЛОКА 22.6А-1 ИЗ 25: БИОМ 8 (ДЕРЕВНЯ — СПРАЙТЫ И ПОСТРОЙКИ)
 // =========================================================================
-const uint8_t spr_cow[2][16][24] PROGMEM = {
+const uint8_t spr_cow[2][15][24] PROGMEM = {
   {
-    {0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0},
-    {0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,0,1,1,0,0},
-    {0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,2,2,1,2,2,1,0},
-    {0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,2,1,2,2,1,1,0},
-    {0,0,0,0,1,1,1,1,1,1,1,1,1,1,1,1,2,2,2,2,14,14,1,0},
-    {0,0,0,1,2,2,2,4,4,4,2,2,2,2,2,2,2,2,2,2,14,14,1,0},
-    {0,1,1,2,2,2,4,4,4,4,2,2,2,4,4,2,2,2,2,1,1,1,0,0},
-    {1,8,1,2,2,2,4,4,4,2,2,2,4,4,4,2,2,2,1,0,0,0,0,0},
-    {1,8,1,2,2,2,2,2,2,2,2,2,4,4,2,2,2,1,0,0,0,0,0,0},
-    {0,0,0,1,2,2,2,2,2,2,2,2,2,2,2,2,1,0,0,0,0,0,0,0},
-    {0,0,0,1,2,2,1,1,1,1,14,14,1,2,2,1,0,0,0,0,0,0,0,0},
-    {0,0,0,1,2,1,0,0,0,0,1,1,0,1,2,1,0,0,0,0,0,0,0,0},
-    {0,0,0,1,2,1,0,0,0,0,0,0,0,1,2,1,0,0,0,0,0,0,0,0},
-    {0,0,0,1,4,1,0,0,0,0,0,0,0,1,4,1,0,0,0,0,0,0,0,0},
-    {0,0,0,1,1,1,0,0,0,0,0,0,0,1,1,1,0,0,0,0,0,0,0,0},
+    {0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,1,0,0,0},
+    {0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,7,1,0,1,7,1,0,0},
+    {0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,2,2,1,2,2,1,0,0},
+    {0,0,0,1,1,1,1,1,1,1,1,1,1,1,1,1,2,1,2,2,2,2,1,0},
+    {0,0,1,2,2,4,4,4,2,2,2,4,4,2,2,2,2,2,2,14,14,1,0,0},
+    {0,1,2,2,4,4,4,4,2,2,4,4,4,4,2,2,2,2,2,14,1,1,0,0},
+    {1,8,2,2,2,4,4,2,2,2,2,4,4,2,2,2,2,1,1,1,0,0,0,0},
+    {1,8,2,2,2,2,2,2,2,2,2,2,2,2,2,2,1,0,0,0,0,0,0,0},
+    {1,4,1,2,2,2,2,2,14,14,14,2,2,2,2,1,0,0,0,0,0,0,0,0},
+    {1,4,1,2,2,1,1,1,14,14,14,1,1,2,2,1,0,0,0,0,0,0,0,0},
+    {0,1,0,1,2,2,1,0,0,1,1,1,0,0,1,2,2,1,0,0,0,0,0,0},
+    {0,0,0,1,2,2,1,0,0,0,0,0,0,0,1,2,2,1,0,0,0,0,0,0},
+    {0,0,0,1,4,4,1,0,0,0,0,0,0,0,1,4,4,1,0,0,0,0,0,0},
+    {0,0,0,1,1,1,1,0,0,0,0,0,0,0,1,1,1,1,0,0,0,0,0,0},
     {0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}
   },
   {
-    {0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0},
-    {0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0},
-    {0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0},
-    {0,0,0,0,1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0},
-    {0,0,0,1,2,2,2,4,4,4,2,2,2,2,2,2,1,1,1,1,0,0,0,0},
-    {0,1,1,2,2,2,4,4,4,4,2,2,2,4,4,2,2,2,2,2,1,0,0,0},
-    {1,8,1,2,2,2,4,4,4,2,2,2,4,4,4,2,2,1,2,2,1,0,0,0},
-    {1,8,1,2,2,2,2,2,2,2,2,2,4,4,2,2,2,2,2,14,14,1,0,0},
-    {0,0,0,1,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,14,14,1,0,0},
-    {0,0,0,1,2,2,1,1,1,1,14,14,1,2,2,1,1,1,1,1,1,0,0},
-    {0,0,0,1,2,1,0,0,0,0,1,1,0,1,2,1,0,0,0,0,0,0,0,0},
-    {0,0,0,1,2,1,0,0,0,0,0,0,0,1,2,1,0,0,0,0,0,0,0,0},
-    {0,0,0,1,4,1,0,0,0,0,0,0,0,1,4,1,0,0,0,0,0,0,0,0},
-    {0,0,0,1,1,1,0,0,0,0,0,0,0,1,1,1,0,0,0,0,0,0,0,0},
-    {0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0},
+    {0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,1,0,0,0},
+    {0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,7,1,0,1,7,1,0,0},
+    {0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,2,2,1,2,2,1,0,0},
+    {0,0,0,1,1,1,1,1,1,1,1,1,1,1,1,1,2,1,2,2,2,2,1,0},
+    {0,0,1,2,2,4,4,4,2,2,2,4,4,2,2,2,2,2,2,14,14,1,0,0},
+    {0,1,2,2,4,4,4,4,2,2,4,4,4,4,2,2,2,2,2,14,1,1,0,0},
+    {1,8,2,2,2,4,4,2,2,2,2,4,4,2,2,2,2,1,1,1,0,0,0,0},
+    {1,8,2,2,2,2,2,2,2,2,2,2,2,2,2,2,1,0,0,0,0,0,0,0},
+    {0,1,8,2,2,2,2,2,14,14,14,2,2,2,2,1,0,0,0,0,0,0,0,0},
+    {0,1,4,1,2,1,1,1,14,14,14,1,1,2,1,0,0,0,0,0,0,0,0,0},
+    {0,1,4,1,2,2,1,0,0,1,1,1,0,1,2,2,1,0,0,0,0,0,0,0},
+    {0,0,1,1,2,2,1,0,0,0,0,0,0,1,2,2,1,0,0,0,0,0,0,0},
+    {0,0,1,4,4,1,0,0,0,0,0,0,0,0,1,4,4,1,0,0,0,0,0,0},
+    {0,0,1,1,1,1,0,0,0,0,0,0,0,0,1,1,1,1,0,0,0,0,0,0},
     {0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}
   }
 };
 
-const uint8_t spr_dog[2][12][16] PROGMEM = {
+const uint8_t spr_cow_sleep[11][24] PROGMEM = {
+  {0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,1,0,0,0},
+  {0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,7,1,0,1,7,1,0,0},
+  {0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,2,2,1,2,2,1,0,0},
+  {0,0,0,1,1,1,1,1,1,1,1,1,1,1,1,1,2,2,2,2,2,2,1,0},
+  {0,0,1,2,2,4,4,4,2,2,2,4,4,2,2,2,1,2,2,14,14,1,0,0},
+  {0,1,2,2,4,4,4,4,2,2,4,4,4,4,2,2,2,2,2,14,1,1,0,0},
+  {1,8,2,2,2,4,4,2,2,2,2,4,4,2,2,2,2,1,1,1,0,0,0,0},
+  {1,8,2,2,2,2,2,2,2,2,2,2,2,2,2,2,1,0,0,0,0,0,0,0},
+  {0,1,4,1,2,2,2,2,14,14,14,2,2,2,2,1,0,0,0,0,0,0,0,0},
+  {0,0,1,1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0},
+  {0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}
+};
+
+const uint8_t spr_dog[2][11][16] PROGMEM = {
   {
-    {0,0,0,0,0,0,0,0,0,0,1,1,1,1,0,0},{0,0,0,0,0,0,0,0,0,1,6,6,6,6,1,0},
-    {0,0,0,0,0,0,0,0,0,1,6,1,6,6,1,1},{0,1,1,0,0,0,0,0,0,1,6,6,6,6,6,1},
-    {1,6,1,1,1,1,1,1,1,1,6,6,1,1,1,0},{0,1,6,6,6,6,6,6,6,6,6,6,1,0,0,0},
-    {0,0,1,6,6,6,6,6,6,6,6,1,0,0,0,0},{0,0,1,6,1,1,1,1,1,6,6,1,0,0,0,0},
-    {0,0,1,6,1,0,0,0,0,1,6,1,0,0,0,0},{0,0,1,6,1,0,0,0,0,1,6,1,0,0,0,0},
-    {0,0,1,1,1,0,0,0,0,1,1,1,0,0,0,0},{0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}
+    {0,0,0,0,0,0,0,0,0,0,1,1,0,0,1,1},{0,0,0,0,0,0,0,0,0,1,8,8,1,1,8,1},
+    {0,0,0,0,0,0,0,0,0,1,8,1,8,8,8,1},{0,1,1,0,0,0,0,0,0,1,8,8,8,8,1,1},
+    {1,8,1,1,1,1,1,1,1,8,8,8,8,8,1,0},{0,1,8,8,8,8,8,8,8,8,8,8,8,1,0,0},
+    {0,0,1,8,8,8,8,8,8,8,8,8,1,0,0,0},{0,0,1,8,1,1,1,1,1,1,8,8,1,0,0,0},
+    {0,0,1,8,1,0,0,0,0,1,8,1,0,0,0,0},{0,0,1,1,1,0,0,0,0,1,1,1,0,0,0,0},{0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}
   },
   {
-    {0,0,0,0,0,0,0,0,0,0,1,1,1,1,0,0},{0,0,0,0,0,0,0,0,0,1,6,6,6,6,1,0},
-    {0,0,0,0,0,0,0,0,0,1,6,1,6,6,1,1},{0,0,1,1,0,0,0,0,0,1,6,6,6,6,6,1},
-    {0,1,6,1,1,1,1,1,1,1,6,6,1,1,1,0},{0,0,1,6,6,6,6,6,6,6,6,6,1,0,0,0},
-    {0,0,1,6,6,6,6,6,6,6,6,1,0,0,0,0},{0,1,6,1,1,1,1,1,1,1,6,1,0,0,0,0},
-    {1,6,1,0,0,0,0,0,0,0,1,6,1,0,0,0},{1,1,1,0,0,0,0,0,0,0,1,1,1,0,0,0},
-    {0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0},{0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}
+    {0,0,0,0,0,0,0,0,0,0,1,1,0,0,1,1},{0,0,0,0,0,0,0,0,0,1,8,8,1,1,8,1},
+    {0,0,0,0,0,0,0,0,0,1,8,1,8,8,8,1},{1,1,0,0,0,0,0,0,0,1,8,8,5,5,1,1},
+    {1,8,1,1,1,1,1,1,1,8,8,8,8,8,1,0},{0,1,8,8,8,8,8,8,8,8,8,8,8,1,0,0},
+    {0,0,1,8,8,8,8,8,8,8,8,8,1,0,0,0},{0,1,8,1,1,1,1,1,1,0,1,8,1,0,0,0},
+    {1,8,1,0,0,0,0,0,0,0,0,1,8,1,0,0},{1,1,1,0,0,0,0,0,0,0,0,1,1,1,0,0},{0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}
   }
 };
 
-const uint8_t spr_ufo[11][22] PROGMEM = {
-  {0,0,0,0,0,0,0,0,1,1,1,1,1,1,0,0,0,0,0,0,0,0},{0,0,0,0,0,0,1,1,10,10,2,2,10,10,1,1,0,0,0,0,0,0},
-  {0,0,0,0,0,1,10,10,10,10,10,10,10,10,10,10,1,0,0,0,0,0},{0,0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,0},
-  {0,1,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,1,0},{1,3,5,3,3,7,3,3,12,3,3,12,3,3,7,3,3,5,3,3,3,1},
-  {0,1,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,1,0},{0,0,1,1,1,4,4,4,4,4,4,4,4,4,4,4,4,1,1,1,0,0},
-  {0,0,0,0,0,1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0},{0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0},
-  {0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}
+const uint8_t spr_ufo_alien[16][24] PROGMEM = {
+  {0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0},{0,0,0,0,0,0,1,1,10,10,2,2,10,10,10,10,1,1,0,0,0,0,0,0},
+  {0,0,0,0,0,1,10,2,10,10,10,10,10,10,10,10,10,10,1,0,0,0,0,0},{0,0,0,0,1,10,2,10,10,12,12,12,12,12,12,10,10,10,10,1,0,0,0,0},
+  {0,0,0,0,1,10,10,10,12,12,1,12,12,1,12,12,10,10,10,1,0,0,0,0},{0,0,0,0,1,10,10,10,12,12,12,12,12,12,12,12,10,10,10,1,0,0,0,0},
+  {0,0,0,1,6,6,6,6,6,12,12,12,12,12,12,6,6,6,6,6,1,0,0,0},{0,0,1,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,1,0,0},
+  {0,1,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,1,0},{1,11,11,5,5,11,11,11,5,5,11,11,11,11,5,5,11,11,11,5,5,11,11,1},
+  {1,4,11,5,5,11,11,11,5,5,11,11,11,11,5,5,11,11,11,5,5,11,4,1},{0,1,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,1,0},
+  {0,0,1,1,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,1,1,0,0},{0,0,0,0,1,1,1,6,6,1,1,1,1,1,1,6,6,1,1,1,0,0,0,0},
+  {0,0,0,0,0,0,0,1,1,0,0,0,0,0,0,1,1,0,0,0,0,0,0,0},{0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}
 };
+
+void drawUfoAlien(int cx, int cy, int scale, uint32_t ms) {
+  bool blink = ((ms / 240) % 2) == 0;
+  drawSprite16(&spr_ufo_alien[0][0], 24, 16, cx, cy, scale, false, 5, blink ? 0xE041 : 0xFFE0);
+}
 
 void drawBiome8_Village(uint8_t hour, uint8_t month, bool isRain, uint32_t ms) {
   uint8_t season = getPostcardSeason(month);
   uint8_t dayPhase = getPostcardDayPhase(hour);
-  bool isNight = (dayPhase == 0);
-  bool lampsOn = (isNight || dayPhase == 3 || isRain);
+  bool isNight = (dayPhase == 0), lampsOn = (isNight || dayPhase == 3 || isRain);
   drawPostcardSky(dayPhase, isRain, season);
 
-  uint16_t hillCol  = (season == 0) ? 0xCE7F : (season == 1) ? 0x6F2A : (season == 2) ? 0x2EE6 : 0xD443;
-  uint16_t fieldCol = (season == 0) ? 0xFFFF : (season == 1) ? 0x5E68 : (season == 2) ? 0x2545 : 0xC3C2;
-  for (int x = 0; x < 240; x++) {
-    int hy = 130 - (int)(sinf(x / 48.0f) * 12);
-    spr.drawFastVLine(x, hy, 148 - hy, hillCol);
+  uint16_t roofCol = (season == 0) ? 0xFFFF : 0x5183;
+  spr.fillRect(10, 68, 22, 76, 0xC882); spr.drawRect(10, 68, 22, 76, 0x0841);
+  drawPixelRoof(10, 68, 22, 10, (season == 0) ? 0xFFFF : 0x9CF3, season == 0);
+  for (int y = 78; y < 140; y += 14) spr.drawFastHLine(10, y, 22, 0x0841);
+
+  spr.fillRect(28, 92, 54, 52, 0xD000); spr.drawRect(28, 92, 54, 52, 0x0841);
+  drawPixelRoof(24, 92, 62, 26, (season == 0) ? 0xFFFF : 0x8000, season == 0);
+  spr.fillRect(45, 114, 20, 30, 0x7000); spr.drawRect(45, 114, 20, 30, 0xFFFF);
+  spr.drawLine(45, 114, 65, 144, 0xFFFF); spr.drawLine(65, 114, 45, 144, 0xFFFF);
+  for (int w = 0; w < 3; w++) {
+    spr.fillRect(36 + w * 14, 98, 8, 8, lampsOn ? 0xFFE0 : 0xFFFF);
+    spr.drawRect(36 + w * 14, 98, 8, 8, 0x0841);
   }
-  spr.fillRect(0, 144, 240, 96, fieldCol);
+  drawPixelHaystack(92, 144, season == 0);
+
+  spr.fillRect(88, 94, 2, 50, 0x5A23);
+  spr.fillRect(150, 94, 2, 50, 0x5A23);
+  spr.drawLine(88, 96, 150, 96, 0x2965);
+  spr.drawLine(150, 96, 174, 106, 0x2965);
+
+  for (int dy = 0; dy < 68; dy++) {
+    int hw = 8 + (dy * 7) / 68;
+    spr.drawFastHLine(119 - hw, 76 + dy, hw * 2, 0x9CF3);
+    spr.drawPixel(119 - hw, 76 + dy, 0x0841);
+    spr.drawPixel(119 + hw, 76 + dy, 0x0841);
+  }
+  drawPixelRoof(110, 76, 18, 9, roofCol, season == 0);
+  spr.fillRect(114, 124, 10, 20, 0x18E3);
+  float ang = ms / 900.0f;
+  for (int b = 0; b < 4; b++) {
+    float a = ang + b * 1.5708f;
+    int bx = 119 + (int)roundf(cosf(a) * 32.0f), by = 78 + (int)roundf(sinf(a) * 32.0f);
+    spr.drawLine(119, 78, bx, by, 0x0841);
+    spr.drawLine(119 + 1, 78, bx + 1, by, 0x8A22);
+  }
+
+  spr.fillRect(160, 106, 56, 38, 0x9B26); spr.drawRect(160, 106, 56, 38, 0x0841);
+  spr.fillRect(198, 84, 7, 16, 0x632C); spr.drawRect(198, 84, 7, 16, 0x0841);
+  int vSm = (ms / 190) % 10;
+  spr.fillRect(200, 79 - vSm, 3, 3, 0xDEFB);
+  drawPixelRoof(154, 106, 68, 20, (season == 0) ? 0xFFFF : 0x6283, season == 0);
+  spr.fillRect(166, 118, 14, 26, 0xDEFB);
+  spr.fillRect(168, 120, 10, 24, 0x41A1);
+  spr.fillRect(165, 142, 16, 3, 0x7A21);
+  spr.fillRect(182, 114, 14, 14, 0xDEFB);
+  spr.fillRect(184, 116, 10, 10, lampsOn ? 0xFFE0 : 0x3A6E); spr.drawRect(184, 116, 10, 10, 0x0841);
+  spr.fillRect(197, 114, 14, 14, 0xDEFB);
+  spr.fillRect(199, 116, 10, 10, lampsOn ? 0xFFE0 : 0x3A6E); spr.drawRect(199, 116, 10, 10, 0x0841);
+
+  uint16_t t1 = (season == 0) ? 0xFFFF : (season == 1) ? 0x6F2A : (season == 2) ? 0x2545 : 0xE3C2;
+  uint16_t t2 = (season == 0) ? 0xCE7F : (season == 1) ? 0x4EC7 : (season == 2) ? 0x1C84 : 0xB382;
+  drawPixelTree(228, 144, t1, t2);
+  drawPixelBush(6, 144, t1, season == 0, 0xFFE0);
+
+  uint16_t grassCol = (season == 0) ? 0xFFFF : (season == 1) ? 0x5E68 : (season == 2) ? 0x2D85 : 0xC3C2;
+  spr.fillRect(0, 144, 240, 22, grassCol);
   spr.drawFastHLine(0, 144, 240, 0x0841);
 
-  for (int fx = 24; fx < 225; fx += 56) {
-    drawPixelGrassTuft(fx, 204, season);
-    drawPixelGrassTuft(fx + 20, 222, season);
-  }
-  drawPixelHaystack(226, 170, season == 0);
-  drawPixelStump(108, 215, season == 0);
-  drawPixelRock(152, 224, 12, 5, season == 0);
-  spr.fillRect(142, 162, 16, 6, 0x1B5B); spr.drawRect(142, 162, 16, 6, 0x0841);
-
-  uint16_t t1 = (season == 0) ? 0xEFDF : (season == 1) ? 0x6F2A : (season == 2) ? 0x2EE6 : 0xE321;
-  uint16_t t2 = (season == 0) ? 0xCE7F : (season == 1) ? 0x4EC7 : (season == 2) ? 0x1C84 : 0xB382;
-  drawPixelTree(12, 148, t1, t2);
-  drawPixelTree(98, 145, t1, t2);
-  drawPixelTree(218, 148, t1, t2);
-  drawPixelBush(78, 152, t1, season == 0, 0xFFE0);
-  drawPixelBush(202, 154, t1, season == 0, 0xFB38);
-
-  spr.fillRect(22, 108, 44, 40, 0xB183); spr.drawRect(22, 108, 44, 40, 0x0841);
-  drawPixelRoof(18, 108, 52, 20, (season == 0) ? 0xFFFF : 0x4A49, season == 0);
-  spr.fillRect(39, 96, 10, 8, 0xFFFF); spr.drawRect(39, 96, 10, 8, 0x0841);
-  spr.fillRect(32, 124, 22, 24, 0x7244); spr.drawRect(32, 124, 22, 24, 0x0841);
-  spr.drawLine(32, 124, 53, 147, 0xFFFF); spr.drawLine(53, 124, 32, 147, 0xFFFF);
-
-  int mx = 128, my = 96;
-  spr.fillRect(mx - 12, 106, 24, 42, 0x9B26); spr.drawRect(mx - 12, 106, 24, 42, 0x0841);
-  drawPixelRoof(mx - 15, 106, 30, 16, (season == 0) ? 0xFFFF : 0x5183, season == 0);
-  float rot = ms / 750.0f;
-  for (int b = 0; b < 4; b++) {
-    float a = rot + b * 1.5708f;
-    int bx = mx + (int)roundf(cosf(a) * 32);
-    int by = my + (int)roundf(sinf(a) * 32);
-    spr.drawLine(mx, my, bx, by, 0x0841);
-    spr.drawLine(mx + 1, my, bx + 1, by, 0xFFE0);
-  }
-  spr.fillCircle(mx, my, 4, 0xE041);
-
-  spr.fillRect(190, 86, 6, 14, 0x8800); spr.drawRect(190, 86, 6, 14, 0x0841);
-  int sm = (ms / 180) % 12;
-  spr.fillRect(191, 80 - sm, 3, 3, 0xFFFF);
-  spr.fillRect(194, 73 - sm, 4, 3, 0xDEFB);
-
-  spr.fillRect(162, 110, 44, 38, 0x7A21); spr.drawRect(162, 110, 44, 38, 0x0841);
-  for (int y = 116; y < 146; y += 6) spr.drawFastHLine(163, y, 42, 0x41A1);
-  drawPixelRoof(158, 110, 52, 20, (season == 0) ? 0xFFFF : 0x39A2, season == 0);
-  uint16_t wCol = lampsOn ? 0xFFE0 : 0x3A6E;
-  spr.fillRect(169, 121, 12, 13, wCol); spr.drawRect(169, 121, 12, 13, 0xFFFF);
-  spr.fillRect(189, 121, 12, 13, wCol); spr.drawRect(189, 121, 12, 13, 0xFFFF);
-
-  for (int x = 86; x <= 156; x += 8) spr.fillRect(x, 142, 3, 12, 0x6283);
-  spr.drawFastHLine(85, 145, 73, 0x6283); spr.drawFastHLine(85, 150, 73, 0x6283);
-
-  int walkF = (ms / 220) % 2;
-  if (dayPhase == 1 || dayPhase == 2) {
-    int cowFrame = (dayPhase == 1) ? ((ms / 700) % 2) : 0;
-    drawSprite16(&spr_cow[cowFrame][0][0], 24, 16, 54, 184, 2, false);
-    if (dayPhase == 2) {
-      int dogX = 148 + (int)(sinf(ms / 600.0f) * 32);
-      drawSprite16(&spr_dog[walkF][0][0], 16, 12, dogX, 192, 2, cosf(ms / 600.0f) < 0);
-    }
-  } else if (dayPhase == 3) {
-    drawSprite16(&spr_cow[0][0][0], 24, 16, 82, 180, 2, false);
-    drawSprite16(&spr_dog[0][0][0], 16, 12, 124, 186, 2, true);
-  } else {
-    uint32_t tu = ms % 11500;
-    if (tu < 9500) {
-      int ux = -30 + (int)((tu * 310) / 9500);
-      int uy = 44 + (int)(sinf(ms / 400.0f) * 5);
-      if (ux > 36 && ux < 72) {
-        for (int dy = 0; dy < 105; dy += 2) {
-          int hw = 4 + dy / 5;
-          spr.drawFastHLine(ux - hw, uy + 10 + dy, hw * 2, 0x07EC);
-        }
+  spr.fillRect(12, 148, 70, 14, 0x5A23); spr.drawRect(12, 148, 70, 14, 0x0841);
+  for (int gx = 18; gx <= 74; gx += 14) {
+    if (season == 0) {
+      spr.fillRect(gx - 2, 147, 8, 3, 0xFFFF);
+    } else {
+      spr.drawFastVLine(gx, 143, 6, 0x1544);
+      spr.drawFastVLine(gx - 2, 145, 4, 0x2EE6);
+      spr.drawFastVLine(gx + 2, 145, 4, 0x2EE6);
+      if (season == 2 || season == 3) {
+        spr.fillRect(gx + 3, 155, 6, 5, 0xFD20); spr.drawRect(gx + 3, 155, 6, 5, 0x0841);
       }
-      drawSprite16(&spr_ufo[0][0], 22, 11, ux, uy, 2, false);
     }
-    drawSprite16(&spr_cow[1][0][0], 24, 16, 54, 184, 2, false);
+  }
+  if (season == 1 || season == 2 || season == 3) {
+    for (int sx = 216; sx <= 232; sx += 8) {
+      spr.drawFastVLine(sx, 132, 12, 0x1544);
+      spr.fillRect(sx - 2, 128, 5, 5, 0xFFE0); spr.drawPixel(sx, 130, 0x5A23);
+    }
+  }
+  for (int gx = 96; gx < 234; gx += 26) drawPixelGrassTuft(gx, 162, season);
+
+  spr.fillRect(0, 166, 240, 74, 0x6A22);
+  for (int i = 0; i < 36; i++) spr.fillRect((i * 37) % 234, 172 + (i * 19) % 62, 5, 4, 0x528A);
+
+  spr.fillRect(128, 136, 26, 24, 0xB307); spr.drawRect(128, 136, 26, 24, 0x0841);
+  spr.drawFastVLine(134, 137, 22, 0x7A21);
+  spr.drawFastVLine(148, 137, 22, 0x7A21);
+  drawPixelRoof(125, 136, 32, 10, (season == 0) ? 0xFFFF : 0xD000, season == 0);
+  spr.fillRect(135, 144, 12, 15, 0x1082); spr.drawRect(135, 144, 12, 15, 0x0841);
+// =========================================================================
+// КОНЕЦ БЛОКА 22.6А-1 ИЗ 25
+// =========================================================================
+
+// =========================================================================
+// НАЧАЛО БЛОКА 22.6А-2 ИЗ 25: БИОМ 8 (АНИМАЦИЯ КОРОВЫ, СОБАКИ И НЛО)
+// =========================================================================
+  int stepF = (ms / 200) % 2;
+  if (dayPhase == 1) {
+    // УТРО: Корова выходит из открытых ворот амбара на луг, пасётся и возвращается обратно
+    int dogX = 104 + (int)(sinf(ms / 1800.0f) * 24);
+    drawSprite16(&spr_dog[stepF][0][0], 16, 11, dogX, 180, 2, cosf(ms / 1800.0f) < 0);
+
+    uint32_t tm = ms % 16000UL;
+    if (tm < 4000UL) {
+      float k = tm / 4000.0f;
+      int cx = 55 + (int)(k * 127);
+      if (cx < 78) spr.fillRect(46, 115, 18, 28, 0x1082);
+      drawSprite16(&spr_cow[stepF][0][0], 24, 15, cx, 144 + (int)(k * 34), 2, false);
+    } else if (tm < 11500UL) {
+      drawSprite16(&spr_cow[0][0][0], 24, 15, 182, 178 + (((tm / 600) % 2 == 0) ? 1 : 0), 2, true);
+    } else if (tm < 15500UL) {
+      float k = (tm - 11500UL) / 4000.0f;
+      int cx = 182 - (int)(k * 127);
+      if (cx < 78) spr.fillRect(46, 115, 18, 28, 0x1082);
+      drawSprite16(&spr_cow[stepF][0][0], 24, 15, cx, 178 - (int)(k * 34), 2, true);
+    }
+  } else if (dayPhase == 2) {
+    // ДЕНЬ: Корова выходит из ворот на луг -> прилетает НЛО -> луч затягивает корову внутрь тарелки
+    uint32_t tc = ms % 15000UL;
+    int cowX = 182, cowY = 178;
+    bool cowVisible = false;
+    bool cowWalking = false;
+    bool cowFaceLeft = false;
+    int ufoX = -40, ufoY = 54;
+    bool beam = false;
+    bool dogBark = false;
+
+    if (tc < 3500UL) {
+      float k = tc / 3500.0f;
+      cowX = 55 + (int)(k * 127);
+      cowY = 144 + (int)(k * 34);
+      if (cowX < 78) spr.fillRect(46, 115, 18, 28, 0x1082);
+      cowVisible = true;
+      cowWalking = true;
+    } else if (tc < 5200UL) {
+      cowVisible = true;
+    } else if (tc < 7700UL) {
+      cowVisible = true; cowFaceLeft = true;
+      float k = (tc - 5200UL) / 2500.0f;
+      ufoX = -30 + (int)(k * (cowX + 30));
+      dogBark = true;
+    } else if (tc < 11500UL) {
+      ufoX = cowX; beam = true; dogBark = true; cowFaceLeft = true;
+      float k = (tc - 7700UL) / 3800.0f;
+      cowY = 178 - (int)(k * 116);
+      cowVisible = (cowY > 64);
+    } else {
+      float k = (tc - 11500UL) / 3500.0f;
+      ufoX = cowX + (int)(k * 110);
+      dogBark = true;
+    }
+
+    int dogX = dogBark ? (134 + (int)(sinf(ms / 120.0f) * 4)) : 112;
+    int dogJump = dogBark ? abs((int)(sinf(ms / 110.0f) * 5)) : 0;
+    drawSprite16(&spr_dog[dogBark ? stepF : 0][0][0], 16, 11, dogX, 180 - dogJump, 2, false);
+    if (dogBark && ((ms / 180) % 2 == 0)) {
+      spr.drawLine(dogX + 18, 168 - dogJump, dogX + 24, 164 - dogJump, 0xFFFF);
+      spr.drawLine(dogX + 19, 173 - dogJump, dogX + 25, 173 - dogJump, 0xFFE0);
+    }
+    if (beam) {
+      for (int dy = 0; dy < 118; dy += 2) spr.drawFastHLine(ufoX - 4 - dy / 6, ufoY + 12 + dy, 8 + dy / 3, 0x2EE6);
+    }
+    if (cowVisible) drawSprite16(&spr_cow[cowWalking ? stepF : 0][0][0], 24, 15, cowX, cowY, 2, cowFaceLeft);
+    if (ufoX > -35 && ufoX < 280) drawUfoAlien(ufoX, ufoY + (int)(sinf(ms / 300.0f) * 3), 2, ms);
+  } else if (dayPhase == 3) {
+    // ВЕЧЕР: Прилетает НЛО -> возвращает корову на луг -> улетает -> корова уходит в амбар
+    uint32_t te = ms % 15000UL;
+    int cowX = 182, cowY = 66;
+    bool cowVisible = false;
+    bool cowWalking = false;
+    int ufoX = -40, ufoY = 54;
+    bool beam = false;
+    bool dogBark = false;
+
+    if (te < 1200UL) {
+    } else if (te < 3800UL) {
+      float k = (te - 1200UL) / 2600.0f;
+      ufoX = 270 - (int)(k * (270 - cowX));
+      dogBark = true;
+    } else if (te < 7600UL) {
+      ufoX = cowX; beam = true; cowVisible = true; dogBark = true;
+      float k = (te - 3800UL) / 3800.0f;
+      cowY = 66 + (int)(k * 112);
+    } else if (te < 10500UL) {
+      float k = (te - 7600UL) / 2900.0f;
+      ufoX = cowX - (int)(k * 225);
+      cowVisible = true; cowY = 178; dogBark = true;
+    } else if (te < 14200UL) {
+      float k = (te - 10500UL) / 3700.0f;
+      cowX = 182 - (int)(k * 127);
+      cowY = 178 - (int)(k * 34);
+      if (cowX < 78) spr.fillRect(46, 115, 18, 28, 0x1082);
+      cowVisible = true;
+      cowWalking = true;
+    }
+
+    int dogX = dogBark ? (126 + (int)(sinf(ms / 120.0f) * 4)) : (116 + (int)(sinf(ms / 1500.0f) * 16));
+    int dogJump = dogBark ? abs((int)(sinf(ms / 110.0f) * 5)) : 0;
+    bool dogFaceLeft = dogBark ? false : (cosf(ms / 1500.0f) < 0);
+    bool dogMoving = (dogBark || fabsf(cosf(ms / 1500.0f)) > 0.12f);
+    drawSprite16(&spr_dog[dogMoving ? stepF : 0][0][0], 16, 11, dogX, 180 - dogJump, 2, dogFaceLeft);
+    if (dogBark && ((ms / 180) % 2 == 0)) {
+      spr.drawLine(dogX + 18, 168 - dogJump, dogX + 24, 164 - dogJump, 0xFFFF);
+      spr.drawLine(dogX + 19, 173 - dogJump, dogX + 25, 173 - dogJump, 0xFFE0);
+    }
+    if (beam) {
+      for (int dy = 0; dy < 118; dy += 2) spr.drawFastHLine(ufoX - 4 - dy / 6, ufoY + 12 + dy, 8 + dy / 3, 0x5E7F);
+    }
+    if (cowVisible) drawSprite16(&spr_cow[cowWalking ? stepF : 0][0][0], 24, 15, cowX, cowY, 2, true);
+    if (ufoX > -35 && ufoX < 280) drawUfoAlien(ufoX, ufoY + (int)(sinf(ms / 300.0f) * 3), 2, ms);
+  } else {
+    // НОЧЬ: яркая контрастная будка + спящий пёс + спящая корова
+    spr.fillRect(135, 144, 12, 15, 0x5A23);
+    spr.drawRect(134, 143, 14, 17, 0xFFE0);
+    spr.fillRect(136, 148, 10, 10, 0xFFE0);
+    spr.fillRect(136, 145, 3, 4, 0xFD20);
+    spr.fillRect(143, 145, 3, 4, 0xFD20);
+    spr.drawFastHLine(137, 151, 2, 0x0841);
+    spr.drawFastHLine(142, 151, 2, 0x0841);
+    spr.fillRect(140, 153, 2, 2, 0x0841);
+    spr.fillRect(135, 158, 5, 2, 0xFFFF); spr.drawRect(135, 158, 5, 2, 0x0841);
+    spr.fillRect(142, 158, 5, 2, 0xFFFF); spr.drawRect(142, 158, 5, 2, 0x0841);
+
+    int zOff = (ms / 350) % 7;
+    spr.drawFastHLine(152, 140 - zOff, 4, 0x5E7F);
+    spr.drawLine(155, 140 - zOff, 152, 143 - zOff, 0x5E7F);
+    spr.drawFastHLine(152, 143 - zOff, 4, 0x5E7F);
+
+    drawSprite16(&spr_cow_sleep[0][0], 24, 11, 92, 142, 2, false);
   }
 }
 // =========================================================================
-// КОНЕЦ БЛОКА 22.6А ИЗ 25
+// КОНЕЦ БЛОКА 22.6А-2 ИЗ 25
 // =========================================================================
+
 
 // =========================================================================
 // НАЧАЛО БЛОКА 22.6Б ИЗ 25: ЖИВЫЕ ОТКРЫТКИ 16-BIT (БИОМ 9: ЛЕСНАЯ ПОЛЯНА)
@@ -8042,22 +8227,6 @@ void drawSpaceStation(int x0, int baseY, bool lightsOn, bool airlockOpen) {
 // =========================================================================
 // НАЧАЛО БЛОКА 22.7Б ИЗ 25: ЖИВЫЕ ОТКРЫТКИ 16-BIT (БИОМ 10: КОСМОС — ЧАСТЬ 2)
 // =========================================================================
-const uint8_t spr_ufo_alien[16][24] PROGMEM = {
-  {0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0},{0,0,0,0,0,0,1,1,10,10,2,2,10,10,10,10,1,1,0,0,0,0,0,0},
-  {0,0,0,0,0,1,10,2,10,10,10,10,10,10,10,10,10,10,1,0,0,0,0,0},{0,0,0,0,1,10,2,10,10,12,12,12,12,12,12,10,10,10,10,1,0,0,0,0},
-  {0,0,0,0,1,10,10,10,12,12,1,12,12,1,12,12,10,10,10,1,0,0,0,0},{0,0,0,0,1,10,10,10,12,12,12,12,12,12,12,12,10,10,10,1,0,0,0,0},
-  {0,0,0,1,6,6,6,6,6,12,12,12,12,12,12,6,6,6,6,6,1,0,0,0},{0,0,1,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,1,0,0},
-  {0,1,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,1,0},{1,11,11,5,5,11,11,11,5,5,11,11,11,11,5,5,11,11,11,5,5,11,11,1},
-  {1,4,11,5,5,11,11,11,5,5,11,11,11,11,5,5,11,11,11,5,5,11,4,1},{0,1,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,1,0},
-  {0,0,1,1,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,1,1,0,0},{0,0,0,0,1,1,1,6,6,1,1,1,1,1,1,6,6,1,1,1,0,0,0,0},
-  {0,0,0,0,0,0,0,1,1,0,0,0,0,0,0,1,1,0,0,0,0,0,0,0},{0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}
-};
-
-void drawUfoAlien(int cx, int cy, int scale, uint32_t ms) {
-  bool blink = ((ms / 240) % 2) == 0;
-  drawSprite16(&spr_ufo_alien[0][0], 24, 16, cx, cy, scale, false, 5, blink ? 0xE041 : 0xFFE0);
-}
-
 void drawBiome10_Space(uint8_t hour, uint32_t ms) {
   uint8_t dayPhase = getPostcardDayPhase(hour);
   bool isNight = (dayPhase == 0);
@@ -9581,7 +9750,7 @@ void drawRadioScreensaver() {
 // =========================================================================
 
 // =========================================================================
-// НАЧАЛО БЛОКА 24.1 ИЗ 25: 3-ВКЛАДОЧНЫЙ SVG ВЕБ-ПУЛЬТ (ЧАСТЬ 1: ПИТОМЕЦ + РАДИО)
+// НАЧАЛО БЛОКА 24.1 ИЗ 25: 3-ВКЛАДОЧНЫЙ SVG ВЕБ-ПУЛЬТ (ЧАСТЬ 1: ПИТОМЕЦ + 20 РАДИО)
 // =========================================================================
 const char WEB_HEAD[] PROGMEM = R"rawliteral(<!DOCTYPE html><html lang='ru'><head>
 <meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no'>
@@ -9625,7 +9794,7 @@ input,select{flex:1;padding:9px 10px;border-radius:9px;border:1px solid #2b4c7e;
 
 <!-- ВКЛАДКА 0: ПИТОМЕЦ, РАДИО И ИИ-АНЕКДОТ -->
 <div class="sec act" id="tab0">
-  <div class="card"><div class="title"><svg class="ic" viewBox="0 0 24 24"><path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"/><path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"/><path d="M19.1 4.9C23 8.8 23 15.1 19.1 19"/></svg> Интернет-Радио (Экран 22)</div>
+  <div class="card"><div class="title"><svg class="ic" viewBox="0 0 24 24"><path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"/><path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"/><path d="M19.1 4.9C23 8.8 23 15.1 19.1 19"/></svg> Интернет-Радио (Экран 22 — 20 волн)</div>
   <div class="rad-box" id="radTrack">Эфир на паузе</div>
   <div class="row"><select id="radSel" onchange="cmd('rad_st='+this.value)">
     <option value="0">1. Европа Плюс</option>
@@ -9640,6 +9809,14 @@ input,select{flex:1;padding:9px 10px;border-radius:9px;border:1px solid #2b4c7e;
     <option value="9">10. Радио Маяк</option>
     <option value="10">11. Вести FM</option>
     <option value="11">12. Радио Дача</option>
+    <option value="12">13. Хит FM</option>
+    <option value="13">14. Радио 7</option>
+    <option value="14">15. Монте-Карло</option>
+    <option value="15">16. MAXIMUM</option>
+    <option value="16">17. Новое Радио</option>
+    <option value="17">18. Studio 21</option>
+    <option value="18">19. Радио России</option>
+    <option value="19">20. Культура FM</option>
   </select></div>
   <div class="grid3" style="margin-bottom:8px;">
     <button onclick="cmd('rad_prev=1')">Пред.</button>
@@ -9648,8 +9825,8 @@ input,select{flex:1;padding:9px 10px;border-radius:9px;border:1px solid #2b4c7e;
   </div>
   <div class="row" style="margin-bottom:0;">
     <span style="font-size:12px;color:#94a3b8;">Громкость:</span>
-    <input type="range" id="radVol" min="0" max="21" value="14" oninput="document.getElementById('rvVal').innerText=this.value" onchange="cmd('rad_vol='+this.value)">
-    <span id="rvVal" style="font-size:12px;font-weight:700;width:22px;">14</span>
+    <input type="range" id="radVol" min="0" max="21" value="19" oninput="document.getElementById('rvVal').innerText=this.value" onchange="cmd('rad_vol='+this.value)">
+    <span id="rvVal" style="font-size:12px;font-weight:700;width:22px;">19</span>
   </div></div>
 
   <div class="card"><div class="title"><svg class="ic" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg> Анекдот / Шутка от ИИ</div>
@@ -9658,6 +9835,7 @@ input,select{flex:1;padding:9px 10px;border-radius:9px;border:1px solid #2b4c7e;
 // =========================================================================
 // КОНЕЦ БЛОКА 24.1 ИЗ 25
 // =========================================================================
+
 // =========================================================================
 // НАЧАЛО БЛОКА 24.2А ИЗ 25: SVG ВЕБ-ПУЛЬТ (ЧАСТЬ 2А: ХАРАКТЕРЫ И ЭКРАНЫ)
 // =========================================================================
@@ -10274,8 +10452,9 @@ void handleSingleTapAction() {
     else { geoQuizRevealed = true; playHappySound(); }
   }
   else if (currentPage == 22) {
-    if (isRadioPlaying) nextRadioStation();
-    else startWebRadio(currentRadioIndex);
+    // 1 тап на экране Радио всегда листает на следующую станцию и сразу включает её
+    if (!isRadioPlaying && radioStreamTitle.length() == 0) startWebRadio(currentRadioIndex);
+    else nextRadioStation();
   }
   else playTapSound();
 }
@@ -10331,6 +10510,8 @@ void handleTripleTapAction() {
 // =========================================================================
 // КОНЕЦ БЛОКА 25А ИЗ 25
 // =========================================================================
+
+
 // =========================================================================
 // НАЧАЛО БЛОКА 25Б-1 ИЗ 25: СЕНСОРНАЯ КНОПКА И SETUP() [160x128]
 // =========================================================================
@@ -10389,8 +10570,12 @@ void handleTouchButton() {
       } else if (isAsleep) {
         isAsleep = false;
         shownMoodsInCycle = 0;
-        currentPage = 0;
-        triggerNextUniqueMoodAndChar();
+        if (isRadioPlaying) {
+          currentPage = 22;
+        } else {
+          currentPage = 0;
+          triggerNextUniqueMoodAndChar();
+        }
         playHappySound();
       } else {
         currentPage = (currentPage + 1) % TOTAL_PAGES;
@@ -10401,10 +10586,15 @@ void handleTouchButton() {
       if (isAsleep) {
         isAsleep = false;
         shownMoodsInCycle = 0;
-        currentPage = 0;
-        triggerNextUniqueMoodAndChar();
         lastActivity = now;
         lastUserInteraction = now;
+        if (isRadioPlaying || currentPage == 22) {
+          currentPage = 22;
+          nextRadioStation();
+        } else {
+          currentPage = 0;
+          triggerNextUniqueMoodAndChar();
+        }
         playTapSound();
       } else {
         tapCount++;
@@ -10504,6 +10694,7 @@ void setup() {
 // =========================================================================
 // КОНЕЦ БЛОКА 25Б-1 ИЗ 25
 // =========================================================================
+
 // =========================================================================
 // НАЧАЛО БЛОКА 25Б-2 ИЗ 25: ГЛАВНЫЙ ЦИКЛ LOOP() (23 ЭКРАНА + РАДИО) [160x128]
 // =========================================================================
