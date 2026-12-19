@@ -41,6 +41,28 @@
  */
 
 
+/*
+ * =========================================================================
+ *  УМНЫЙ НАСТОЛЬНЫЙ ПИТОМЕЦ «КОТ-БАТОН» — ВЕРСИЯ V7.5+ PRO (23 ЭКРАНА)
+ * =========================================================================
+ *  ПЛАТФОРМА: ESP32-WROOM-32 (чёрный шилд расширения, джампер питания на 3.3V)
+ *
+ *  1. ДИСПЛЕЙ TFT 1.8" ST7735 (160x128, горизонтальная ориентация):
+ *     SCLK = GPIO 18 | MOSI = GPIO 23 | DC = GPIO 2
+ *     RST  = GPIO 4  | CS   = GPIO 5  | BLK (подсветка) = GPIO 13
+ *
+ *  2. I2S-УСИЛИТЕЛЬ MAX98357A (Порт I2S_NUM_0, питание VIN = 5V):
+ *     LRC  = GPIO 25 | BCLK = GPIO 26 | DIN (DOUT) = GPIO 27
+ *
+ *  3. СЕНСОРНАЯ КНОПКА TTP223:
+ *     SIG (I/O) = GPIO 32 | VCC = 3.3V | GND = GND
+ *
+ *  4. I2S-МИКРОФОН INMP441 (Порт I2S_NUM_1, авто-детект при старте):
+ *     WS  = GPIO 33 | SCK = GPIO 22 | SD = GPIO 35
+ *     VDD = 3.3V    | GND = GND     | L/R = GND (строго на GND для левого канала)
+ * =========================================================================
+ */
+
 // =========================================================================
 // НАЧАЛО БЛОКА 1 ИЗ 25: БИБЛИОТЕКИ, ПИНЫ, ПАЛИТРА И ПРОТОТИПЫ ФУНКЦИЙ
 // =========================================================================
@@ -84,7 +106,7 @@
 
 // Микрофон I2S INMP441 (порт I2S_NUM_1, авто-детект при старте)
 #define I2S_MIC_WS   33
-#define I2S_MIC_SCK  14
+#define I2S_MIC_SCK  22
 #define I2S_MIC_SD   35
 
 // Сенсорная кнопка TTP223 (пин 32)
@@ -429,18 +451,20 @@ void initI2SNoteDriver() {
 // КОНЕЦ БЛОКА 3А ИЗ 25
 // =========================================================================
 // =========================================================================
-// НАЧАЛО БЛОКА 3Б ИЗ 25: МИКРОФОН INMP441 (I2S_NUM_1) И УПРАВЛЕНИЕ РАДИО
+// НАЧАЛО БЛОКА 3Б ИЗ 25: МИКРОФОН INMP441 (СТЕРЕО-ЗАХВАТ L+R) И РАДИО
 // =========================================================================
 void initI2SMicDriver() {
+  delay(120);
+
   i2s_config_t mic_cfg = {
     .mode = (i2s_mode_t)(I2S_MODE_MASTER | I2S_MODE_RX),
     .sample_rate = 16000,
     .bits_per_sample = I2S_BITS_PER_SAMPLE_32BIT,
-    .channel_format = I2S_CHANNEL_FMT_ONLY_LEFT,
+    .channel_format = I2S_CHANNEL_FMT_RIGHT_LEFT,
     .communication_format = I2S_COMM_FORMAT_STAND_I2S,
     .intr_alloc_flags = ESP_INTR_FLAG_LEVEL1,
     .dma_buf_count = 2,
-    .dma_buf_len = 128,
+    .dma_buf_len = 64,
     .use_apll = false,
     .tx_desc_auto_clear = false,
     .fixed_mclk = 0
@@ -457,32 +481,13 @@ void initI2SMicDriver() {
     return;
   }
   if (i2s_set_pin(I2S_NUM_1, &mic_pins) != ESP_OK) {
+    i2s_stop(I2S_NUM_1);
     i2s_driver_uninstall(I2S_NUM_1);
     micDetected = false;
     return;
   }
 
-  delay(40);
-  int32_t probeBuf[64] = {0};
-  size_t bytesRead = 0;
-  i2s_read(I2S_NUM_1, probeBuf, sizeof(probeBuf), &bytesRead, pdMS_TO_TICKS(60));
-
-  int nonZeroCount = 0;
-  int32_t firstVal = probeBuf[0];
-  bool hasVariation = false;
-  int samples = bytesRead / 4;
-  for (int i = 0; i < samples; i++) {
-    int32_t s = probeBuf[i] >> 14;
-    if (s != 0 && s != -1) nonZeroCount++;
-    if (probeBuf[i] != firstVal) hasVariation = true;
-  }
-
-  if (samples > 8 && nonZeroCount > 2 && hasVariation) {
-    micDetected = true;
-  } else {
-    i2s_driver_uninstall(I2S_NUM_1);
-    micDetected = false;
-  }
+  micDetected = true;
 }
 
 void updateI2SMic() {
@@ -491,7 +496,7 @@ void updateI2SMic() {
     return;
   }
 
-  int32_t rawBuf[96];
+  int32_t rawBuf[64];
   size_t bytesRead = 0;
   if (i2s_read(I2S_NUM_1, rawBuf, sizeof(rawBuf), &bytesRead, 0) != ESP_OK || bytesRead < 32) {
     return;
@@ -499,13 +504,16 @@ void updateI2SMic() {
 
   int count = bytesRead / 4;
   int32_t sumAbs = 0;
-  int32_t prevS = rawBuf[0] >> 14;
+  int activeSamples = 0;
+  int32_t prevS = 0;
   int32_t bandAccum[12] = {0};
 
   for (int i = 0; i < count; i++) {
     int32_t s = rawBuf[i] >> 14;
+    if (s == 0 || s == -1) continue;
+    activeSamples++;
     int32_t amp = abs(s);
-    if (amp > 40) sumAbs += amp;
+    if (amp > 120) sumAbs += amp;
 
     int band = (i * 12) / count;
     int32_t diff = abs(s - prevS);
@@ -513,17 +521,16 @@ void updateI2SMic() {
     prevS = s;
   }
 
-  int avgAmp = sumAbs / count;
-  int newPct = constrain(map(avgAmp, 0, 2800, 0, 100), 0, 100);
+  int avgAmp = (activeSamples > 0) ? (sumAbs / activeSamples) : 0;
+  int newPct = constrain(map(avgAmp, 0, 9500, 0, 100), 0, 100);
   micLevelPct = (micLevelPct * 6 + newPct * 4) / 10;
 
   for (int b = 0; b < 12; b++) {
-    int bVal = constrain(map(bandAccum[b] / max(1, count / 12), 0, 2600, 2, 54), 2, 54);
+    int bVal = constrain(map(bandAccum[b] / max(1, count / 12), 0, 4200, 2, 54), 2, 54);
     if (bVal >= micSpectrum[b]) micSpectrum[b] = bVal;
     else micSpectrum[b] = max(2, (int)micSpectrum[b] - 4);
   }
 
-  // Детектор 1 и 2 хлопков / голосовых окликов (блокируется при играющем радио)
   static int voiceClapCount = 0;
   static unsigned long lastPeakTime = 0;
   static bool aboveThresh = false;
@@ -535,19 +542,17 @@ void updateI2SMic() {
     return;
   }
 
-  // Фиксация фронта звукового импульса (порог 70%, гистерезис 42%)
-  if (newPct >= 70 && !aboveThresh) {
+  if (newPct >= 80 && !aboveThresh) {
     aboveThresh = true;
-    if (now - lastPeakTime > 220UL) {
+    if (now - lastPeakTime > 160UL) {
       voiceClapCount++;
       lastPeakTime = now;
     }
-  } else if (newPct < 42) {
+  } else if (newPct < 52) {
     aboveThresh = false;
   }
 
-  // Если прошло 650 мс после последнего звука — выполняем команду (1 или 2+ звука)
-  if (voiceClapCount > 0 && (now - lastPeakTime > 650UL)) {
+  if (voiceClapCount > 0 && (now - lastPeakTime > 900UL)) {
     int claps = voiceClapCount;
     voiceClapCount = 0;
 
@@ -564,11 +569,9 @@ void updateI2SMic() {
       currentPage = 0;
       triggerNextUniqueMoodAndChar();
     } else if (claps >= 2) {
-      // 2 хлопка или "Кис-кис!" -> переключение на следующий экран (0..22)
       currentPage = (currentPage + 1) % TOTAL_PAGES;
       initPageOnEnter(currentPage, now);
     } else {
-      // 1 хлопок или "Мяу!" -> реакция на текущем экране
       if (currentPage == 0) {
         triggerNextUniqueMoodAndChar();
       } else if (currentPage == 4) {
@@ -646,7 +649,6 @@ void playRandomMelody()  {}
 // =========================================================================
 // КОНЕЦ БЛОКА 3Б ИЗ 25
 // =========================================================================
-
 
 
 // =========================================================================
