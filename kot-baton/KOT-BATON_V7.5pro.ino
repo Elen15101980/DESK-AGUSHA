@@ -807,6 +807,8 @@ bool drawSpecialEyesPairPart1B(int shape, int lx, int ly, int rx, int ry) {
   if (shape == EYE_CAT_SLEEPY_LID) {
     display.fillRoundRect(lx - 26, ly - 22, 52, 44, 16, C_PURPLE);
     display.fillRoundRect(rx - 26, ry - 22, 52, 44, 16, C_PURPLE);
+    display.fillCircle(lx + px, ly + 4, 8, C_BG);
+    display.fillCircle(rx + px, ry + 4, 8, C_BG);
     display.fillRect(lx - 28, ly - 24, 56, 24, C_BG);
     display.fillRect(rx - 28, ry - 24, 56, 24, C_BG);
     display.fillRoundRect(lx - 27, ly - 2, 54, 4, 2, C_CYAN);
@@ -815,7 +817,7 @@ bool drawSpecialEyesPairPart1B(int shape, int lx, int ly, int rx, int ry) {
     return true;
   }
   if (shape == EYE_CAT_UWU) {
-    for (int tLine = -2; tLine <= 2; tLine++) {
+    for (int tLine = -3; tLine <= 3; tLine++) {
       display.drawCircle(lx, ly - 8 + tLine, 18, C_ORANGE);
       display.drawCircle(rx, ry - 8 + tLine, 18, C_ORANGE);
     }
@@ -829,10 +831,12 @@ bool drawSpecialEyesPairPart1B(int shape, int lx, int ly, int rx, int ry) {
     int sr = 6 + (int)(sinf(t / 180.0f) * 2.0f);
     display.fillRoundRect(lx - 26, ly - 28, 52, 50, 18, C_CYAN);
     display.fillRoundRect(rx - 26, ry - 28, 52, 50, 18, C_CYAN);
+    display.drawRoundRect(lx - 26, ly - 28, 52, 50, 18, C_BLUE);
+    display.drawRoundRect(rx - 26, ry - 28, 52, 50, 18, C_BLUE);
     display.fillCircle(lx + px, ly + py, 14, C_BG);
     display.fillCircle(rx + px, ry + py, 14, C_BG);
-    drawStarShape(lx - 5 + px, ly - 5 + py, sr, C_YELLOW);
-    drawStarShape(rx - 5 + px, ry - 5 + py, sr, C_YELLOW);
+    drawStarShape(lx - 4 + px, ly - 4 + py, sr, C_YELLOW);
+    drawStarShape(rx - 4 + px, ry - 4 + py, sr, C_YELLOW);
     drawCatMuzzle(80, 102, C_GREEN, true);
     return true;
   }
@@ -845,17 +849,19 @@ bool drawSpecialEyesPairPart1B(int shape, int lx, int ly, int rx, int ry) {
       display.fillCircle(14 + i * 4, 34 + i * 9 + hairWave, 9, C_WHITE);
       display.fillCircle(146 - i * 4, 34 + i * 9 - hairWave, 9, C_WHITE);
     }
-    display.fillCircle(lx, ly - 8, 22, C_WHITE);
-    display.fillCircle(rx, ry - 8, 22, C_WHITE);
-    display.fillCircle(lx + px, ly - 8 + py, 10, C_BLUE);
-    display.fillCircle(rx + px, ry - 8 + py, 10, C_BLUE);
+    display.fillRoundRect(lx - 18, ly - 34, 36, 5, 2, C_WHITE);
+    display.fillRoundRect(rx - 18, ry - 34, 36, 5, 2, C_WHITE);
+    display.fillCircle(lx, ly - 8, 21, C_WHITE);
+    display.fillCircle(rx, ry - 8, 21, C_WHITE);
+    display.fillCircle(lx + px, ly - 8 + py, 11, C_BLUE);
+    display.fillCircle(rx + px, ry - 8 + py, 11, C_BLUE);
+    display.fillCircle(lx + px, ly - 8 + py, 5, C_BG);
+    display.fillCircle(rx + px, ry - 8 + py, 5, C_BG);
     display.fillCircle(lx - 4 + px, ly - 11 + py, 3, C_WHITE);
     display.fillCircle(rx - 4 + px, ry - 11 + py, 3, C_WHITE);
-
     int wag = (int)(sinf(t / 170.0f) * 5.0f);
     display.fillRoundRect(65 + wag, 92, 30, 26, 12, C_PINK);
     display.drawFastVLine(80 + wag, 95, 20, C_RED);
-
     int stacheW = (int)(sinf(t / 220.0f) * 1.5f);
     display.fillTriangle(80, 82, 42, 95 + stacheW, 79, 95, C_WHITE);
     display.fillTriangle(80, 82, 118, 95 - stacheW, 81, 95, C_WHITE);
@@ -874,14 +880,14 @@ bool drawSpecialEyesPairPart1B(int shape, int lx, int ly, int rx, int ry) {
     display.drawLine(28, 34 + spark * 4, 40, 41 - spark * 3, C_WHITE);
     display.drawLine(145, 42, 132, 34 - spark * 4, C_CYAN);
     display.drawLine(132, 34 - spark * 4, 120, 41 + spark * 3, C_WHITE);
-
-    display.fillRoundRect(lx - 21, ly - 18, 42, 30, 11, C_CYAN);
-    display.fillRoundRect(rx - 21, ry - 18, 42, 30, 11, C_CYAN);
-    display.fillCircle(lx + px, ly - 3 + py, 9, C_BG);
-    display.fillCircle(rx + px, ry - 3 + py, 9, C_BG);
-    display.fillCircle(lx - 3 + px, ly - 6 + py, 3, C_WHITE);
-    display.fillCircle(rx - 3 + px, ry - 6 + py, 3, C_WHITE);
-
+    display.fillRoundRect(lx - 21, ly - 20, 42, 34, 14, C_CYAN);
+    display.fillRoundRect(rx - 21, ry - 20, 42, 34, 14, C_CYAN);
+    display.fillCircle(lx + px, ly - 3 + py, 10, C_BLUE);
+    display.fillCircle(rx + px, ry - 3 + py, 10, C_BLUE);
+    display.fillCircle(lx + px, ly - 3 + py, 5, C_BG);
+    display.fillCircle(rx + px, ry - 3 + py, 5, C_BG);
+    display.fillCircle(lx - 4 + px, ly - 7 + py, 3, C_WHITE);
+    display.fillCircle(rx - 4 + px, ry - 7 + py, 3, C_WHITE);
     display.fillTriangle(80, 89, 54, 97, 80, 97, C_LIGHT);
     display.fillTriangle(80, 89, 106, 97, 80, 97, C_LIGHT);
     display.drawCircle(51, 94, 3, C_LIGHT);
@@ -890,20 +896,17 @@ bool drawSpecialEyesPairPart1B(int shape, int lx, int ly, int rx, int ry) {
   }
   if (shape == EYE_SCI_SCANNER) {
     // №12: МАРИЯ СКЛОДОВСКАЯ-КЮРИ
-    int glow = (int)(sinf(t / 200.0f) * 2.0f);
-    display.drawRoundRect(lx - 25, ly - 23, 50, 42, 10, C_CYAN);
-    display.drawRoundRect(rx - 25, ry - 23, 50, 42, 10, C_CYAN);
+    display.drawRoundRect(lx - 25, ly - 23, 50, 42, 11, C_CYAN);
+    display.drawRoundRect(rx - 25, ry - 23, 50, 42, 11, C_CYAN);
     display.fillRect(67, ly - 4, 26, 4, C_CYAN);
-
-    display.drawCircle(lx, ly - 2, 16 + glow, C_GREEN);
-    display.drawCircle(rx, ry - 2, 16 + glow, C_GREEN);
-    display.fillCircle(lx, ly - 2, 7, C_YELLOW);
-    display.fillCircle(rx, ry - 2, 7, C_YELLOW);
-
-    float ang = t / 180.0f;
-    display.fillCircle(lx + (int)(cosf(ang) * 16), ly - 2 + (int)(sinf(ang) * 16), 2, C_WHITE);
-    display.fillCircle(rx + (int)(cosf(-ang) * 16), ry - 2 + (int)(sinf(-ang) * 16), 2, C_WHITE);
-
+    display.fillCircle(lx, ly - 2, 17, C_GREEN);
+    display.fillCircle(rx, ry - 2, 17, C_GREEN);
+    display.fillCircle(lx + px, ly - 2 + py, 9, C_BG);
+    display.fillCircle(rx + px, ry - 2 + py, 9, C_BG);
+    display.fillCircle(lx - 4 + px, ly - 6 + py, 4, C_WHITE);
+    display.fillCircle(rx - 4 + px, ry - 6 + py, 4, C_WHITE);
+    display.fillCircle(lx + 4 + px, ly + 3 + py, 2, C_YELLOW);
+    display.fillCircle(rx + 4 + px, ry + 3 + py, 2, C_YELLOW);
     display.drawCircle(80, 93, 10, C_PINK);
     display.fillRect(67, 82, 26, 11, C_BG);
     return true;
@@ -916,11 +919,10 @@ bool drawSpecialEyesPairPart1B(int shape, int lx, int ly, int rx, int ry) {
     }
     display.fillCircle(lx, ly - 3, 21, C_EYE_GOLD);
     display.fillCircle(rx, ry - 3, 21, C_EYE_GOLD);
-    display.fillCircle(lx, ly - 10, 9, C_BG);
-    display.fillCircle(rx, ry - 10, 9, C_BG);
-    display.fillCircle(lx - 3, ly - 13, 3, C_WHITE);
-    display.fillCircle(rx - 3, ry - 13, 3, C_WHITE);
-
+    display.fillCircle(lx, ly - 9, 10, C_BG);
+    display.fillCircle(rx, ry - 9, 10, C_BG);
+    display.fillCircle(lx - 3, ly - 13, 4, C_WHITE);
+    display.fillCircle(rx - 3, ry - 13, 4, C_WHITE);
     uint32_t cycle = t % 2400UL;
     int appleY = (cycle < 1100UL) ? (6 + (int)((cycle * 28UL) / 1100UL)) : (34 - (int)(((cycle - 1100UL) * 9UL) / 1300UL));
     display.fillCircle(80, appleY, 7, C_RED);
@@ -935,22 +937,19 @@ bool drawSpecialEyesPairPart1B(int shape, int lx, int ly, int rx, int ry) {
   }
   if (shape == EYE_SCI_BINARY) {
     // №14: СТИВЕН ХОКИНГ
-    for (int r = 23; r <= 25; r++) {
+    for (int r = 23; r <= 24; r++) {
       display.drawCircle(lx, ly - 4, r, C_LIGHT);
       display.drawCircle(rx, ry - 4, r, C_LIGHT);
     }
     display.fillRect(65, ly - 6, 30, 4, C_LIGHT);
-
-    float spin = t / 180.0f;
-    display.drawEllipse(lx, ly - 4, 19, 7, C_ORANGE);
-    display.drawEllipse(rx, ry - 4, 19, 7, C_ORANGE);
-    display.fillCircle(lx, ly - 4, 9, C_BG);
-    display.fillCircle(rx, ry - 4, 9, C_BG);
-    display.drawCircle(lx, ly - 4, 10, C_YELLOW);
-    display.drawCircle(rx, ry - 4, 10, C_YELLOW);
-    display.fillCircle(lx + (int)(cosf(spin) * 14), ly - 4 + (int)(sinf(spin) * 5), 2, C_CYAN);
-    display.fillCircle(rx + (int)(cosf(spin + 3.14f) * 14), ry - 4 + (int)(sinf(spin + 3.14f) * 5), 2, C_CYAN);
-
+    display.fillCircle(lx, ly - 4, 18, C_BLUE);
+    display.fillCircle(rx, ry - 4, 18, C_BLUE);
+    display.drawCircle(lx, ly - 4, 13, C_ORANGE);
+    display.drawCircle(rx, ry - 4, 13, C_ORANGE);
+    display.fillCircle(lx + px, ly - 4 + py, 8, C_BG);
+    display.fillCircle(rx + px, ry - 4 + py, 8, C_BG);
+    display.fillCircle(lx - 3 + px, ly - 7 + py, 3, C_WHITE);
+    display.fillCircle(rx - 3 + px, ry - 7 + py, 3, C_WHITE);
     display.drawLine(62, 98, 84, 100, C_CYAN);
     display.drawLine(84, 100, 98, 94, C_CYAN);
     return true;
@@ -965,14 +964,14 @@ bool drawSpecialEyesPairPart1B(int shape, int lx, int ly, int rx, int ry) {
     }
     display.drawCircle(20, 24, 8, C_ORANGE);
     display.drawCircle(140, 24, 8, C_ORANGE);
-
+    display.fillRoundRect(lx - 20, ly - 27, 40, 4, 2, C_WHITE);
+    display.fillRoundRect(rx - 20, ry - 27, 40, 4, 2, C_WHITE);
     display.fillRoundRect(lx - 21, ly - 21, 42, 34, 13, C_EYE_GOLD);
     display.fillRoundRect(rx - 21, ry - 21, 42, 34, 13, C_EYE_GOLD);
-    display.fillCircle(lx + px, ly - 4 + py, 9, C_BG);
-    display.fillCircle(rx + px, ry - 4 + py, 9, C_BG);
-    display.fillCircle(lx - 3 + px, ly - 8 + py, 3, C_WHITE);
-    display.fillCircle(rx - 3 + px, ry - 8 + py, 3, C_WHITE);
-
+    display.fillCircle(lx + px, ly - 4 + py, 10, C_BG);
+    display.fillCircle(rx + px, ry - 4 + py, 10, C_BG);
+    display.fillCircle(lx - 4 + px, ly - 8 + py, 4, C_WHITE);
+    display.fillCircle(rx - 4 + px, ry - 8 + py, 4, C_WHITE);
     display.fillTriangle(48, 87, 112, 87, 80, 124, C_WHITE);
     display.fillTriangle(57, 87, 103, 87, 80, 114, C_LIGHT);
     return true;
@@ -989,15 +988,15 @@ bool drawSpecialEyesPairPart1B(int shape, int lx, int ly, int rx, int ry) {
     display.drawRect(130, 13, 22, 18, elCols[idx2]);
     display.setTextColor(elCols[idx2]);
     display.setCursor(134, 18); display.print(elems[idx2]);
-
-    display.fillCircle(lx, ly - 5, 21, 0x0844);
-    display.fillCircle(rx, ry - 5, 21, 0x0844);
+    display.fillCircle(lx, ly - 5, 20, C_CYAN);
+    display.fillCircle(rx, ry - 5, 20, C_CYAN);
     display.drawCircle(lx, ly - 5, 22, C_YELLOW);
     display.drawCircle(rx, ry - 5, 22, C_YELLOW);
     display.fillRect(63, ly - 7, 34, 4, C_YELLOW);
-    display.fillCircle(lx + px, ly - 5 + py, 9, C_CYAN);
-    display.fillCircle(rx + px, ry - 5 + py, 9, C_CYAN);
-
+    display.fillCircle(lx + px, ly - 5 + py, 9, C_BG);
+    display.fillCircle(rx + px, ry - 5 + py, 9, C_BG);
+    display.fillCircle(lx - 3 + px, ly - 8 + py, 3, C_WHITE);
+    display.fillCircle(rx - 3 + px, ry - 8 + py, 3, C_WHITE);
     display.fillTriangle(44, 85, 116, 85, 80, 125, C_LIGHT);
     display.fillTriangle(56, 85, 104, 85, 80, 98, C_WHITE);
     return true;
@@ -1007,7 +1006,6 @@ bool drawSpecialEyesPairPart1B(int shape, int lx, int ly, int rx, int ry) {
 // =========================================================================
 // КОНЕЦ БЛОКА 6.2 ИЗ 25
 // =========================================================================
-
 
 // =========================================================================
 // НАЧАЛО БЛОКА 7.1 ИЗ 25: УЧЁНЫЙ (17..19) И ХУЛИГАН (20..23) [160x128]
@@ -1020,18 +1018,23 @@ bool drawSpecialEyesPairPart2(int shape, int lx, int ly, int rx, int ry, uint16_
 
   // ================= 1: УЧЁНЫЙ — ВЕЛИКИЕ УМЫ (17..19) =================
   if (shape == EYE_SCI_RETICLE) {
-    // №17: АЛАН ТЬЮРИНГ
-    display.drawRoundRect(lx - 24, ly - 20, 48, 36, 8, C_GREEN);
-    display.drawRoundRect(rx - 24, ry - 20, 48, 36, 8, C_GREEN);
+    // №17: АЛАН ТЬЮРИНГ (живые глаза в квадратной оправе с цифровым отблеском)
+    display.drawRoundRect(lx - 24, ly - 21, 48, 38, 9, C_GREEN);
+    display.drawRoundRect(rx - 24, ry - 21, 48, 38, 9, C_GREEN);
     display.fillRect(66, ly - 3, 28, 4, C_GREEN);
+
+    display.fillCircle(lx, ly - 2, 16, C_CYAN);
+    display.fillCircle(rx, ry - 2, 16, C_CYAN);
+    display.fillCircle(lx + px, ly - 2 + py, 9, C_BG);
+    display.fillCircle(rx + px, ry - 2 + py, 9, C_BG);
+    display.fillCircle(lx - 4 + px, ly - 6 + py, 3, C_WHITE);
+    display.fillCircle(rx - 4 + px, ry - 6 + py, 3, C_WHITE);
 
     bool flip = ((t / 350) % 2 == 0);
     display.setTextSize(1);
-    display.setTextColor(C_CYAN);
-    display.setCursor(lx - 11, ly - 13); display.print(flip ? "1 0" : "0 1");
-    display.setCursor(lx - 11, ly + 2);  display.print(flip ? "0 1" : "1 0");
-    display.setCursor(rx - 11, ry - 13); display.print(flip ? "0 1" : "1 0");
-    display.setCursor(rx - 11, ry + 2);  display.print(flip ? "1 0" : "0 1");
+    display.setTextColor(C_GREEN);
+    display.setCursor(lx + 6, ly - 15); display.print(flip ? "1" : "0");
+    display.setCursor(rx + 6, ry - 15); display.print(flip ? "0" : "1");
 
     for (int dx = -18; dx <= 18; dx += 9) {
       int dy = (dx * dx) / 65;
@@ -1040,25 +1043,25 @@ bool drawSpecialEyesPairPart2(int shape, int lx, int ly, int rx, int ry, uint16_
     return true;
   }
   if (shape == EYE_SCI_WISE_BROW) {
-    // №18: ГАЛИЛЕО ГАЛИЛЕЙ
-    display.fillRoundRect(lx - 22, ly - 8, 44, 14, 6, C_EYE_GOLD);
-    display.fillCircle(lx + px, ly - 1, 6, C_BG);
-    display.fillRect(lx - 22, ly - 16, 44, 4, C_WHITE);
+    // №18: ГАЛИЛЕО ГАЛИЛЕЙ (прищуренный глаз + золотой окуляр с планетой)
+    display.fillRoundRect(lx - 22, ly - 10, 44, 18, 8, C_EYE_GOLD);
+    display.fillCircle(lx + px, ly - 1, 7, C_BG);
+    display.fillCircle(lx - 2 + px, ly - 4, 2, C_WHITE);
+    display.fillRect(lx - 22, ly - 17, 44, 4, C_WHITE);
 
     int tilt = (int)(sinf(t / 400.0f) * 2.0f);
-    display.fillRoundRect(rx - 18, ry - 13 + tilt, 34, 24, 8, C_ORANGE);
-    display.drawRoundRect(rx - 19, ry - 14 + tilt, 36, 26, 9, C_YELLOW);
-    display.fillCircle(rx - 1, ry - 1 + tilt, 11, C_BLUE);
-
-    display.fillCircle(rx - 1, ry - 1 + tilt, 5, C_YELLOW);
-    display.drawEllipse(rx - 1, ry - 1 + tilt, 9, 2 + (tilt / 2), C_WHITE);
+    display.fillRoundRect(rx - 19, ry - 15 + tilt, 38, 28, 10, C_ORANGE);
+    display.drawRoundRect(rx - 20, ry - 16 + tilt, 40, 30, 11, C_YELLOW);
+    display.fillCircle(rx, ry - 1 + tilt, 12, C_BLUE);
+    display.fillCircle(rx, ry - 1 + tilt, 5, C_YELLOW);
+    display.drawEllipse(rx, ry - 1 + tilt, 10, 2 + (tilt / 2), C_WHITE);
 
     display.fillTriangle(56, 90, 104, 90, 80, 120, C_LIGHT);
     display.drawCircle(80, 94, 8, C_BG);
     return true;
   }
   if (shape == EYE_SCI_NERD_SQUARE) {
-    // №19: КОТ ШРЁДИНГЕРА
+    // №19: КОТ ШРЁДИНГЕРА (квантовая суперпозиция: живой кот / неоновый призрак)
     bool quantumState = ((t / 900) % 2 == 0);
     int bob = (int)(sinf(t / 280.0f) * 2.0f);
 
@@ -1077,10 +1080,15 @@ bool drawSpecialEyesPairPart2(int shape, int lx, int ly, int rx, int ry, uint16_
       display.drawTriangle(140, 34 - bob, 128, 9 - bob, 104, 28 - bob, C_PURPLE);
       display.drawRoundRect(lx - 23, ly - 24 - bob, 46, 46, 16, C_CYAN);
       display.drawRoundRect(rx - 23, ry - 24 - bob, 46, 46, 16, C_CYAN);
-      display.drawCircle(lx, ly - 1 - bob, 10, C_PINK);
-      display.drawCircle(rx, ry - 1 - bob, 10, C_PINK);
+      display.fillCircle(lx + px, ly - 2 + py - bob, 11, C_PURPLE);
+      display.fillCircle(rx + px, ry - 2 + py - bob, 11, C_PURPLE);
+      display.fillCircle(lx + px, ly - 2 + py - bob, 5, C_BG);
+      display.fillCircle(rx + px, ry - 2 + py - bob, 5, C_BG);
+      display.fillCircle(lx - 4 + px, ly - 6 + py - bob, 3, C_WHITE);
+      display.fillCircle(rx - 4 + px, ry - 6 + py - bob, 3, C_WHITE);
       drawCatMuzzle(80, 98 - bob, C_PURPLE, false);
 
+      // Знак квантовой функции Пси сверху
       display.drawFastVLine(80, 14 - bob, 15, C_YELLOW);
       display.drawFastHLine(76, 28 - bob, 8, C_YELLOW);
       display.drawCircle(80, 20 - bob, 6, C_YELLOW);
@@ -1092,12 +1100,15 @@ bool drawSpecialEyesPairPart2(int shape, int lx, int ly, int rx, int ry, uint16_
 
   // ================= 2: ХУЛИГАН (20..23) =================
   if (shape == EYE_HUL_SMIRK) {
+    // №20: Безудержный хохот (> < с объёмными веками и бровями)
     int shake = (int)(sinf(t / 70.0f) * 2.0f);
-    for (int k = -2; k <= 2; k++) {
-      display.drawLine(lx - 20, ly - 17 + k + shake, lx + 16, ly - 4 + k + shake, C_YELLOW);
-      display.drawLine(lx + 16, ly - 4 + k + shake, lx - 20, ly + 9 + k + shake, C_YELLOW);
-      display.drawLine(rx + 20, ry - 17 + k - shake, rx - 16, ry - 4 + k - shake, C_YELLOW);
-      display.drawLine(rx - 16, ry - 4 + k - shake, rx + 20, ry + 9 + k - shake, C_YELLOW);
+    display.drawLine(lx - 18, ly - 24 + shake, lx + 12, ly - 15 + shake, C_ORANGE);
+    display.drawLine(rx + 18, ry - 24 - shake, rx - 12, ry - 15 - shake, C_ORANGE);
+    for (int k = -3; k <= 3; k++) {
+      display.drawLine(lx - 21, ly - 16 + k + shake, lx + 17, ly - 3 + k + shake, C_YELLOW);
+      display.drawLine(lx + 17, ly - 3 + k + shake, lx - 21, ly + 10 + k + shake, C_YELLOW);
+      display.drawLine(rx + 21, ry - 16 + k - shake, rx - 17, ry - 3 + k - shake, C_YELLOW);
+      display.drawLine(rx - 17, ry - 3 + k - shake, rx + 21, ry + 10 + k - shake, C_YELLOW);
     }
     int tearDrop = (t / 35) % 16;
     display.fillCircle(15 - tearDrop / 2, ly + 6 + tearDrop, 4, C_CYAN);
@@ -1108,6 +1119,7 @@ bool drawSpecialEyesPairPart2(int shape, int lx, int ly, int rx, int ry, uint16_
     return true;
   }
   if (shape == EYE_HUL_ANGRY_V) {
+    // №21: Грозный злюка с бликами в зрачках
     int shake = (int)(sinf(t / 90.0f) * 2.0f);
     display.fillRoundRect(lx - 25 + shake, ly - 26, 50, 42, 12, C_RED);
     display.fillRoundRect(rx - 25 + shake, ry - 26, 50, 42, 12, C_RED);
@@ -1115,12 +1127,15 @@ bool drawSpecialEyesPairPart2(int shape, int lx, int ly, int rx, int ry, uint16_
     display.fillTriangle(rx - 29, ry - 28, rx + 29, ry - 28, rx - 29, ry + 2, C_BG);
     display.fillCircle(lx + px + shake, ly + 3 + py, 9, C_YELLOW);
     display.fillCircle(rx + px + shake, ry + 3 + py, 9, C_YELLOW);
+    display.fillCircle(lx - 2 + px + shake, ly + py, 3, C_WHITE);
+    display.fillCircle(rx - 2 + px + shake, ry + py, 3, C_WHITE);
     display.fillRoundRect(50, 90, 60, 16, 6, C_WHITE);
     display.drawFastHLine(52, 98, 56, C_BG);
     for (int tx = 58; tx <= 100; tx += 10) display.drawFastVLine(tx, 90, 16, C_BG);
     return true;
   }
   if (shape == EYE_HUL_WINK_GRIN) {
+    // №22: Дерзкий подмигиватель с языком
     display.fillCircle(lx, ly - 5, 23, C_ORANGE);
     display.fillCircle(lx + px, ly - 5 + py, 10, C_BG);
     display.fillCircle(lx - 4 + px, ly - 9 + py, 4, C_WHITE);
@@ -1133,14 +1148,20 @@ bool drawSpecialEyesPairPart2(int shape, int lx, int ly, int rx, int ry, uint16_
     return true;
   }
   if (shape == EYE_HUL_SUNGLASSES) {
+    // №23: Стильные тёмные очки с просвечивающими глазами и бликом
     display.fillRoundRect(6, ly - 23, 68, 38, 7, 0x0844);
     display.fillRoundRect(86, ry - 23, 68, 38, 7, 0x0844);
+    // Полупрозрачные глаза за стёклами
+    display.fillCircle(lx + px / 2, ly - 4 + py / 2, 11, C_BLUE);
+    display.fillCircle(rx + px / 2, ry - 4 + py / 2, 11, C_BLUE);
+    display.fillCircle(lx + px / 2, ly - 4 + py / 2, 5, C_BG);
+    display.fillCircle(rx + px / 2, ry - 4 + py / 2, 5, C_BG);
     display.drawRoundRect(6, ly - 23, 68, 38, 7, C_YELLOW);
     display.drawRoundRect(86, ry - 23, 68, 38, 7, C_YELLOW);
     display.fillRect(72, ly - 17, 16, 8, C_YELLOW);
     int glint = (int)((t / 25) % 40);
-    display.fillRect(14 + glint / 2, ly - 17, 9, 24, C_CYAN);
-    display.fillRect(94 + glint / 2, ry - 17, 9, 24, C_CYAN);
+    display.fillRect(14 + glint / 2, ly - 17, 7, 24, C_CYAN);
+    display.fillRect(94 + glint / 2, ry - 17, 7, 24, C_CYAN);
     display.drawLine(56, 98, 88, 101, C_YELLOW);
     display.drawLine(88, 101, 108, 92, C_YELLOW);
     return true;
@@ -1150,8 +1171,9 @@ bool drawSpecialEyesPairPart2(int shape, int lx, int ly, int rx, int ry, uint16_
 // =========================================================================
 // КОНЕЦ БЛОКА 7.1 ИЗ 25
 // =========================================================================
+
 // =========================================================================
-// НАЧАЛО БЛОКА 7.2 ИЗ 25: ХУЛИГАН (24..29) [160x128]
+// НАЧАЛО БЛОКА 7.2 ИЗ 25: ХУЛИГАН — 6 ОЗОРНЫХ ОБРАЗОВ (24..29) [160x128]
 // =========================================================================
 bool drawSpecialEyesPairPart2B(int shape, int lx, int ly, int rx, int ry) {
   unsigned long t = millis();
@@ -1159,13 +1181,21 @@ bool drawSpecialEyesPairPart2B(int shape, int lx, int ly, int rx, int ry) {
   int py = (int)((leftEye.y - EYE_CENTER_Y) * 0.65f);
 
   if (shape == EYE_HUL_DEVIL) {
+    // №24: Чертёнок (хитрые глаза с бровями, бликами, рожками и клыками)
     int hPulse = (int)(sinf(t / 260.0f) * 2.0f);
     display.fillTriangle(lx - 20, ly - 22, lx - 8, ly - 46 - hPulse, lx + 5, ly - 22, C_RED);
     display.fillTriangle(rx - 5, ry - 22, rx + 8, ry - 46 - hPulse, rx + 20, ry - 22, C_RED);
     display.fillRoundRect(lx - 24, ly - 21, 48, 40, 14, C_ORANGE);
     display.fillRoundRect(rx - 24, ry - 21, 48, 40, 14, C_ORANGE);
-    display.fillCircle(lx + px, ly + 2 + py, 9, C_BG);
-    display.fillCircle(rx + px, ry + 2 + py, 9, C_BG);
+    // Хитрый прищур верхних век
+    display.fillTriangle(lx - 26, ly - 23, lx + 26, ly - 23, lx + 26, ly - 9, C_BG);
+    display.fillTriangle(rx - 26, ry - 23, rx + 26, ry - 23, rx - 26, ry - 9, C_BG);
+    display.fillCircle(lx + px, ly + 2 + py, 10, C_RED);
+    display.fillCircle(rx + px, ry + 2 + py, 10, C_RED);
+    display.fillCircle(lx + px, ly + 2 + py, 5, C_BG);
+    display.fillCircle(rx + px, ry + 2 + py, 5, C_BG);
+    display.fillCircle(lx - 3 + px, ly - 1 + py, 3, C_WHITE);
+    display.fillCircle(rx - 3 + px, ry - 1 + py, 3, C_WHITE);
     display.drawLine(56, 94, 80, 102, C_RED);
     display.drawLine(80, 102, 104, 94, C_RED);
     display.fillTriangle(62, 96, 68, 98, 65, 104, C_WHITE);
@@ -1173,22 +1203,39 @@ bool drawSpecialEyesPairPart2B(int shape, int lx, int ly, int rx, int ry) {
     return true;
   }
   if (shape == EYE_HUL_SUSPICIOUS) {
+    // №25: Подозрительный прищур (живые бегающие глаза с веками и бровями)
     int scan = (int)(sinf(t / 500.0f) * 11.0f);
-    display.fillRoundRect(lx - 25, ly - 10, 50, 16, 6, C_YELLOW);
-    display.fillRoundRect(rx - 25, ry - 10, 50, 16, 6, C_YELLOW);
-    display.fillCircle(lx + scan, ly - 2, 6, C_RED);
-    display.fillCircle(rx + scan, ry - 2, 6, C_RED);
-    display.drawFastHLine(60, 98, 40, C_ORANGE);
-    display.drawFastHLine(60, 99, 40, C_ORANGE);
+    display.fillRoundRect(lx - 25, ly - 14, 50, 24, 9, C_YELLOW);
+    display.fillRoundRect(rx - 25, ry - 14, 50, 24, 9, C_YELLOW);
+    display.fillCircle(lx + scan, ly - 2, 9, C_BG);
+    display.fillCircle(rx + scan, ry - 2, 9, C_BG);
+    display.fillCircle(lx - 3 + scan, ly - 5, 3, C_WHITE);
+    display.fillCircle(rx - 3 + scan, ry - 5, 3, C_WHITE);
+    // Прикрывающие веки сверху и снизу
+    display.fillRect(lx - 26, ly - 16, 52, 8, C_BG);
+    display.fillRect(rx - 26, ry - 16, 52, 8, C_BG);
+    display.fillRect(lx - 26, ly + 5, 52, 7, C_BG);
+    display.fillRect(rx - 26, ry + 5, 52, 7, C_BG);
+    display.drawFastHLine(lx - 24, ly - 8, 48, C_ORANGE);
+    display.drawFastHLine(rx - 24, ry - 8, 48, C_ORANGE);
+    display.drawLine(60, 99, 86, 99, C_ORANGE);
+    display.drawLine(86, 99, 102, 94, C_ORANGE);
     return true;
   }
   if (shape == EYE_HUL_CRAZY) {
+    // №26: Безумный взгляд (разноразмерные глаза с радужкой, бликами и зубами)
     int p1 = (int)(sinf(t / 140.0f) * 4.0f);
     float spin = t / 120.0f;
-    display.fillCircle(lx, ly - 7, 26 + p1, C_YELLOW);
-    display.fillCircle(rx, ry - 2, 18 - p1, C_CYAN);
-    display.fillCircle(lx + (int)(cosf(spin) * 8), ly - 7 + (int)(sinf(spin) * 8), 8, C_BG);
-    display.fillCircle(rx - (int)(cosf(spin) * 6), ry - 2 - (int)(sinf(spin) * 6), 6, C_RED);
+    display.fillCircle(lx, ly - 7, 25 + p1, C_YELLOW);
+    display.fillCircle(rx, ry - 2, 19 - p1, C_CYAN);
+    display.drawCircle(lx, ly - 7, 17, C_ORANGE);
+    display.drawCircle(rx, ry - 2, 13, C_BLUE);
+    int z1x = lx + (int)(cosf(spin) * 7), z1y = ly - 7 + (int)(sinf(spin) * 7);
+    int z2x = rx - (int)(cosf(spin) * 5), z2y = ry - 2 - (int)(sinf(spin) * 5);
+    display.fillCircle(z1x, z1y, 8, C_BG);
+    display.fillCircle(z2x, z2y, 6, C_BG);
+    display.fillCircle(z1x - 2, z1y - 2, 3, C_WHITE);
+    display.fillCircle(z2x - 2, z2y - 2, 2, C_WHITE);
     display.fillRoundRect(36, 89, 88, 22, 10, C_WHITE);
     display.drawRoundRect(36, 89, 88, 22, 10, C_RED);
     for (int zx = 44; zx <= 110; zx += 13) {
@@ -1198,20 +1245,29 @@ bool drawSpecialEyesPairPart2B(int shape, int lx, int ly, int rx, int ry) {
     return true;
   }
   if (shape == EYE_HUL_CROSS_EYE) {
+    // №27: Смешное косоглазие с бликами и язычком
     int wobble = (int)(sinf(t / 280.0f) * 2.0f);
     display.fillCircle(lx, ly - 4, 24, C_ORANGE);
     display.fillCircle(rx, ry - 4, 24, C_YELLOW);
-    display.fillCircle(lx + 11, ly - 2 + wobble, 10, C_BG);
-    display.fillCircle(rx - 11, ry - 2 - wobble, 10, C_BG);
-    display.fillCircle(80, 100, 9, C_PINK);
+    display.fillCircle(lx + 10, ly - 2 + wobble, 10, C_BG);
+    display.fillCircle(rx - 10, ry - 2 - wobble, 10, C_BG);
+    display.fillCircle(lx + 7, ly - 5 + wobble, 3, C_WHITE);
+    display.fillCircle(rx - 13, ry - 5 - wobble, 3, C_WHITE);
+    display.fillRoundRect(68, 92, 24, 18, 9, C_PINK);
+    display.drawFastVLine(80, 94, 13, C_RED);
     return true;
   }
   if (shape == EYE_HUL_LASER) {
+    // №28: Лазерный взгляд (горящие глаза с бровями и мощными лучами)
     int beamW = (int)(sinf(t / 80.0f) * 4.0f);
-    display.fillRoundRect(lx - 25, ly - 15, 50, 30, 9, C_RED);
-    display.fillRoundRect(rx - 25, ry - 15, 50, 30, 9, C_RED);
-    display.fillCircle(lx, ly, 11, C_YELLOW);
-    display.fillCircle(rx, ry, 11, C_YELLOW);
+    display.fillRoundRect(lx - 24, ly - 16, 48, 30, 11, C_RED);
+    display.fillRoundRect(rx - 24, ry - 16, 48, 30, 11, C_RED);
+    display.drawLine(lx - 22, ly - 22, lx + 16, ly - 15, C_YELLOW);
+    display.drawLine(rx + 22, ry - 22, rx - 16, ry - 15, C_YELLOW);
+    display.fillCircle(lx, ly - 1, 11, C_ORANGE);
+    display.fillCircle(rx, ry - 1, 11, C_ORANGE);
+    display.fillCircle(lx, ly - 1, 6, C_YELLOW);
+    display.fillCircle(rx, ry - 1, 6, C_YELLOW);
     display.fillTriangle(lx - 7, ly, lx + 7, ly, lx - 25 - beamW, 127, C_RED);
     display.fillTriangle(rx - 7, ry, rx + 7, ry, rx + 25 + beamW, 127, C_RED);
     display.fillTriangle(lx - 3, ly, lx + 3, ly, lx - 10, 127, C_YELLOW);
@@ -1219,11 +1275,14 @@ bool drawSpecialEyesPairPart2B(int shape, int lx, int ly, int rx, int ry) {
     return true;
   }
   if (shape == EYE_HUL_PIRATE) {
-    display.fillRoundRect(lx - 24, ly - 26, 48, 45, 14, C_ORANGE);
+    // №29: Озорной пират (живой глаз с бликом + повязка и золотой зуб)
+    display.fillRoundRect(lx - 24, ly - 26, 48, 45, 16, C_ORANGE);
     display.fillCircle(lx + px, ly - 3 + py, 11, C_BG);
     display.fillCircle(lx - 4 + px, ly - 7 + py, 4, C_WHITE);
     display.fillRoundRect(rx - 24, ry - 21, 48, 38, 15, C_GRAY);
     display.drawRoundRect(rx - 24, ry - 21, 48, 38, 15, C_YELLOW);
+    display.drawLine(rx - 7, ry - 8, rx + 7, ry + 4, C_WHITE);
+    display.drawLine(rx + 7, ry - 8, rx - 7, ry + 4, C_WHITE);
     for (int d = -1; d <= 1; d++) display.drawLine(0, 20 + d, 160, 74 + d, C_RED);
     display.fillRoundRect(54, 93, 52, 12, 5, C_WHITE);
     display.fillRect(84, 94, 8, 10, C_YELLOW);
@@ -1234,6 +1293,7 @@ bool drawSpecialEyesPairPart2B(int shape, int lx, int ly, int rx, int ry) {
 // =========================================================================
 // КОНЕЦ БЛОКА 7.2 ИЗ 25
 // =========================================================================
+
 
 // =========================================================================
 // НАЧАЛО БЛОКА 8.1 ИЗ 25: МОРДОЧКИ МЕЧТАТЕЛЯ (30..39) [160x128]
@@ -1514,7 +1574,7 @@ bool drawSpecialEyesPairPart3B(int shape, int lx, int ly, int rx, int ry) {
 
 
 // =========================================================================
-// НАЧАЛО БЛОКА 9 ИЗ 25: МОРДОЧКИ ПРИНЦЕССЫ (50..59) [160x128]
+// НАЧАЛО БЛОКА 9 ИЗ 25: МОРДОЧКИ ПРИНЦЕССЫ — 10 НЕЖНЫХ ОБРАЗОВ (50..59) [160x128]
 // =========================================================================
 void drawPrincessMouthAndBlush(uint16_t mouthCol, bool kissMode = false) {
   display.fillEllipse(22, 84, 13, 5, C_PINK);
@@ -1538,18 +1598,24 @@ bool drawSpecialEyesPairPart4(int shape, int lx, int ly, int rx, int ry, uint16_
 
   // ================= 5: ПРИНЦЕССА (50..59) =================
   if (shape == EYE_PRN_LASHES) {
+    // 50: Пышные реснички и глубокая радужка
     display.fillCircle(lx, ly - 5, 24, 0xF8B2);
     display.fillCircle(rx, ry - 5, 24, 0xF8B2);
-    display.fillCircle(lx + px, ly - 5 + py, 13, C_PURPLE);
-    display.fillCircle(rx + px, ry - 5 + py, 13, C_PURPLE);
-    display.fillCircle(lx - 5 + px, ly - 10 + py, 5, C_WHITE);
-    display.fillCircle(rx - 5 + px, ry - 10 + py, 5, C_WHITE);
+    display.fillCircle(lx + px, ly - 5 + py, 14, C_PURPLE);
+    display.fillCircle(rx + px, ry - 5 + py, 14, C_PURPLE);
+    display.fillCircle(lx + px, ly - 5 + py, 7, C_BG);
+    display.fillCircle(rx + px, ry - 5 + py, 7, C_BG);
+    display.fillCircle(lx - 5 + px, ly - 10 + py, 4, C_WHITE);
+    display.fillCircle(rx - 5 + px, ry - 10 + py, 4, C_WHITE);
+    display.fillCircle(lx + 4 + px, ly + 3 + py, 2, C_CYAN);
+    display.fillCircle(rx + 4 + px, ry + 3 + py, 2, C_CYAN);
     drawEyelashes(lx, ly - 5, 23, 22, true, C_PINK);
     drawEyelashes(rx, ry - 5, 23, 22, false, C_PINK);
     drawPrincessMouthAndBlush(C_RED, false);
     return true;
   }
   if (shape == EYE_PRN_CROWN) {
+    // 51: Золотая корона и сапфировые глаза
     int cBob = (int)(sinf(t / 320.0f) * 2.0f);
     display.fillTriangle(54, 24 + cBob, 62, 10 + cBob, 72, 24 + cBob, C_YELLOW);
     display.fillTriangle(69, 24 + cBob, 80, 6 + cBob, 91, 24 + cBob, C_YELLOW);
@@ -1559,46 +1625,61 @@ bool drawSpecialEyesPairPart4(int shape, int lx, int ly, int rx, int ry, uint16_
 
     display.fillCircle(lx, ly + 2, 23, C_CYAN);
     display.fillCircle(rx, ry + 2, 23, C_CYAN);
-    display.fillCircle(lx + px, ly + 2 + py, 12, C_BG);
-    display.fillCircle(rx + px, ry + 2 + py, 12, C_BG);
-    display.fillCircle(lx - 5 + px, ly - 3 + py, 5, C_WHITE);
-    display.fillCircle(rx - 5 + px, ry - 3 + py, 5, C_WHITE);
+    display.fillCircle(lx + px, ly + 2 + py, 13, C_BLUE);
+    display.fillCircle(rx + px, ry + 2 + py, 13, C_BLUE);
+    display.fillCircle(lx + px, ly + 2 + py, 6, C_BG);
+    display.fillCircle(rx + px, ry + 2 + py, 6, C_BG);
+    display.fillCircle(lx - 5 + px, ly - 3 + py, 4, C_WHITE);
+    display.fillCircle(rx - 5 + px, ry - 3 + py, 4, C_WHITE);
+    drawEyelashes(lx, ly + 2, 22, 21, true, C_YELLOW);
+    drawEyelashes(rx, ry + 2, 22, 21, false, C_YELLOW);
     drawPrincessMouthAndBlush(C_PINK, false);
     return true;
   }
   if (shape == EYE_PRN_HEART_BLUSH) {
-    int hr = 21 + (int)(sinf(t / 230.0f) * 2.0f);
+    // 52: Влюблённые сердечки с внутренним сиянием
+    int hr = 22 + (int)(sinf(t / 230.0f) * 2.0f);
     drawHeartShape(lx, ly - 6, hr, C_RED);
     drawHeartShape(rx, ry - 6, hr, C_RED);
+    drawHeartShape(lx, ly - 6, 10, C_PINK);
+    drawHeartShape(rx, ry - 6, 10, C_PINK);
     display.fillCircle(lx - 6, ly - 11, 4, C_WHITE);
     display.fillCircle(rx - 6, ry - 11, 4, C_WHITE);
     drawPrincessMouthAndBlush(C_RED, false);
     return true;
   }
   if (shape == EYE_PRN_DIAMOND) {
-    int glint = (int)(sinf(t / 220.0f) * 2.0f);
-    display.fillTriangle(lx, ly - 28, lx + 22, ly - 4, lx, ly + 19, C_CYAN);
-    display.fillTriangle(lx, ly - 28, lx - 22, ly - 4, lx, ly + 19, C_BLUE);
-    display.fillTriangle(rx, ry - 28, rx + 22, ry - 4, rx, ry + 19, C_CYAN);
-    display.fillTriangle(rx, ry - 28, rx - 22, ry - 4, rx, ry + 19, C_BLUE);
-    display.fillCircle(lx, ly - 4, 9, C_BG);
-    display.fillCircle(rx, ry - 4, 9, C_BG);
-    display.fillCircle(lx - 3, ly - 7, 3 + glint, C_WHITE);
-    display.fillCircle(rx - 3, ry - 7, 3 + glint, C_WHITE);
+    // 53: Глаза-самоцветы (огранённая радужка + живой зрачок и блик)
+    int glint = (int)(sinf(t / 220.0f) * 1.5f);
+    display.fillRoundRect(lx - 22, ly - 25, 44, 42, 16, C_CYAN);
+    display.fillRoundRect(rx - 22, ry - 25, 44, 42, 16, C_CYAN);
+    display.drawTriangle(lx, ly - 24, lx + 20, ly - 4, lx, ly + 15, C_BLUE);
+    display.drawTriangle(lx, ly - 24, lx - 20, ly - 4, lx, ly + 15, C_BLUE);
+    display.drawTriangle(rx, ry - 24, rx + 20, ry - 4, rx, ry + 15, C_BLUE);
+    display.drawTriangle(rx, ry - 24, rx - 20, ry - 4, rx, ry + 15, C_BLUE);
+    display.fillCircle(lx + px, ly - 4 + py, 10, C_BG);
+    display.fillCircle(rx + px, ry - 4 + py, 10, C_BG);
+    display.fillCircle(lx - 4 + px, ly - 8 + py, 4 + glint, C_WHITE);
+    display.fillCircle(rx - 4 + px, ry - 8 + py, 4 + glint, C_WHITE);
+    drawEyelashes(lx, ly - 4, 21, 21, true, C_CYAN);
+    drawEyelashes(rx, ry - 4, 21, 21, false, C_CYAN);
     drawPrincessMouthAndBlush(C_YELLOW, false);
     return true;
   }
   if (shape == EYE_PRN_CUTE_WINK) {
+    // 54: Кокетливое подмигивание
     display.fillCircle(lx, ly - 5, 24, C_PINK);
     display.fillCircle(lx + px, ly - 5 + py, 13, C_BG);
     display.fillCircle(lx - 5 + px, ly - 10 + py, 5, C_WHITE);
+    display.fillCircle(lx + 4 + px, ly + 3 + py, 2, C_CYAN);
     drawEyelashes(lx, ly - 5, 23, 22, true, C_YELLOW);
-    for (int tLine = -2; tLine <= 2; tLine++) display.drawCircle(rx, ry + 3 + tLine, 21, C_PINK);
+    for (int tLine = -3; tLine <= 3; tLine++) display.drawCircle(rx, ry + 3 + tLine, 21, C_PINK);
     display.fillRect(rx - 26, ry + 4, 52, 24, C_BG);
     drawPrincessMouthAndBlush(C_RED, true);
     return true;
   }
   if (shape == EYE_PRN_BOW_EYES) {
+    // 55: Красный бантик и большие глаза с бликами
     int bPulse = (int)(sinf(t / 300.0f) * 2.0f);
     display.fillTriangle(80, 18, 60, 8 - bPulse, 60, 28 + bPulse, C_RED);
     display.fillTriangle(80, 18, 100, 8 - bPulse, 100, 28 + bPulse, C_RED);
@@ -1613,43 +1694,56 @@ bool drawSpecialEyesPairPart4(int shape, int lx, int ly, int rx, int ry, uint16_
     return true;
   }
   if (shape == EYE_PRN_PRINCESS_ARC) {
-    for (int tLine = -2; tLine <= 2; tLine++) {
+    // 56: Золотые дуги радости с ресничками
+    for (int tLine = -3; tLine <= 3; tLine++) {
       display.drawCircle(lx, ly - 11 + tLine, 22, C_YELLOW);
       display.drawCircle(rx, ry - 11 + tLine, 22, C_YELLOW);
     }
     display.fillRect(0, ly - 35, 160, 25, C_BG);
+    display.drawLine(lx - 22, ly - 8, lx - 28, ly - 13, C_PINK);
+    display.drawLine(rx + 22, ry - 8, rx + 28, ry - 13, C_PINK);
     drawPrincessMouthAndBlush(C_RED, false);
     return true;
   }
   if (shape == EYE_PRN_ROYAL_GAZE) {
+    // 57: Царственный томный прищур с ресничками
     display.fillRoundRect(lx - 23, ly - 22, 46, 39, 16, C_PURPLE);
     display.fillRoundRect(rx - 23, ry - 22, 46, 39, 16, C_PURPLE);
-    display.fillRect(lx - 25, ly - 24, 50, 10, C_BG);
-    display.fillRect(rx - 25, ry - 24, 50, 10, C_BG);
     display.fillCircle(lx + px, ly - 1 + py, 12, C_BG);
     display.fillCircle(rx + px, ry - 1 + py, 12, C_BG);
     display.fillCircle(lx - 4 + px, ly - 5 + py, 4, C_WHITE);
     display.fillCircle(rx - 4 + px, ry - 5 + py, 4, C_WHITE);
+    display.fillRect(lx - 25, ly - 24, 50, 11, C_BG);
+    display.fillRect(rx - 25, ry - 24, 50, 11, C_BG);
+    display.fillRoundRect(lx - 24, ly - 14, 48, 3, 1, C_PINK);
+    display.fillRoundRect(rx - 24, ry - 14, 48, 3, 1, C_PINK);
     drawPrincessMouthAndBlush(C_YELLOW, true);
     return true;
   }
   if (shape == EYE_PRN_KISS) {
+    // 58: Воздушный поцелуй с летящим сердечком
     int hFloat = (int)(sinf(t / 240.0f) * 2.0f);
     display.fillCircle(lx, ly - 5, 23, 0xF8B2);
     display.fillCircle(lx + px, ly - 5 + py, 12, C_BG);
     display.fillCircle(lx - 5 + px, ly - 10 + py, 4, C_WHITE);
-    for (int tLine = -2; tLine <= 2; tLine++) display.drawCircle(rx, ry + 3 + tLine, 21, 0xF8B2);
+    drawEyelashes(lx, ly - 5, 22, 21, true, C_PINK);
+    for (int tLine = -3; tLine <= 3; tLine++) display.drawCircle(rx, ry + 3 + tLine, 21, 0xF8B2);
     display.fillRect(rx - 26, ry + 4, 52, 24, C_BG);
     drawPrincessMouthAndBlush(C_RED, true);
     drawHeartShape(112, 95 + hFloat, 8, C_RED);
     return true;
   }
   if (shape == EYE_PRN_STAR_LASH) {
-    int sp = (int)(sinf(t / 210.0f) * 2.0f);
+    // 59: Звёздная принцесса (звёздочки в зрачках + блики)
+    int sp = (int)(sinf(t / 210.0f) * 1.5f);
     display.fillCircle(lx, ly - 5, 24, C_CYAN);
     display.fillCircle(rx, ry - 5, 24, C_CYAN);
-    drawStarShape(lx + px, ly - 5 + py, 12 + sp, C_YELLOW);
-    drawStarShape(rx + px, ry - 5 + py, 12 + sp, C_YELLOW);
+    display.fillCircle(lx + px, ly - 5 + py, 14, C_BLUE);
+    display.fillCircle(rx + px, ry - 5 + py, 14, C_BLUE);
+    drawStarShape(lx + px, ly - 5 + py, 10 + sp, C_YELLOW);
+    drawStarShape(rx + px, ry - 5 + py, 10 + sp, C_YELLOW);
+    display.fillCircle(lx - 4 + px, ly - 9 + py, 3, C_WHITE);
+    display.fillCircle(rx - 4 + px, ry - 9 + py, 3, C_WHITE);
     drawEyelashes(lx, ly - 5, 23, 22, true, C_PINK);
     drawEyelashes(rx, ry - 5, 23, 22, false, C_PINK);
     drawPrincessMouthAndBlush(C_PINK, false);
@@ -1660,6 +1754,7 @@ bool drawSpecialEyesPairPart4(int shape, int lx, int ly, int rx, int ry, uint16_
 // =========================================================================
 // КОНЕЦ БЛОКА 9 ИЗ 25
 // =========================================================================
+
 
 // =========================================================================
 // НАЧАЛО БЛОКА 10.1А ИЗ 25: МОРДОЧКИ МУЛЬТЯШЕК (60..64) [160x128]
@@ -2146,7 +2241,7 @@ bool drawSpecialEyesPairPart6_AnimeB(int shape, int lx, int ly, int rx, int ry) 
 // КОНЕЦ БЛОКА 10.2Б ИЗ 25
 // =========================================================================
 // =========================================================================
-// НАЧАЛО БЛОКА 10.3А ИЗ 25: МОРДОЧКИ ВОЛШЕБНИКА (80..89) [160x128]
+// НАЧАЛО БЛОКА 10.3А ИЗ 25: МОРДОЧКИ ВОЛШЕБНИКА — 10 МАГОВ (80..89) [160x128]
 // =========================================================================
 bool drawSpecialEyesPairPart7_Ninja(int shape, int lx, int ly, int rx, int ry) {
   if (shape < 80 || shape > 89) return false;
@@ -2177,110 +2272,132 @@ bool drawSpecialEyesPairPart7_Ninja(int shape, int lx, int ly, int rx, int ry) {
     display.drawCircle(rx, ey, 22, C_YELLOW);
     display.drawCircle(rx, ey, 21, C_YELLOW);
     display.fillRect(lx + 21, ey - 2, (rx - lx) - 42, 3, C_YELLOW);
-    display.fillCircle(lx + px, ey + py, 11, C_GREEN);
-    display.fillCircle(rx + px, ey + py, 11, C_GREEN);
+    display.fillCircle(lx + px, ey + py, 12, C_GREEN);
+    display.fillCircle(rx + px, ey + py, 12, C_GREEN);
+    display.fillCircle(lx + px, ey + py, 6, C_BG);
+    display.fillCircle(rx + px, ey + py, 6, C_BG);
     display.fillCircle(lx - 4 + px, ey - 4 + py, 4, C_WHITE);
     display.fillCircle(rx - 4 + px, ey - 4 + py, 4, C_WHITE);
     display.drawCircle(80, 100, 10, C_WHITE);
     display.fillRect(68, 89, 24, 11, C_BG);
   } else if (shape == EYE_NIN_SHARINGAN) {
-    // 81: Маг-звездочёт (вращающиеся галактики в глазах + борода)
+    // 81: Маг-звездочёт (глубокие звёздные глаза + борода)
     display.fillCircle(lx, ey, 22, C_BLUE);
     display.fillCircle(rx, ey, 22, C_BLUE);
-    drawStarShape(lx + px, ey + py, 12, C_YELLOW);
-    drawStarShape(rx + px, ey + py, 12, C_YELLOW);
-    display.fillCircle(lx + px, ey + py, 4, C_WHITE);
-    display.fillCircle(rx + px, ey + py, 4, C_WHITE);
-    display.fillTriangle(62, 98, 98, 98, 80, 126, C_WHITE);
-    display.drawFastHLine(72, 102, 16, C_PINK);
-  } else if (shape == EYE_NIN_STEALTH) {
-    // 82: Прорицатель с хрустальными шарами
-    int wave = (int)(sinf(t / 220.0f) * 3.0f);
     display.drawCircle(lx, ey, 22, C_CYAN);
     display.drawCircle(rx, ey, 22, C_CYAN);
-    display.fillCircle(lx, ey, 17, 0x10A2);
-    display.fillCircle(rx, ey, 17, 0x10A2);
-    display.fillCircle(lx + wave, ey - 3, 6, C_PINK);
-    display.fillCircle(rx - wave, ey + 3, 6, C_CYAN);
-    display.fillCircle(lx - 7, ey - 8, 3, C_WHITE);
-    display.fillCircle(rx - 7, ey - 8, 3, C_WHITE);
-    display.drawCircle(80, 104, 5, C_CYAN);
-  } else if (shape == EYE_NIN_FIRE) {
-    // 83: Пиромант (пылающие огненные глаза)
-    int fl = (int)(sinf(t / 120.0f) * 4.0f);
-    display.fillCircle(lx, ey + 2, 20, C_RED);
-    display.fillCircle(rx, ey + 2, 20, C_RED);
-    display.fillTriangle(lx - 16, ey, lx, ey - 26 - fl, lx + 16, ey, C_ORANGE);
-    display.fillTriangle(rx - 16, ey, rx, ey - 26 - fl, rx + 16, ey, C_ORANGE);
-    display.fillCircle(lx, ey + 3, 9, C_YELLOW);
-    display.fillCircle(rx, ey + 3, 9, C_YELLOW);
-    display.fillRoundRect(68, 98, 24, 10, 4, C_ORANGE);
-  } else if (shape == EYE_NIN_SHURIKEN) {
-    // 84: Ледяной чародей (морозные кристаллы и снежинки)
+    display.fillCircle(lx + px, ey + py, 11, C_BG);
+    display.fillCircle(rx + px, ey + py, 11, C_BG);
+    drawStarShape(lx - 4 + px, ey - 4 + py, 6, C_YELLOW);
+    drawStarShape(rx - 4 + px, ey - 4 + py, 6, C_YELLOW);
+    display.fillCircle(lx + 5 + px, ey + 4 + py, 2, C_WHITE);
+    display.fillCircle(rx + 5 + px, ey + 4 + py, 2, C_WHITE);
+    display.fillTriangle(62, 98, 98, 98, 80, 125, C_WHITE);
+    display.drawFastHLine(72, 102, 16, C_PINK);
+  } else if (shape == EYE_NIN_STEALTH) {
+    // 82: Прорицатель (магические бирюзовые глаза с бровями)
+    display.drawLine(lx - 18, ey - 24, lx + 16, ey - 27, C_CYAN);
+    display.drawLine(rx - 16, ey - 27, rx + 18, ey - 24, C_CYAN);
     display.fillCircle(lx, ey, 21, C_CYAN);
     display.fillCircle(rx, ey, 21, C_CYAN);
-    for (int s = 0; s < 2; s++) {
-      int cx = (s == 0) ? lx : rx;
-      display.drawFastHLine(cx - 14, ey, 28, C_WHITE);
-      display.drawFastVLine(cx, ey - 14, 28, C_WHITE);
-      display.drawLine(cx - 10, ey - 10, cx + 10, ey + 10, C_WHITE);
-      display.drawLine(cx - 10, ey + 10, cx + 10, ey - 10, C_WHITE);
-      display.fillCircle(cx, ey, 5, C_BLUE);
-    }
-    display.drawFastHLine(68, 102, 24, C_CYAN);
+    display.fillCircle(lx + px, ey + py, 11, C_PURPLE);
+    display.fillCircle(rx + px, ey + py, 11, C_PURPLE);
+    display.fillCircle(lx + px, ey + py, 6, C_BG);
+    display.fillCircle(rx + px, ey + py, 6, C_BG);
+    display.fillCircle(lx - 4 + px, ey - 4 + py, 4, C_WHITE);
+    display.fillCircle(rx - 4 + px, ey - 4 + py, 4, C_WHITE);
+    display.drawCircle(80, 102, 6, C_CYAN);
+  } else if (shape == EYE_NIN_FIRE) {
+    // 83: Пиромант (пылающие брови и огненные глаза со зрачками)
+    int fl = (int)(sinf(t / 120.0f) * 3.0f);
+    display.fillCircle(lx, ey + 1, 21, C_RED);
+    display.fillCircle(rx, ey + 1, 21, C_RED);
+    display.fillCircle(lx, ey + 1, 15, C_ORANGE);
+    display.fillCircle(rx, ey + 1, 15, C_ORANGE);
+    display.fillCircle(lx + px, ey + 2 + py, 8, C_BG);
+    display.fillCircle(rx + px, ey + 2 + py, 8, C_BG);
+    display.fillCircle(lx - 3 + px, ey - 1 + py, 3, C_YELLOW);
+    display.fillCircle(rx - 3 + px, ey - 1 + py, 3, C_YELLOW);
+    // Языки пламени над бровями
+    display.fillTriangle(lx - 14, ey - 18, lx - 4, ey - 31 - fl, lx + 6, ey - 18, C_YELLOW);
+    display.fillTriangle(rx - 6, ey - 18, rx + 4, ey - 31 - fl, rx + 14, ey - 18, C_YELLOW);
+    display.fillRoundRect(68, 98, 24, 9, 4, C_ORANGE);
+  } else if (shape == EYE_NIN_SHURIKEN) {
+    // 84: Ледяной чародей (ледяные голубые глаза со зрачками и бровями)
+    display.fillRoundRect(lx - 21, ey - 18, 42, 36, 14, C_CYAN);
+    display.fillRoundRect(rx - 21, ey - 18, 42, 36, 14, C_CYAN);
+    display.fillCircle(lx + px, ey + py, 11, C_BLUE);
+    display.fillCircle(rx + px, ey + py, 11, C_BLUE);
+    display.fillCircle(lx + px, ey + py, 5, C_BG);
+    display.fillCircle(rx + px, ey + py, 5, C_BG);
+    display.fillCircle(lx - 4 + px, ey - 4 + py, 4, C_WHITE);
+    display.fillCircle(rx - 4 + px, ey - 4 + py, 4, C_WHITE);
+    display.fillRoundRect(lx - 20, ey - 24, 40, 3, 1, C_WHITE);
+    display.fillRoundRect(rx - 20, ey - 24, 40, 3, 1, C_WHITE);
+    display.drawCircle(80, 96, 9, C_CYAN);
+    display.fillRect(69, 86, 22, 10, C_BG);
   } else if (shape == EYE_NIN_SHADOW) {
-    // 85: Алхимик с бурлящими зельями в глазах
-    int bub = (t / 140) % 8;
-    display.drawCircle(lx, ey, 21, C_GREEN);
-    display.drawCircle(rx, ey, 21, C_PURPLE);
-    display.fillCircle(lx, ey + 4, 14, C_GREEN);
-    display.fillCircle(rx, ey + 4, 14, C_PURPLE);
-    display.fillCircle(lx - 4, ey - bub, 3, C_YELLOW);
-    display.fillCircle(rx + 4, ey - (7 - bub), 3, C_CYAN);
-    display.drawCircle(75, 100, 5, C_GREEN);
-    display.drawCircle(85, 100, 5, C_GREEN);
-    display.fillRect(68, 94, 24, 6, C_BG);
+    // 85: Алхимик в разноцветных линзах с живыми зрачками и усами
+    display.fillCircle(lx, ey, 21, C_GREEN);
+    display.fillCircle(rx, ey, 21, C_PURPLE);
+    display.drawCircle(lx, ey, 21, C_YELLOW);
+    display.drawCircle(rx, ey, 21, C_YELLOW);
+    display.fillRect(lx + 20, ey - 2, (rx - lx) - 40, 4, C_YELLOW);
+    display.fillCircle(lx + px, ey + py, 10, C_BG);
+    display.fillCircle(rx + px, ey + py, 10, C_BG);
+    display.fillCircle(lx - 4 + px, ey - 4 + py, 4, C_WHITE);
+    display.fillCircle(rx - 4 + px, ey - 4 + py, 4, C_WHITE);
+    display.fillTriangle(80, 94, 58, 103, 80, 103, C_LIGHT);
+    display.fillTriangle(80, 94, 102, 103, 80, 103, C_LIGHT);
   } else if (shape == EYE_NIN_FOCUS) {
-    // 86: Мудрый филин-чародей
+    // 86: Мудрый филин-чародей с перьями-бровями
     display.fillCircle(lx, ey, 22, C_EYE_GOLD);
     display.fillCircle(rx, ey, 22, C_EYE_GOLD);
     display.drawCircle(lx, ey, 22, C_ORANGE);
     display.drawCircle(rx, ey, 22, C_ORANGE);
+    display.drawLine(lx - 20, ey - 24, lx + 12, ey - 18, C_ORANGE);
+    display.drawLine(rx + 20, ey - 24, rx - 12, ey - 18, C_ORANGE);
     display.fillCircle(lx + px, ey + py, 10, C_BG);
     display.fillCircle(rx + px, ey + py, 10, C_BG);
-    display.fillCircle(lx - 3 + px, ey - 3 + py, 3, C_WHITE);
-    display.fillCircle(rx - 3 + px, ey - 3 + py, 3, C_WHITE);
+    display.fillCircle(lx - 3 + px, ey - 3 + py, 4, C_WHITE);
+    display.fillCircle(rx - 3 + px, ey - 3 + py, 4, C_WHITE);
     display.fillTriangle(75, 92, 85, 92, 80, 103, C_ORANGE);
   } else if (shape == EYE_NIN_SENSEI) {
-    // 87: Приворотное зелье (сердечки и румянец)
-    int hr = 16 + ((t / 220) % 3);
-    drawHeartShape(lx, ey, hr, C_PINK);
-    drawHeartShape(rx, ey, hr, C_PINK);
+    // 87: Чары любви (большие розовые глаза с сердечками и румянцем)
+    int hr = 8 + ((t / 240) % 2);
+    display.fillCircle(lx, ey, 22, 0xF8B2);
+    display.fillCircle(rx, ey, 22, 0xF8B2);
+    display.fillCircle(lx + px, ey + py, 11, C_BG);
+    display.fillCircle(rx + px, ey + py, 11, C_BG);
+    drawHeartShape(lx - 3 + px, ey - 3 + py, hr, C_RED);
+    drawHeartShape(rx - 3 + px, ey - 3 + py, hr, C_RED);
     display.fillEllipse(24, 88, 10, 4, C_RED);
     display.fillEllipse(136, 88, 10, 4, C_RED);
     display.drawCircle(80, 98, 8, C_PINK);
     display.fillRect(70, 89, 20, 9, C_BG);
   } else if (shape == EYE_NIN_LIGHTNING) {
-    // 88: Повелитель грозы (молнии в глазах)
-    display.fillCircle(lx, ey, 21, C_BLUE);
-    display.fillCircle(rx, ey, 21, C_BLUE);
-    for (int s = 0; s < 2; s++) {
-      int cx = (s == 0) ? lx : rx;
-      display.drawLine(cx - 4, ey - 14, cx + 6, ey - 2, C_YELLOW);
-      display.drawLine(cx + 6, ey - 2, cx - 5, ey + 2, C_YELLOW);
-      display.drawLine(cx - 5, ey + 2, cx + 5, ey + 14, C_YELLOW);
-    }
+    // 88: Повелитель грозы (прищуренные сапфировые глаза с молниями)
+    display.fillRoundRect(lx - 22, ey - 16, 44, 32, 11, C_BLUE);
+    display.fillRoundRect(rx - 22, ey - 16, 44, 32, 11, C_BLUE);
+    display.fillCircle(lx + px, ey + py, 10, C_BG);
+    display.fillCircle(rx + px, ey + py, 10, C_BG);
+    display.drawLine(lx - 3 + px, ey - 8 + py, lx + 3 + px, ey - 1 + py, C_YELLOW);
+    display.drawLine(lx + 3 + px, ey - 1 + py, lx - 2 + px, ey + 6 + py, C_YELLOW);
+    display.drawLine(rx - 3 + px, ey - 8 + py, rx + 3 + px, ey - 1 + py, C_YELLOW);
+    display.drawLine(rx + 3 + px, ey - 1 + py, rx - 2 + px, ey + 6 + py, C_YELLOW);
     display.fillRoundRect(66, 98, 28, 8, 3, C_CYAN);
   } else {
-    // 89: Верховный архимаг (сияющие радужные глаза и широкая улыбка)
-    uint16_t ringCol = ((t / 200) % 2 == 0) ? C_YELLOW : C_CYAN;
+    // 89: Верховный архимаг (величественные фиолетово-золотые глаза)
+    uint16_t ringCol = ((t / 220) % 2 == 0) ? C_YELLOW : C_CYAN;
     display.fillCircle(lx, ey, 22, C_PURPLE);
     display.fillCircle(rx, ey, 22, C_PURPLE);
-    display.drawCircle(lx, ey, 16, ringCol);
-    display.drawCircle(rx, ey, 16, ringCol);
-    drawStarShape(lx, ey, 9, C_WHITE);
-    drawStarShape(rx, ey, 9, C_WHITE);
-    display.fillRoundRect(62, 95, 36, 14, 6, C_WHITE);
+    display.drawCircle(lx, ey, 18, ringCol);
+    display.drawCircle(rx, ey, 18, ringCol);
+    display.fillCircle(lx + px, ey + py, 11, C_BG);
+    display.fillCircle(rx + px, ey + py, 11, C_BG);
+    display.fillCircle(lx - 4 + px, ey - 4 + py, 4, C_WHITE);
+    display.fillCircle(rx - 4 + px, ey - 4 + py, 4, C_WHITE);
+    display.fillRoundRect(62, 95, 36, 13, 6, C_WHITE);
     display.fillRect(62, 93, 36, 5, C_BG);
   }
   return true;
@@ -2289,8 +2406,9 @@ bool drawSpecialEyesPairPart7_Ninja(int shape, int lx, int ly, int rx, int ry) {
 // КОНЕЦ БЛОКА 10.3А ИЗ 25
 // =========================================================================
 
+
 // =========================================================================
-// НАЧАЛО БЛОКА 10.3Б-1 ИЗ 25: КОСМИК (90..99) [160x128]
+// НАЧАЛО БЛОКА 10.3Б-1 ИЗ 25: КОСМИК — 10 ЖИВЫХ КОСМО-ОБРАЗОВ (90..99) [160x128]
 // =========================================================================
 bool drawSpecialEyesPairPart8_Space(int shape, int lx, int ly, int rx, int ry) {
   if (shape < 90 || shape > 99) return false;
@@ -2298,96 +2416,151 @@ bool drawSpecialEyesPairPart8_Space(int shape, int lx, int ly, int rx, int ry) {
   int px = (int)((leftEye.x - (80 - EYE_SPACING)) * 0.55f);
   int py = (int)((leftEye.y - EYE_CENTER_Y) * 0.55f);
 
-  // Скафандр и антенна
+  // Скафандр, блик на стекле и мигающая антенна
   display.drawRoundRect(5, 12, 150, 105, 24, C_CYAN);
   display.drawRoundRect(7, 14, 146, 101, 22, C_BLUE);
+  display.drawLine(16, 22, 32, 18, C_WHITE);
   display.fillRect(79, 2, 2, 10, C_LIGHT);
   display.fillCircle(80, 2, 3, ((t / 280) % 2 == 0) ? C_RED : C_YELLOW);
 
+  int ey = ly - 3;
+
   if (shape == EYE_SPC_HELMET) {
-    display.fillCircle(lx, ly, 23, C_CYAN);
-    display.fillCircle(rx, ry, 23, C_CYAN);
-    display.fillCircle(lx + px, ly + py, 11, C_BG);
-    display.fillCircle(rx + px, ry + py, 11, C_BG);
-    display.fillCircle(lx - 4 + px, ly - 4 + py, 4, C_WHITE);
-    display.fillCircle(rx - 4 + px, ry - 4 + py, 4, C_WHITE);
+    // 90: Космонавт-исследователь (живые голубые глаза + улыбка)
+    display.fillCircle(lx, ey, 22, C_CYAN);
+    display.fillCircle(rx, ey, 22, C_CYAN);
+    display.fillCircle(lx + px, ey + py, 12, C_BLUE);
+    display.fillCircle(rx + px, ey + py, 12, C_BLUE);
+    display.fillCircle(lx + px, ey + py, 6, C_BG);
+    display.fillCircle(rx + px, ey + py, 6, C_BG);
+    display.fillCircle(lx - 5 + px, ey - 5 + py, 4, C_WHITE);
+    display.fillCircle(rx - 5 + px, ry - 5 + py, 4, C_WHITE);
+    display.drawCircle(80, 95, 10, C_CYAN);
+    display.fillRect(68, 84, 24, 11, C_BG);
   } else if (shape == EYE_SPC_ALIEN) {
-    display.fillRoundRect(lx - 21, ly - 24, 42, 48, 19, C_GREEN);
-    display.fillRoundRect(rx - 21, ry - 24, 42, 48, 19, C_GREEN);
-    display.fillRoundRect(lx - 11 + px, ly - 14 + py, 22, 28, 10, C_BG);
-    display.fillRoundRect(rx - 11 + px, ry - 14 + py, 22, 28, 10, C_BG);
-    display.fillCircle(lx - 4 + px, ly - 5 + py, 4, C_WHITE);
-    display.fillCircle(rx - 4 + px, ry - 5 + py, 4, C_WHITE);
+    // 91: Милый Пришелец (большие блестящие глаза-бусины + щёчки)
+    display.fillRoundRect(lx - 22, ey - 22, 44, 46, 20, C_GREEN);
+    display.fillRoundRect(rx - 22, ey - 22, 44, 46, 20, C_GREEN);
+    display.fillRoundRect(lx - 13 + px, ey - 13 + py, 26, 30, 12, C_BG);
+    display.fillRoundRect(rx - 13 + px, ey - 13 + py, 26, 30, 12, C_BG);
+    display.fillCircle(lx - 5 + px, ey - 6 + py, 5, C_WHITE);
+    display.fillCircle(rx - 5 + px, ey - 6 + py, 5, C_WHITE);
+    display.fillCircle(lx + 4 + px, ey + 5 + py, 2, C_CYAN);
+    display.fillCircle(rx + 4 + px, ey + 5 + py, 2, C_CYAN);
+    display.fillEllipse(26, 86, 9, 4, C_GREEN);
+    display.fillEllipse(134, 86, 9, 4, C_GREEN);
+    display.drawCircle(75, 97, 5, C_GREEN);
+    display.drawCircle(85, 97, 5, C_GREEN);
+    display.fillRect(68, 91, 24, 6, C_BG);
   } else if (shape == EYE_SPC_SATURN) {
-    display.fillCircle(lx, ly, 17, C_ORANGE);
-    display.fillCircle(rx, ry, 17, C_ORANGE);
-    display.drawEllipse(lx, ly, 27, 7, C_YELLOW);
-    display.drawEllipse(lx, ly + 1, 27, 7, C_YELLOW);
-    display.drawEllipse(rx, ry, 27, 7, C_YELLOW);
-    display.drawEllipse(rx, ry + 1, 27, 7, C_YELLOW);
+    // 92: Глаза-Сатурны (радужка с золотыми кольцами и живым зрачком)
+    display.fillCircle(lx, ey, 19, C_ORANGE);
+    display.fillCircle(rx, ey, 19, C_ORANGE);
+    display.fillCircle(lx + px, ey + py, 9, C_BG);
+    display.fillCircle(rx + px, ey + py, 9, C_BG);
+    display.fillCircle(lx - 3 + px, ey - 4 + py, 3, C_WHITE);
+    display.fillCircle(rx - 3 + px, ey - 4 + py, 3, C_WHITE);
+    display.drawEllipse(lx, ey + 2, 27, 6, C_YELLOW);
+    display.drawEllipse(rx, ey + 2, 27, 6, C_YELLOW);
+    display.drawFastHLine(70, 98, 20, C_YELLOW);
   } else if (shape == EYE_SPC_COMET) {
-    int cxOff = (int)(sinf(t / 240.0f) * 5.0f);
-    display.fillCircle(lx + cxOff, ly, 14, C_YELLOW);
-    display.fillCircle(rx + cxOff, ry, 14, C_YELLOW);
-    display.fillTriangle(lx + cxOff - 9, ly - 9, lx + cxOff - 27, ly - 17, lx + cxOff - 12, ly + 8, C_CYAN);
-    display.fillTriangle(rx + cxOff - 9, ry - 9, rx + cxOff - 27, ry - 17, rx + cxOff - 12, ry + 8, C_CYAN);
+    // 93: Звёздный восторг (глаза со звёздами-бликами и открытым ротиком)
+    int pulse = (int)(sinf(t / 220.0f) * 2.0f);
+    display.fillCircle(lx, ey, 22, C_BLUE);
+    display.fillCircle(rx, ey, 22, C_BLUE);
+    display.fillCircle(lx + px, ey + py, 12, C_BG);
+    display.fillCircle(rx + px, ey + py, 12, C_BG);
+    drawStarShape(lx - 5 + px, ey - 5 + py, 6 + pulse / 2, C_YELLOW);
+    drawStarShape(rx - 5 + px, ey - 5 + py, 6 + pulse / 2, C_YELLOW);
+    display.fillCircle(80, 97, 6 + pulse / 2, C_PINK);
+    display.drawCircle(80, 97, 6 + pulse / 2, C_WHITE);
   } else if (shape == EYE_SPC_GALAXY) {
-    int phase = (t / 110) % 6;
-    for (int r = 22 - phase; r >= 5; r -= 5) {
-      display.drawCircle(lx, ly, r, (r % 10 == 0) ? C_PINK : C_PURPLE);
-      display.drawCircle(rx, ry, r, (r % 10 == 0) ? C_CYAN : C_PURPLE);
-    }
-    display.fillCircle(lx, ly, 4, C_YELLOW);
-    display.fillCircle(rx, ry, 4, C_YELLOW);
+    // 94: Туманность (глубокие фиолетовые глаза с сиянием)
+    display.fillCircle(lx, ey, 22, C_PURPLE);
+    display.fillCircle(rx, ey, 22, C_PURPLE);
+    display.drawCircle(lx, ey, 16, C_PINK);
+    display.drawCircle(rx, ey, 16, C_CYAN);
+    display.fillCircle(lx + px, ey + py, 10, C_BG);
+    display.fillCircle(rx + px, ey + py, 10, C_BG);
+    display.fillCircle(lx - 4 + px, ey - 4 + py, 4, C_WHITE);
+    display.fillCircle(rx - 4 + px, ey - 4 + py, 4, C_WHITE);
+    display.fillCircle(lx + 5 + px, ey + 4 + py, 2, C_YELLOW);
+    display.fillCircle(rx + 5 + px, ey + 4 + py, 2, C_YELLOW);
+    display.drawCircle(80, 94, 9, C_PINK);
+    display.fillRect(69, 84, 22, 10, C_BG);
   } else if (shape == EYE_SPC_UFO) {
-    int hover = (int)(sinf(t / 240.0f) * 3.0f);
-    display.fillCircle(lx, ly - 5 + hover, 12, C_CYAN);
-    display.fillCircle(rx, ry - 5 + hover, 12, C_CYAN);
-    display.fillRoundRect(lx - 23, ly - 1 + hover, 46, 10, 5, C_LIGHT);
-    display.fillRoundRect(rx - 23, ry - 1 + hover, 46, 10, 5, C_LIGHT);
-    display.fillCircle(lx - 11, ly + 4 + hover, 2, C_YELLOW);
-    display.fillCircle(lx, ly + 4 + hover, 2, C_RED);
-    display.fillCircle(lx + 11, ly + 4 + hover, 2, C_GREEN);
-    display.fillCircle(rx - 11, ry + 4 + hover, 2, C_YELLOW);
-    display.fillCircle(rx, ry + 4 + hover, 2, C_RED);
-    display.fillCircle(rx + 11, ry + 4 + hover, 2, C_GREEN);
+    // 95: Хитрый прищур пилота НЛО с переливающимися огнями
+    display.fillRoundRect(lx - 23, ey - 14, 46, 28, 12, C_CYAN);
+    display.fillRoundRect(rx - 23, ey - 14, 46, 28, 12, C_CYAN);
+    display.fillCircle(lx + px, ey + py, 9, C_BG);
+    display.fillCircle(rx + px, ey + py, 9, C_BG);
+    display.fillCircle(lx - 3 + px, ey - 3 + py, 3, C_WHITE);
+    display.fillCircle(rx - 3 + px, ey - 3 + py, 3, C_WHITE);
+    // Огни НЛО под глазами как веснушки
+    uint16_t uCol = ((t / 200) % 2 == 0) ? C_YELLOW : C_GREEN;
+    display.fillCircle(lx - 10, ey + 20, 2, uCol);
+    display.fillCircle(lx + 10, ey + 20, 2, C_RED);
+    display.fillCircle(rx - 10, ey + 20, 2, C_RED);
+    display.fillCircle(rx + 10, ey + 20, 2, uCol);
+    display.drawLine(66, 98, 84, 100, C_GREEN);
+    display.drawLine(84, 100, 96, 94, C_GREEN);
   } else if (shape == EYE_SPC_CONSTELL) {
-    drawStarShape(lx - 10, ly - 10, 7, C_YELLOW);
-    drawStarShape(lx + 11, ly - 4, 6, C_WHITE);
-    drawStarShape(lx, ly + 12, 7, C_CYAN);
-    display.drawLine(lx - 10, ly - 10, lx + 11, ly - 4, C_BLUE);
-    display.drawLine(lx + 11, ly - 4, lx, ly + 12, C_BLUE);
-    drawStarShape(rx - 10, ry - 10, 7, C_YELLOW);
-    drawStarShape(rx + 11, ry - 4, 6, C_WHITE);
-    drawStarShape(rx, ry + 12, 7, C_CYAN);
-    display.drawLine(rx - 10, ry - 10, rx + 11, ry - 4, C_BLUE);
-    display.drawLine(rx + 11, ry - 4, rx, ry + 12, C_BLUE);
+    // 96: Звездочёт (глаза со звёздным узором и мягкой улыбкой)
+    display.fillCircle(lx, ey, 22, 0x0844);
+    display.fillCircle(rx, ey, 22, 0x0844);
+    display.drawCircle(lx, ey, 22, C_CYAN);
+    display.drawCircle(rx, ey, 22, C_CYAN);
+    display.fillCircle(lx + px, ey + py, 9, C_BLUE);
+    display.fillCircle(rx + px, ey + py, 9, C_BLUE);
+    drawStarShape(lx - 6 + px, ey - 6 + py, 5, C_WHITE);
+    drawStarShape(rx - 6 + px, ey - 6 + py, 5, C_WHITE);
+    display.fillCircle(lx + 7, ey + 6, 2, C_YELLOW);
+    display.fillCircle(rx + 7, ey + 6, 2, C_YELLOW);
+    display.drawCircle(80, 95, 8, C_YELLOW);
+    display.fillRect(70, 86, 20, 9, C_BG);
   } else if (shape == EYE_SPC_SOLAR) {
+    // 97: Солнечный зайчик (золотые лучистые глаза с тёплым взглядом)
     int pulse = (int)(sinf(t / 200.0f) * 2.0f);
-    display.fillCircle(lx, ly, 20 + pulse, C_ORANGE);
-    display.fillCircle(rx, ry, 20 + pulse, C_ORANGE);
-    display.fillCircle(lx, ly, 13, C_YELLOW);
-    display.fillCircle(rx, ry, 13, C_YELLOW);
+    display.fillCircle(lx, ey, 21 + pulse, C_ORANGE);
+    display.fillCircle(rx, ey, 21 + pulse, C_ORANGE);
+    display.fillCircle(lx, ey, 16, C_YELLOW);
+    display.fillCircle(rx, ey, 16, C_YELLOW);
+    display.fillCircle(lx + px, ey + py, 8, C_BG);
+    display.fillCircle(rx + px, ey + py, 8, C_BG);
+    display.fillCircle(lx - 3 + px, ey - 3 + py, 3, C_WHITE);
+    display.fillCircle(rx - 3 + px, ey - 3 + py, 3, C_WHITE);
+    display.fillRoundRect(64, 93, 32, 11, 5, C_YELLOW);
+    display.fillRect(64, 91, 32, 4, C_BG);
   } else if (shape == EYE_SPC_BLACKHOLE) {
-    display.drawCircle(lx, ly, 23, C_ORANGE);
-    display.drawCircle(lx, ly, 21, C_YELLOW);
-    display.fillCircle(lx, ly, 15, C_BG);
-    display.drawCircle(rx, ry, 23, C_ORANGE);
-    display.drawCircle(rx, ry, 21, C_YELLOW);
-    display.fillCircle(rx, ry, 15, C_BG);
+    // 98: Неоновый горизонт (глаза с яркой оранжевой радужкой и глубоким зрачком)
+    display.fillCircle(lx, ey, 22, C_ORANGE);
+    display.fillCircle(rx, ey, 22, C_ORANGE);
+    display.fillCircle(lx, ey, 17, C_YELLOW);
+    display.fillCircle(rx, ey, 17, C_YELLOW);
+    display.fillCircle(lx + px, ey + py, 11, C_BG);
+    display.fillCircle(rx + px, ey + py, 11, C_BG);
+    display.fillCircle(lx - 4 + px, ey - 4 + py, 4, C_WHITE);
+    display.fillCircle(rx - 4 + px, ey - 4 + py, 4, C_WHITE);
+    display.drawCircle(80, 98, 5, C_ORANGE);
   } else {
-    display.fillTriangle(lx, ly - 22, lx - 13, ly + 13, lx + 13, ly + 13, C_WHITE);
-    display.fillTriangle(lx - 7, ly + 13, lx + 7, ly + 13, lx, ly + 23, C_ORANGE);
-    display.fillCircle(lx, ly - 2, 5, C_CYAN);
-    display.fillTriangle(rx, ry - 22, rx - 13, ry + 13, rx + 13, ry + 13, C_WHITE);
-    display.fillTriangle(rx - 7, ry + 13, rx + 7, ry + 13, rx, ry + 23, C_ORANGE);
-    display.fillCircle(rx, ry - 2, 5, C_CYAN);
+    // 99: Капитан Звездолёта (решительный взгляд со скошенными бровями)
+    display.fillRoundRect(lx - 22, ey - 18, 44, 34, 12, C_CYAN);
+    display.fillRoundRect(rx - 22, ey - 18, 44, 34, 12, C_CYAN);
+    display.fillTriangle(lx - 24, ey - 20, lx + 24, ey - 20, lx + 24, ey - 8, C_BG);
+    display.fillTriangle(rx - 24, ey - 20, rx + 24, ey - 20, rx - 24, ey - 8, C_BG);
+    display.fillCircle(lx + px, ey + 2 + py, 9, C_BG);
+    display.fillCircle(rx + px, ey + 2 + py, 9, C_BG);
+    display.fillCircle(lx - 3 + px, ey - 1 + py, 3, C_WHITE);
+    display.fillCircle(rx - 3 + px, ey - 1 + py, 3, C_WHITE);
+    display.fillRoundRect(62, 93, 36, 12, 5, C_WHITE);
+    display.fillRect(62, 91, 36, 4, C_BG);
   }
   return true;
 }
 // =========================================================================
 // КОНЕЦ БЛОКА 10.3Б-1 ИЗ 25
 // =========================================================================
+
 // =========================================================================
 // НАЧАЛО БЛОКА 10.3Б-2 ИЗ 25: РЕНДЕР ГЛАЗ (БЕЗ ЧЕРНОГО ЭКРАНА ПРИ МОРГАНИИ) И ОВЕРЛЕИ
 // =========================================================================
@@ -4278,177 +4451,177 @@ void drawTamagotchiCatPage() {
 // =========================================================================
 
 // =========================================================================
-// НАЧАЛО БЛОКА 18.1 ИЗ 25: ЭКРАНЫ 14 И 15 (3D-КУБИК D6 И 3D-МОНЕТКА) [160x128]
+// НАЧАЛО БЛОКА 8.1 ИЗ 25: МОРДОЧКИ МЕЧТАТЕЛЯ — 10 НЕЖНЫХ ОБРАЗОВ (30..39) [160x128]
 // =========================================================================
-int diceD6Value = -1; // -1 = стартовая заставка ожидания
-bool diceD6Spin = false;
-unsigned long diceD6Start = 0;
+bool drawSpecialEyesPairPart3(int shape, int lx, int ly, int rx, int ry, uint16_t col) {
+  (void)col;
+  unsigned long t = millis();
+  int px = (int)((leftEye.x - (80 - EYE_SPACING)) * 0.65f);
+  int py = (int)((leftEye.y - EYE_CENTER_Y) * 0.65f);
 
-int coinState = -1; // -1 = стартовая заставка, 0 = ОРЁЛ, 1 = РЕШКА
-bool coinSpin = false;
-unsigned long coinStart = 0;
-
-void rollDiceD6() {
-  diceD6Spin = true;
-  diceD6Start = millis();
-  diceD6Value = random(1, 7);
-}
-
-void drawPip3D(int x, int y, int r, uint16_t mainCol) {
-  display.fillCircle(x, y, r, 0x4228);
-  display.fillCircle(x, y + 1, r - 1, mainCol);
-}
-
-void drawDiceD6Page() {
-  unsigned long now = millis();
-  display.fillScreen(C_BG);
-  display.fillRoundRect(4, 2, 152, 18, 5, C_DARK_CARD);
-  u8g2_for_adafruit_gfx.setFont(u8g2_font_6x12_t_cyrillic);
-  u8g2_for_adafruit_gfx.setForegroundColor(C_CYAN);
-  u8g2_for_adafruit_gfx.setCursor(54, 15);
-  u8g2_for_adafruit_gfx.print("КУБИК D6");
-
-  int boxX = 48, boxY = 25, boxS = 62;
-  display.fillRoundRect(boxX + 3, boxY + 3, boxS, boxS, 10, 0x6B4D);
-  display.fillRoundRect(boxX, boxY, boxS, boxS, 10, C_WHITE);
-  display.drawRoundRect(boxX, boxY, boxS, boxS, 10, C_CYAN);
-  display.drawRoundRect(boxX + 3, boxY + 3, boxS - 6, boxS - 6, 7, 0xDEFB);
-
-  if (diceD6Value < 0) {
-    drawPip3D(boxX + 31, boxY + 31, 7, C_CYAN);
-    u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
-    u8g2_for_adafruit_gfx.setCursor(34, 105);
-    u8g2_for_adafruit_gfx.print("Готов к броску!");
-    u8g2_for_adafruit_gfx.setForegroundColor(C_GRAY);
-    u8g2_for_adafruit_gfx.setCursor(20, 123);
-    u8g2_for_adafruit_gfx.print("1 тап — бросить D6");
-    return;
+  // ================= 3: МЕЧТАТЕЛЬ (30..39) =================
+  if (shape == EYE_DRM_STARRY) {
+    // 30: Звёздный восторг (круглые глаза со звёздами-зрачками)
+    int pulse = (int)(sinf(t / 220.0f) * 2.0f);
+    display.fillCircle(lx, ly - 5, 24, C_BLUE);
+    display.fillCircle(rx, ry - 5, 24, C_BLUE);
+    display.drawCircle(lx, ly - 5, 24, C_CYAN);
+    display.drawCircle(rx, ry - 5, 24, C_CYAN);
+    drawStarShape(lx + px, ly - 5 + py, 14 + pulse, C_YELLOW);
+    drawStarShape(rx + px, ry - 5 + py, 14 + pulse, C_YELLOW);
+    display.fillCircle(lx - 4 + px, ly - 8 + py, 3, C_WHITE);
+    display.fillCircle(rx - 4 + px, ry - 8 + py, 3, C_WHITE);
+    display.fillCircle(80, 100, 8 + pulse / 2, C_PINK);
+    display.drawCircle(80, 100, 8 + pulse / 2, C_WHITE);
+    return true;
   }
-
-  int val = diceD6Value;
-  if (diceD6Spin) {
-    if (now - diceD6Start < 750) {
-      val = ((now - diceD6Start) / 80) % 6 + 1;
-      static int lastD6Tick = -1;
-      if (val != lastD6Tick) { lastD6Tick = val; playNote(500 + val * 90, 16); }
-    } else {
-      diceD6Spin = false;
-      playHappySound();
+  if (shape == EYE_DRM_SPARKLE) {
+    // 31: Умиление (глубокие фиалковые глаза с двойным бликом)
+    int glint = (int)(sinf(t / 240.0f) * 1.5f);
+    display.fillCircle(lx, ly - 5, 25, C_PURPLE);
+    display.fillCircle(rx, ry - 5, 25, C_PURPLE);
+    display.fillCircle(lx + px, ly - 5 + py, 14, C_BLUE);
+    display.fillCircle(rx + px, ry - 5 + py, 14, C_BLUE);
+    display.fillCircle(lx + px, ly - 5 + py, 8, C_BG);
+    display.fillCircle(rx + px, ry - 5 + py, 8, C_BG);
+    display.fillCircle(lx - 6 + px, ly - 10 + py, 5 + glint, C_WHITE);
+    display.fillCircle(rx - 6 + px, ry - 10 + py, 5 + glint, C_WHITE);
+    display.fillCircle(lx + 5 + px, ly + 4 + py, 2, C_CYAN);
+    display.fillCircle(rx + 5 + px, ry + 4 + py, 2, C_CYAN);
+    display.drawCircle(74, 100, 5, C_PINK);
+    display.drawCircle(86, 100, 5, C_PINK);
+    display.fillRect(67, 94, 26, 6, C_BG);
+    return true;
+  }
+  if (shape == EYE_DRM_MOON_LIDS) {
+    // 32: Лунная колыбель (светящиеся полумесяцы со звёздочкой)
+    int starPulse = (int)(sinf(t / 280.0f) * 2.0f);
+    display.fillCircle(lx, ly - 4, 23, C_YELLOW);
+    display.fillCircle(rx, ry - 4, 23, C_YELLOW);
+    display.fillCircle(lx, ly + 4, 21, C_BG);
+    display.fillCircle(rx, ry + 4, 21, C_BG);
+    drawStarShape(80, ly - 22, 8 + starPulse, C_CYAN);
+    display.fillEllipse(80, 99, 7, 4, C_PINK);
+    return true;
+  }
+  if (shape == EYE_DRM_LOOK_UP) {
+    // 33: Взгляд в облака (мечтательные розовые глаза с бровями)
+    int floatY = (int)(sinf(t / 400.0f) * 2.0f);
+    display.drawCircle(lx, ly - 24, 18, C_PINK);
+    display.drawCircle(rx, ry - 24, 18, C_PINK);
+    display.fillRect(lx - 20, ly - 22, 40, 18, C_BG);
+    display.fillRect(rx - 20, ry - 22, 40, 18, C_BG);
+    display.fillRoundRect(lx - 23, ly - 26, 46, 46, 18, C_PINK);
+    display.fillRoundRect(rx - 23, ry - 26, 46, 46, 18, C_PINK);
+    display.fillCircle(lx + 2, ly - 12 + floatY, 12, C_PURPLE);
+    display.fillCircle(rx + 2, ry - 12 + floatY, 12, C_PURPLE);
+    display.fillCircle(lx + 2, ly - 12 + floatY, 6, C_BG);
+    display.fillCircle(rx + 2, ry - 12 + floatY, 6, C_BG);
+    display.fillCircle(lx - 2, ly - 16 + floatY, 4, C_WHITE);
+    display.fillCircle(rx - 2, ry - 16 + floatY, 4, C_WHITE);
+    display.drawCircle(80, 99, 8, C_YELLOW);
+    display.fillRect(70, 90, 20, 9, C_BG);
+    return true;
+  }
+  if (shape == EYE_DRM_SOFT_OVAL) {
+    // 34: Нежный румянец (бирюзовые глаза с двойным бликом и щёчками)
+    display.fillRoundRect(lx - 23, ly - 25, 46, 44, 20, C_CYAN);
+    display.fillRoundRect(rx - 23, ry - 25, 46, 44, 20, C_CYAN);
+    display.fillCircle(lx + px, ly - 3 + py, 12, C_BLUE);
+    display.fillCircle(rx + px, ry - 3 + py, 12, C_BLUE);
+    display.fillCircle(lx + px, ly - 3 + py, 7, C_BG);
+    display.fillCircle(rx + px, ry - 3 + py, 7, C_BG);
+    display.fillCircle(lx - 4 + px, ly - 8 + py, 4, C_WHITE);
+    display.fillCircle(rx - 4 + px, ry - 8 + py, 4, C_WHITE);
+    display.fillEllipse(lx - 8, ly + 26, 11, 4, C_PINK);
+    display.fillEllipse(rx + 8, ry + 26, 11, 4, C_PINK);
+    display.drawCircle(74, 98, 5, C_WHITE);
+    display.drawCircle(86, 98, 5, C_WHITE);
+    display.fillRect(67, 92, 26, 6, C_BG);
+    return true;
+  }
+  if (shape == EYE_DRM_CLOUD_BROW) {
+    // 35: Вдохновение / Озарение (золотые глаза со звёздочками вокруг)
+    int bounce = (int)(sinf(t / 180.0f) * 2.0f);
+    display.fillCircle(lx, ly - 5 + bounce, 23, C_EYE_GOLD);
+    display.fillCircle(rx, ry - 5 - bounce, 23, C_EYE_GOLD);
+    display.fillCircle(lx + px, ly - 5 + py + bounce, 11, C_BG);
+    display.fillCircle(rx + px, ry - 5 + py - bounce, 11, C_BG);
+    display.fillCircle(lx - 4 + px, ly - 9 + py + bounce, 4, C_WHITE);
+    display.fillCircle(rx - 4 + px, ry - 9 + py - bounce, 4, C_WHITE);
+    drawStarShape(20, 24 - bounce, 6, C_YELLOW);
+    drawStarShape(140, 24 + bounce, 6, C_CYAN);
+    display.drawCircle(80, 96, 11, C_YELLOW);
+    display.fillRect(67, 84, 26, 12, C_BG);
+    return true;
+  }
+  if (shape == EYE_DRM_DIZZY_SWIRL) {
+    // 36: Головокружение (спирали в круглой оправе + волнистый рот)
+    int phase = (t / 110) % 5;
+    display.drawCircle(lx, ly - 5, 24, C_PINK);
+    display.drawCircle(rx, ry - 5, 24, C_CYAN);
+    for (int r = 20 - phase; r >= 4; r -= 5) {
+      display.drawCircle(lx, ly - 5, r, (r % 2 == 0) ? C_YELLOW : C_PINK);
+      display.drawCircle(rx, ry - 5, r, (r % 2 == 0) ? C_YELLOW : C_CYAN);
     }
-  }
-
-  int c = boxX + 31;
-  int l = boxX + 15, r = boxX + 47, t = boxY + 15, b = boxY + 47, m = boxY + 31;
-  int dotR = 6;
-
-  if (val == 1 || val == 3 || val == 5) drawPip3D(c, m, dotR, C_RED);
-  if (val >= 2) { drawPip3D(l, t, dotR, C_BG); drawPip3D(r, b, dotR, C_BG); }
-  if (val >= 4) { drawPip3D(r, t, dotR, C_BG); drawPip3D(l, b, dotR, C_BG); }
-  if (val == 6) { drawPip3D(l, m, dotR, C_BG); drawPip3D(r, m, dotR, C_BG); }
-
-  u8g2_for_adafruit_gfx.setFont(u8g2_font_6x12_t_cyrillic);
-  u8g2_for_adafruit_gfx.setForegroundColor(C_YELLOW);
-  char res[24];
-  if (diceD6Spin) snprintf(res, sizeof(res), "Бросаю...");
-  else snprintf(res, sizeof(res), "Выпало: %d", val);
-  int rw = u8g2_for_adafruit_gfx.getUTF8Width(res);
-  u8g2_for_adafruit_gfx.setCursor((160 - rw) / 2, 105);
-  u8g2_for_adafruit_gfx.print(res);
-
-  u8g2_for_adafruit_gfx.setForegroundColor(C_GRAY);
-  u8g2_for_adafruit_gfx.setCursor(20, 123);
-  u8g2_for_adafruit_gfx.print("1 тап — бросить ещё");
-}
-
-void flipCoin() {
-  coinSpin = true;
-  coinStart = millis();
-  coinState = random(0, 2);
-}
-
-void drawCoinPage() {
-  unsigned long now = millis();
-  display.fillScreen(C_BG);
-  display.fillRoundRect(4, 2, 152, 18, 5, C_DARK_CARD);
-  u8g2_for_adafruit_gfx.setFont(u8g2_font_6x12_t_cyrillic);
-  u8g2_for_adafruit_gfx.setForegroundColor(C_YELLOW);
-  u8g2_for_adafruit_gfx.setCursor(58, 15);
-  u8g2_for_adafruit_gfx.print("МОНЕТКА");
-
-  int cx = 80, cy = 58, r = 30;
-  if (coinState < 0) {
-    display.fillRoundRect(cx - r + 2, cy - r + 1, r * 2, r * 2, r, 0xC440);
-    display.fillRoundRect(cx - r, cy - r, r * 2, r * 2, r, C_YELLOW);
-    display.drawRoundRect(cx - r + 3, cy - r + 3, (r - 3) * 2, (r - 3) * 2, r - 3, 0x9B20);
-    u8g2_for_adafruit_gfx.setForegroundColor(0x9B20);
-    u8g2_for_adafruit_gfx.setCursor(77, cy + 4);
-    u8g2_for_adafruit_gfx.print("?");
-    u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
-    u8g2_for_adafruit_gfx.setCursor(32, 105);
-    u8g2_for_adafruit_gfx.print("Орёл или Решка?");
-    u8g2_for_adafruit_gfx.setForegroundColor(C_GRAY);
-    u8g2_for_adafruit_gfx.setCursor(16, 123);
-    u8g2_for_adafruit_gfx.print("1 тап — подбросить");
-    return;
-  }
-
-  int val = coinState;
-  if (coinSpin) {
-    if (now - coinStart < 850) {
-      val = ((now - coinStart) / 85) % 2;
-      static int lastCoinTick = -1;
-      if (val != lastCoinTick) { lastCoinTick = val; playNote(700 + val * 250, 16); }
-    } else {
-      coinSpin = false;
-      playHappySound();
+    for (int wx = 56; wx <= 104; wx += 3) {
+      int wy = 100 + (int)(cosf(wx * 0.32f + t / 120.0f) * 2.5f);
+      display.fillCircle(wx, wy, 1, C_PINK);
     }
+    return true;
   }
-
-  int rx = coinSpin ? (5 + abs((int)(sinf(now / 55.0f) * 25.0f))) : r;
-  uint16_t rimCol  = (val == 0) ? 0xC440 : 0x8410;
-  uint16_t faceCol = (val == 0) ? C_YELLOW : 0xDEFB;
-  uint16_t emboss  = (val == 0) ? 0x9B20 : 0x4228;
-
-  display.fillRoundRect(cx - rx + 2, cy - r + 1, rx * 2, r * 2, min(rx, r), rimCol);
-  display.fillRoundRect(cx - rx, cy - r, rx * 2, r * 2, min(rx, r), faceCol);
-  if (rx > 10) {
-    display.drawRoundRect(cx - rx + 3, cy - r + 3, (rx - 3) * 2, (r - 3) * 2, max(2, min(rx - 3, r - 3)), emboss);
+  if (shape == EYE_DRM_GENTLE_WINK) {
+    // 37: Ласковый прищур (один большой глаз с бликом + тёплое подмигивание)
+    int starPulse = (int)(sinf(t / 240.0f) * 2.0f);
+    display.fillCircle(lx, ly - 4, 24, C_PURPLE);
+    display.fillCircle(lx + px, ly - 4 + py, 13, C_BG);
+    display.fillCircle(lx - 5 + px, ly - 10 + py, 5, C_WHITE);
+    display.fillCircle(lx + 4 + px, ly + 3 + py, 2, C_CYAN);
+    for (int tLine = -2; tLine <= 2; tLine++) display.drawCircle(rx, ry + 3 + tLine, 21, C_PINK);
+    display.fillRect(rx - 26, ry + 4, 52, 24, C_BG);
+    drawStarShape(rx + 18, ry - 20, 7 + starPulse, C_YELLOW);
+    display.drawCircle(80, 95, 10, C_PINK);
+    display.fillRect(66, 84, 28, 11, C_BG);
+    return true;
   }
-
-  if (!coinSpin || rx > 18) {
-    if (val == 0) {
-      display.fillTriangle(cx - 6, cy - 17, cx, cy - 22, cx + 6, cy - 17, C_ORANGE);
-      display.fillTriangle(cx - 19, cy - 4, cx - 6, cy - 11, cx - 8, cy + 8, emboss);
-      display.fillTriangle(cx + 19, cy - 4, cx + 6, cy - 11, cx + 8, cy + 8, emboss);
-      display.fillRoundRect(cx - 6, cy - 11, 12, 19, 4, emboss);
-      display.fillTriangle(cx - 9, cy + 12, cx, cy + 6, cx + 9, cy + 12, emboss);
-      display.fillRoundRect(cx - 3, cy - 6, 6, 8, 2, C_RED);
-    } else {
-      display.fillCircle(cx, cy - 18, 2, C_ORANGE);
-      display.fillRect(cx - 2, cy - 11, 5, 22, emboss);
-      display.fillTriangle(cx - 7, cy - 5, cx - 2, cy - 11, cx - 2, cy - 4, emboss);
-      display.fillRect(cx - 7, cy + 9, 15, 3, emboss);
-      for (int k = -10; k <= 10; k += 5) {
-        display.fillCircle(cx - 14 + abs(k) / 3, cy + k, 2, 0x1544);
-        display.fillCircle(cx + 14 - abs(k) / 3, cy + k, 2, 0x1544);
-      }
-    }
+  if (shape == EYE_DRM_DAZZLE) {
+    // 38: Кристальный взгляд (глаза-самоцветы со зрачками и двойным бликом)
+    int pulse = (int)(sinf(t / 220.0f) * 1.5f);
+    display.fillRoundRect(lx - 22, ly - 24, 44, 44, 14, C_CYAN);
+    display.fillRoundRect(rx - 22, ry - 24, 44, 44, 14, C_CYAN);
+    display.drawRoundRect(lx - 18, ly - 20, 36, 36, 10, C_BLUE);
+    display.drawRoundRect(rx - 18, ry - 20, 36, 36, 10, C_BLUE);
+    display.fillCircle(lx + px, ly - 2 + py, 10 + pulse / 2, C_BG);
+    display.fillCircle(rx + px, ry - 2 + py, 10 + pulse / 2, C_BG);
+    display.fillCircle(lx - 4 + px, ly - 6 + py, 4, C_WHITE);
+    display.fillCircle(rx - 4 + px, ry - 6 + py, 4, C_WHITE);
+    display.drawCircle(80, 95, 9, C_YELLOW);
+    display.fillRect(68, 85, 24, 10, C_BG);
+    return true;
   }
-
-  u8g2_for_adafruit_gfx.setFont(u8g2_font_6x12_t_cyrillic);
-  const char* resTxt = coinSpin ? "Летит..." : ((val == 0) ? "Выпал: ОРЁЛ" : "Выпала: РЕШКА");
-  u8g2_for_adafruit_gfx.setForegroundColor(coinSpin ? C_LIGHT : ((val == 0) ? C_YELLOW : C_CYAN));
-  int rw = u8g2_for_adafruit_gfx.getUTF8Width(resTxt);
-  u8g2_for_adafruit_gfx.setCursor((160 - rw) / 2, 105);
-  u8g2_for_adafruit_gfx.print(resTxt);
-
-  u8g2_for_adafruit_gfx.setForegroundColor(C_GRAY);
-  u8g2_for_adafruit_gfx.setCursor(16, 123);
-  u8g2_for_adafruit_gfx.print("1 тап — подбросить");
+  if (shape == EYE_DRM_DAYDREAM) {
+    // 39: Сладкая дрёма (полуприкрытые веки + мягкие реснички и блики)
+    display.fillCircle(lx, ly - 4, 23, C_PURPLE);
+    display.fillCircle(rx, ry - 4, 23, C_PURPLE);
+    display.fillCircle(lx + px, ly + 1 + py, 10, C_BG);
+    display.fillCircle(rx + px, ry + 1 + py, 10, C_BG);
+    display.fillCircle(lx - 3 + px, ly - 2 + py, 3, C_WHITE);
+    display.fillCircle(rx - 3 + px, ry - 2 + py, 3, C_WHITE);
+    // Полуприкрытые верхние веки
+    display.fillRect(lx - 26, ly - 28, 52, 21, C_BG);
+    display.fillRect(rx - 26, ry - 28, 52, 21, C_BG);
+    display.fillRoundRect(lx - 24, ly - 8, 48, 3, 1, C_PINK);
+    display.fillRoundRect(rx - 24, ry - 8, 48, 3, 1, C_PINK);
+    display.drawCircle(80, 96, 8, C_LIGHT);
+    display.fillRect(70, 87, 20, 9, C_BG);
+    return true;
+  }
+  return false;
 }
 // =========================================================================
-// КОНЕЦ БЛОКА 18.1 ИЗ 25
+// КОНЕЦ БЛОКА 8.1 ИЗ 25
 // =========================================================================
+
 
 // =========================================================================
 // НАЧАЛО БЛОКА 18.2 ИЗ 25: ЭКРАН 16 (МНОГОГРАННИКИ D12/D20 И ПЕЧЕНЬКА СУДЬБЫ) [160x128]
