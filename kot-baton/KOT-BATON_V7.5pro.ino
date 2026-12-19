@@ -219,6 +219,13 @@ void setSafeStreamTitle(const String& title) {
   portEXIT_CRITICAL(&radioMux);
 }
 
+String getSafeStreamTitle() {
+  portENTER_CRITICAL(&radioMux);
+  String copy = radioStreamTitle;
+  portEXIT_CRITICAL(&radioMux);
+  return copy;
+}
+
 // Цифровое усиление аудиопотока x3 (+9.5 дБ) с защитой от клиппинга
 void audio_process_i2s(int16_t* outBuff, int32_t validSamples, bool *continueI2S) {
   *continueI2S = true;
@@ -264,26 +271,26 @@ String getRadioStationUrl(int idx) {
   String h = "http"; h += "://";
   String d = ".";
   switch (idx) {
-    case 0:  return h + "ep128" + d + "hostingradio" + d + "ru:8030/ep128";                          // 0: Европа Плюс (РАБОТАЕТ)
-    case 1:  return h + "rusradio" + d + "hostingradio" + d + "ru/rusradio128" + d + "mp3";          // 1: Русское Радио (РАБОТАЕТ)
+    case 0:  return h + "ep128" + d + "hostingradio" + d + "ru:8030/ep128";                          // 0: Европа Плюс
+    case 1:  return h + "rusradio" + d + "hostingradio" + d + "ru/rusradio128" + d + "mp3";          // 1: Русское Радио
     case 2:  return h + "nashe1" + d + "hostingradio" + d + "ru/nashe-128" + d + "mp3";              // 2: Наше Радио
-    case 3:  return h + "retroserver" + d + "streamr" + d + "ru:8043/retro128";                      // 3: Ретро FM (РАБОТАЕТ)
+    case 3:  return h + "retroserver" + d + "streamr" + d + "ru:8043/retro128";                      // 3: Ретро FM
     case 4:  return h + "chanson" + d + "hostingradio" + d + "ru:8041/chanson128" + d + "mp3";       // 4: Радио Шансон
-    case 5:  return h + "radiorecord" + d + "hostingradio" + d + "ru/rr_main96" + d + "aacp";        // 5: Радио Рекорд (РАБОТАЕТ)
-    case 6:  return h + "dfm" + d + "hostingradio" + d + "ru/dfm128" + d + "mp3";                    // 6: DFM Dance (РАБОТАЕТ)
+    case 5:  return h + "radiorecord" + d + "hostingradio" + d + "ru/rr_main96" + d + "aacp";        // 5: Радио Рекорд
+    case 6:  return h + "dfm" + d + "hostingradio" + d + "ru/dfm128" + d + "mp3";                    // 6: DFM Dance
     case 7:  return h + "nashe1" + d + "hostingradio" + d + "ru/jazz-128" + d + "mp3";               // 7: Радио Jazz
-    case 8:  return h + "zaycevfm" + d + "cdnvideo" + d + "ru/ZaycevFM_zaychata_128" + d + "mp3";    // 8: Детское FM (128k MP3)
-    case 9:  return h + "icecast-vgtrk" + d + "cdnvideo" + d + "ru/mayakfm_mp3_128kbps";             // 9: Радио Маяк (РАБОТАЕТ)
-    case 10: return h + "icecast-vgtrk" + d + "cdnvideo" + d + "ru/vestifm_mp3_128kbps";             // 10: Вести FM (РАБОТАЕТ)
+    case 8:  return h + "radiorecord" + d + "hostingradio" + d + "ru/deti96" + d + "aacp";            // 8: Детское FM
+    case 9:  return h + "icecast-vgtrk" + d + "cdnvideo" + d + "ru/mayakfm_mp3_128kbps";             // 9: Радио Маяк
+    case 10: return h + "icecast-vgtrk" + d + "cdnvideo" + d + "ru/vestifm_mp3_128kbps";             // 10: Вести FM
     case 11: return h + "icecast-radiovanya" + d + "cdnvideo" + d + "ru/radiovanya";                 // 11: Радио Ваня
-    case 12: return h + "hitfm" + d + "hostingradio" + d + "ru/hitfm128" + d + "mp3";                // 12: Хит FM (РАБОТАЕТ)
-    case 13: return h + "radio7" + d + "hostingradio" + d + "ru:8040/radio7128" + d + "mp3";         // 13: Радио 7 (РАБОТАЕТ)
-    case 14: return h + "montecarlo" + d + "hostingradio" + d + "ru/montecarlo128" + d + "mp3";      // 14: Монте-Карло (РАБОТАЕТ)
-    case 15: return h + "maximum" + d + "hostingradio" + d + "ru/maximum128" + d + "mp3";            // 15: MAXIMUM (РАБОТАЕТ)
-    case 16: return h + "icecast-newradio" + d + "cdnvideo" + d + "ru/newradio3";                    // 16: Новое Радио (РАБОТАЕТ)
+    case 12: return h + "hitfm" + d + "hostingradio" + d + "ru/hitfm128" + d + "mp3";                // 12: Хит FM
+    case 13: return h + "radio7" + d + "hostingradio" + d + "ru:8040/radio7128" + d + "mp3";         // 13: Радио 7
+    case 14: return h + "montecarlo" + d + "hostingradio" + d + "ru/montecarlo128" + d + "mp3";      // 14: Монте-Карло
+    case 15: return h + "maximum" + d + "hostingradio" + d + "ru/maximum128" + d + "mp3";            // 15: MAXIMUM
+    case 16: return h + "icecast-newradio" + d + "cdnvideo" + d + "ru/newradio3";                    // 16: Новое Радио
     case 17: return h + "eptop128server" + d + "streamr" + d + "ru:8033/eptop128";                   // 17: Европа Плюс Топ 40
-    case 18: return h + "icecast-vgtrk" + d + "cdnvideo" + d + "ru/rrzonam_mp3_128kbps";             // 18: Радио России (РАБОТАЕТ)
-    default: return h + "icecast-vgtrk" + d + "cdnvideo" + d + "ru/kulturafm_mp3_128kbps";           // 19: Культура FM (РАБОТАЕТ)
+    case 18: return h + "icecast-vgtrk" + d + "cdnvideo" + d + "ru/rrzonam_mp3_128kbps";             // 18: Радио России
+    default: return h + "icecast-vgtrk" + d + "cdnvideo" + d + "ru/kulturafm_mp3_128kbps";           // 19: Культура FM
   }
 }
 
@@ -340,7 +347,7 @@ void radioAudioTask(void* param) {
 }
 
 void initI2SNoteDriver() {
-  if (radioVolume < 18) radioVolume = 19;
+  radioVolume = constrain(radioVolume, 0, 21);
   if (audioPtr == nullptr) {
     audioPtr = new Audio();
     if (audioPtr != nullptr) {
@@ -429,6 +436,7 @@ void playRandomMelody()  {}
 // =========================================================================
 // КОНЕЦ БЛОКА 3 ИЗ 25
 // =========================================================================
+
 
 
 // =========================================================================
@@ -9913,7 +9921,8 @@ void drawRadioPage() {
   u8g2_for_adafruit_gfx.setCursor(max(10, (160 - sw) / 2), 40);
   u8g2_for_adafruit_gfx.print(stName);
 
-  String trackTxt = isRadioPlaying ? (radioStreamTitle.length() > 0 ? radioStreamTitle : "Поток подключен...") : "1 тап — включить эфир";
+  String safeTitle = getSafeStreamTitle();
+  String trackTxt = isRadioPlaying ? (safeTitle.length() > 0 ? safeTitle : "Поток подключен...") : "1 тап — включить эфир";
   drawScrollingRadioTitle(trackTxt, 10, 58, 140, isRadioPlaying ? C_CYAN : C_LIGHT);
 
   display.fillRoundRect(6, 68, 148, 30, 5, C_DARK_CARD);
@@ -9944,7 +9953,7 @@ void drawRadioPage() {
   u8g2_for_adafruit_gfx.print(isRadioPlaying ? "1т:Волна • 2т:Пауза" : "1т:Пуск • Удерж:Экран");
   u8g2_for_adafruit_gfx.setForegroundColor(C_GRAY);
   u8g2_for_adafruit_gfx.setCursor(16, 124);
-  u8g2_for_adafruit_gfx.print("3т:Громкость • 4с:IP");
+  u8g2_for_adafruit_gfx.print("3т:Громк • 4т:Стоп/Верн");
 }
 
 void drawRadioScreensaver() {
@@ -9982,7 +9991,8 @@ void drawRadioScreensaver() {
   u8g2_for_adafruit_gfx.setCursor(max(4, (160 - sw) / 2), 34);
   u8g2_for_adafruit_gfx.print(stName);
 
-  String trackTxt = (radioStreamTitle.length() > 0) ? radioStreamTitle : "Музыкальный эфир Кота-Батона";
+  String safeTitle = getSafeStreamTitle();
+  String trackTxt = (safeTitle.length() > 0) ? safeTitle : "Музыкальный эфир Кота-Батона";
   display.fillRoundRect(4, 40, 152, 18, 4, C_DARK_CARD);
   drawScrollingRadioTitle(trackTxt, 8, 53, 144, C_WHITE);
 
@@ -10001,6 +10011,8 @@ void drawRadioScreensaver() {
 // =========================================================================
 // КОНЕЦ БЛОКА 23.3 ИЗ 25
 // =========================================================================
+
+
 
 // =========================================================================
 // НАЧАЛО БЛОКА 24.1 ИЗ 25: 3-ВКЛАДОЧНЫЙ SVG ВЕБ-ПУЛЬТ (ЧАСТЬ 1: ПИТОМЕЦ + 20 РАДИО)
@@ -10440,7 +10452,7 @@ void handleWebStatus() {
   obj["rad_play"]  = isRadioPlaying;
   obj["rad_st"]    = currentRadioIndex;
   obj["rad_vol"]   = radioVolume;
-  obj["rad_title"] = radioStreamTitle;
+  obj["rad_title"] = getSafeStreamTitle();
   server.send(200, "application/json", JSON.stringify(obj));
 }
 
@@ -10551,7 +10563,6 @@ void setupWebServerRoutes() {
 // =========================================================================
 // КОНЕЦ БЛОКА 24.3Б ИЗ 25
 // =========================================================================
-
 
 // =========================================================================
 // НАЧАЛО БЛОКА 25А ИЗ 25: ФИЗИКА ГЛАЗ И ДЕЙСТВИЯ ТАЧ-КНОПКИ (ЭКРАНЫ 0..22) [160x128]
@@ -10706,8 +10717,7 @@ void handleSingleTapAction() {
     else { geoQuizRevealed = true; playHappySound(); }
   }
   else if (currentPage == 22) {
-    // 1 тап на экране Радио всегда листает на следующую станцию и сразу включает её
-    if (!isRadioPlaying && radioStreamTitle.length() == 0) startWebRadio(currentRadioIndex);
+    if (!isRadioPlaying && getSafeStreamTitle().length() == 0) startWebRadio(currentRadioIndex);
     else nextRadioStation();
   }
   else playTapSound();
@@ -10753,6 +10763,7 @@ void handleTripleTapAction() {
   } else if (currentPage == 22) {
     int nextVol = (radioVolume < 11) ? 14 : ((radioVolume < 18) ? 20 : 8);
     setRadioVolume(nextVol);
+    savePreferences();
     playTapSound();
   } else {
     currentPage = 0;
@@ -10764,7 +10775,6 @@ void handleTripleTapAction() {
 // =========================================================================
 // КОНЕЦ БЛОКА 25А ИЗ 25
 // =========================================================================
-
 
 // =========================================================================
 // НАЧАЛО БЛОКА 25Б-1 ИЗ 25: СЕНСОРНАЯ КНОПКА И SETUP() [160x128]
@@ -10837,36 +10847,52 @@ void handleTouchButton() {
         playTapSound();
       }
     } else if (!isSuperLongHandled && holdDuration >= 45UL) {
-      if (isAsleep) {
-        isAsleep = false;
-        shownMoodsInCycle = 0;
-        lastActivity = now;
-        lastUserInteraction = now;
-        if (isRadioPlaying || currentPage == 22) {
-          currentPage = 22;
-          nextRadioStation();
-        } else {
-          currentPage = 0;
-          triggerNextUniqueMoodAndChar();
-        }
-        playTapSound();
-      } else {
-        tapCount++;
-        lastTapReleaseTime = now;
-        lastActivity = now;
-        lastUserInteraction = now;
-      }
+      tapCount++;
+      lastTapReleaseTime = now;
+      lastActivity = now;
+      lastUserInteraction = now;
     }
   }
 
-  if (tapCount > 0 && !pinState && (now - lastTapReleaseTime > 340UL)) {
+  if (tapCount > 0 && !pinState && (now - lastTapReleaseTime > 400UL)) {
     int count = tapCount;
     tapCount = 0;
+
+    // 4 тапа с ЛЮБОГО экрана (и из заставки): переход в Радио или его отключение
+    if (count == 4) {
+      isAsleep = false;
+      showingWebAddress = false;
+      if (currentPage == 22 && isRadioPlaying) {
+        stopWebRadio();
+      } else {
+        currentPage = 22;
+        if (!isRadioPlaying) startWebRadio(currentRadioIndex);
+      }
+      playTapSound();
+      prevStableState = pinState;
+      return;
+    }
+
+    // Выход из спящего режима / музыкального эквалайзера по 1..3 тапам
+    if (isAsleep) {
+      isAsleep = false;
+      shownMoodsInCycle = 0;
+      if (isRadioPlaying) {
+        currentPage = 22;
+        if (count == 1) nextRadioStation();
+        else if (count == 2) stopWebRadio();
+      } else {
+        currentPage = 0;
+        triggerNextUniqueMoodAndChar();
+      }
+      playTapSound();
+      prevStableState = pinState;
+      return;
+    }
+
     if (count >= 5 && currentPage == 0) {
       triggerSecretAnimation(1);
       playBatmanMelody();
-    } else if (count == 4 && currentPage == 0) {
-      playRandomMelody();
     } else if (count == 1) {
       handleSingleTapAction();
     } else if (count == 2) {
@@ -11043,9 +11069,14 @@ void loop() {
   now = millis();
   unsigned long idleElapsed = (now >= lastUserInteraction) ? (now - lastUserInteraction) : 0;
 
-  // Автовозврат с экранов на глаза через 35 сек (кроме Открыток [3] и Радио)
+  // 1. Автовозврат с временных экранов через 35 сек:
+  //    - Открытки (3) и Радио (22) не сбрасываются никогда.
+  //    - Если играет радио -> возврат строго на Экран 22 (Радио).
+  //    - Если радио выключено -> возврат на Экран 0 (Глазки).
   if (!isAsleep && currentPage != 3 && currentPage != 22 && idleElapsed > 35000UL) {
-    if (currentPage != 0 || clockSubMode != 0 || weatherSubPage != 0 || calMonthOffset != 0 || sunSubPage != 0 || bioSubPage != 0) {
+    if (isRadioPlaying) {
+      currentPage = 22;
+    } else if (currentPage != 0 || clockSubMode != 0 || weatherSubPage != 0 || calMonthOffset != 0 || sunSubPage != 0 || bioSubPage != 0) {
       if (currentPage != 0) triggerNextUniqueMoodAndChar();
       currentPage = 0;
       clockSubMode = 0;
@@ -11056,13 +11087,18 @@ void loop() {
     }
   }
 
-  // На экране 22 (Радио) в скринсейвер уходит ТОЛЬКО если радио реально играет (показывает эквалайзер)
+  // 2. Переход в скринсейвер:
+  //    - Открытки (3) никогда не уходят в скринсейвер.
+  //    - При играющем радио в скринсейвер (музыкальный эквалайзер) уходит ТОЛЬКО экран Радио (22).
+  //    - Без радио в визуальный скринсейвер уходят Глазки (0) после просмотра цикла.
   bool readyForSaver = false;
-  if (currentPage == 0) {
+  if (currentPage == 3) {
+    readyForSaver = false;
+  } else if (isRadioPlaying) {
+    readyForSaver = (currentPage == 22 && idleElapsed > 60000UL);
+  } else if (currentPage == 0) {
     readyForSaver = (shownMoodsInCycle >= 100 && idleElapsed > 8000UL);
-  } else if (currentPage == 22) {
-    readyForSaver = (isRadioPlaying && idleElapsed > 60000UL);
-  } else if (currentPage != 3) {
+  } else {
     readyForSaver = (idleElapsed > 90000UL);
   }
 
