@@ -3514,7 +3514,7 @@ void fetchCurrencyRates() {
 // =========================================================================
 
 // =========================================================================
-// НАЧАЛО БЛОКА 13.1 ИЗ 25: ЗАПРОСЫ К НЕЙРОСЕТЯМ ИИ (Z.AI, GIGACHAT, DEEPSEEK, QWEN)
+// НАЧАЛО БЛОКА 13.1 ИЗ 25: ЗАПРОСЫ К НЕЙРОСЕТЯМ ИИ (Z.AI, GIGACHAT, DEEPSEEK, QWEN, GEMINI)
 // =========================================================================
 String parseApiErrorMessage(const String& payload, int httpCode) {
   JSONVar errObj = JSON.parse(payload);
@@ -3610,7 +3610,11 @@ String askAiAssistant(String prompt, int timeoutMs, bool bypassCooldown = false,
   String apiHost = "", apiPath = "", apiModel = "";
   String authHeader = "Bearer " + aiApiKey;
 
-  if (aiProvider == 3) {
+  if (aiProvider == 4) {
+    apiHost = "gentle-queen-1c88" + dot + "elenakorchagina09" + dot + "workers" + dot + "dev";
+    apiPath = "/";
+    apiModel = "gemini-2.5-flash";
+  } else if (aiProvider == 3) {
     if (!refreshGigaChatToken(safeTimeout)) return "";
     apiHost = "gigachat" + dot + "devices" + dot + "sberbank" + dot + "ru";
     apiPath = "/api/v1/chat/completions";
@@ -3705,6 +3709,7 @@ String askAiAssistant(String prompt, int timeoutMs, bool bypassCooldown = false,
 // =========================================================================
 // КОНЕЦ БЛОКА 13.1 ИЗ 25
 // =========================================================================
+
 
 // =========================================================================
 // НАЧАЛО БЛОКА 13.2 ИЗ 25: 30 ШУТОК И ГЕНЕРАТОР АНЕКДОТОВ ИИ
@@ -10717,6 +10722,7 @@ const char WEB_TAIL[] PROGMEM = R"rawliteral(<!-- ВКЛАДКА 2: НАСТРО
   <div class="card"><div class="title"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg> API-ключ нейросети (для анекдотов ИИ)</div>
   <div class="row"><select id="prov" onchange="loadProvKey()">
     <option value="0">Z.ai GLM-4.5-Flash (Бесплатно)</option>
+    <option value="4">Google Gemini (через шлюз)</option>
     <option value="3">GigaChat (Сбер)</option>
     <option value="1">DeepSeek</option>
     <option value="2">Alibaba Qwen</option>
@@ -11419,7 +11425,7 @@ void setup() {
   initI2SMicDriver();
 
   tft.initR(INITR_BLACKTAB);
-  tft.setRotation(1); // Горизонтально 160x128
+  tft.setRotation(3); // разворот на 180
   tft.fillScreen(C_BG);
 
   u8g2_for_adafruit_gfx.begin(display);
