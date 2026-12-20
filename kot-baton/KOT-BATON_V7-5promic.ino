@@ -6020,6 +6020,8 @@ struct PostcardScaler240 {
   void drawLine(int x0, int y0, int x1, int y1, uint16_t c) { display.drawLine(sx(x0), sy(y0), sx(x1), sy(y1), c); }
   void drawRect(int x, int y, int w, int h, uint16_t c) { display.drawRect(sx(x), sy(y), sw(x, w), sh(y, h), c); }
   void fillRect(int x, int y, int w, int h, uint16_t c) { display.fillRect(sx(x), sy(y), sw(x, w), sh(y, h), c); }
+  void drawRoundRect(int x, int y, int w, int h, int r, uint16_t c) { display.drawRoundRect(sx(x), sy(y), sw(x, w), sh(y, h), max(1, (r * 140) / 240), c); }
+  void fillRoundRect(int x, int y, int w, int h, int r, uint16_t c) { display.fillRoundRect(sx(x), sy(y), sw(x, w), sh(y, h), max(1, (r * 140) / 240), c); }
   void drawCircle(int x, int y, int r, uint16_t c) { display.drawCircle(sx(x), sy(y), max(1, (r * 140) / 240), c); }
   void fillCircle(int x, int y, int r, uint16_t c) { display.fillCircle(sx(x), sy(y), max(1, (r * 140) / 240), c); }
   void drawEllipse(int x, int y, int rx, int ry, uint16_t c) { display.drawEllipse(sx(x), sy(y), max(1, (rx * 160) / 240), max(1, (ry * 128) / 240), c); }
@@ -6745,14 +6747,15 @@ const uint8_t spr_heli[11][22] PROGMEM = {
   {0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0},
   {0,1,1,0,0,0,0,0,0,1,1,1,1,1,1,1,0,0,0,0,0,0},
   {1,3,3,1,0,0,0,0,1,11,11,11,11,11,10,10,1,0,0,0,0,0},
-  {1,3,3,1,1,1,1,1,11,11,11,11,10,10,10,10,10,1,0,0,0,0,0},
-  {0,1,1,11,11,11,11,11,11,11,11,11,10,10,10,10,10,1,0,0,0,0,0},
+  {1,3,3,1,1,1,1,1,11,11,11,11,10,10,10,10,10,1,0,0,0,0},
+  {0,1,1,11,11,11,11,11,11,11,11,11,10,10,10,10,10,1,0,0,0,0},
   {0,0,0,1,1,11,11,11,11,11,11,11,11,11,11,11,1,0,0,0,0,0},
   {0,0,0,0,0,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0},
   {0,0,0,0,0,0,0,0,1,0,0,0,0,1,0,0,0,0,0,0,0,0},
   {0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0},
   {0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}
 };
+
 void drawBiome1_City(uint8_t hour, uint8_t month, bool isRain, uint32_t ms) {
   uint8_t season = getPostcardSeason(month);
   uint8_t dayPhase = getPostcardDayPhase(hour);
@@ -6895,6 +6898,7 @@ void drawBiome1_City(uint8_t hour, uint8_t month, bool isRain, uint32_t ms) {
     }
   }
 }
+
 // =========================================================================
 // КОНЕЦ БЛОКА 22.3А ИЗ 25
 // =========================================================================
@@ -8339,6 +8343,17 @@ void drawBiome8_Village(uint8_t hour, uint8_t month, bool isRain, uint32_t ms) {
 // =========================================================================
 // НАЧАЛО БЛОКА 22.6А-2 ИЗ 25: БИОМ 8 (АНИМАЦИЯ КОРОВЫ, СОБАКИ И НЛО)
 // =========================================================================
+const uint8_t spr_dog_sleep[8][14] PROGMEM = {
+  {0,0,0,0,0,0,0,0,1,1,0,1,1,0},
+  {0,0,1,1,1,1,1,1,8,8,1,8,8,1},
+  {0,1,8,8,9,8,8,8,8,8,8,8,8,1},
+  {1,8,8,9,8,8,8,8,1,1,8,8,1,0},
+  {1,8,8,8,8,8,8,8,8,8,8,1,1,0},
+  {1,8,8,8,8,8,1,1,1,2,2,2,1,0},
+  {0,1,1,1,1,1,1,1,1,1,1,1,0,0},
+  {0,0,0,0,0,0,0,0,0,0,0,0,0,0}
+};
+
   int stepF = (ms / 200) % 2;
   if (dayPhase == 1) {
     // УТРО: Корова выходит из открытых ворот амбара на луг, пасётся и возвращается обратно
@@ -8454,22 +8469,15 @@ void drawBiome8_Village(uint8_t hour, uint8_t month, bool isRain, uint32_t ms) {
     if (cowVisible) drawSprite16(&spr_cow[cowWalking ? stepF : 0][0][0], 24, 15, cowX, cowY, 2, true);
     if (ufoX > -35 && ufoX < 280) drawUfoAlien(ufoX, ufoY + (int)(sinf(ms / 300.0f) * 3), 2, ms);
   } else {
-    // НОЧЬ: яркая контрастная будка + спящий пёс + спящая корова
-    spr.fillRect(135, 144, 12, 15, 0x5A23);
-    spr.drawRect(134, 143, 14, 17, 0xFFE0);
-    spr.fillRect(136, 148, 10, 10, 0xFFE0);
-    spr.fillRect(136, 145, 3, 4, 0xFD20);
-    spr.fillRect(143, 145, 3, 4, 0xFD20);
-    spr.drawFastHLine(137, 151, 2, 0x0841);
-    spr.drawFastHLine(142, 151, 2, 0x0841);
-    spr.fillRect(140, 153, 2, 2, 0x0841);
-    spr.fillRect(135, 158, 5, 2, 0xFFFF); spr.drawRect(135, 158, 5, 2, 0x0841);
-    spr.fillRect(142, 158, 5, 2, 0xFFFF); spr.drawRect(142, 158, 5, 2, 0x0841);
+    // НОЧЬ: будка со спящим пиксельным псом и спящая корова
+    spr.fillRect(131, 142, 20, 18, 0x5A23);
+    spr.drawRect(131, 142, 20, 18, 0xFFE0);
+    drawSprite16(&spr_dog_sleep[0][0], 14, 8, 141, 153, 1, false);
 
     int zOff = (ms / 350) % 7;
-    spr.drawFastHLine(152, 140 - zOff, 4, 0x5E7F);
-    spr.drawLine(155, 140 - zOff, 152, 143 - zOff, 0x5E7F);
-    spr.drawFastHLine(152, 143 - zOff, 4, 0x5E7F);
+    spr.drawFastHLine(154, 139 - zOff, 4, 0x5E7F);
+    spr.drawLine(157, 139 - zOff, 154, 142 - zOff, 0x5E7F);
+    spr.drawFastHLine(154, 142 - zOff, 4, 0x5E7F);
 
     drawSprite16(&spr_cow_sleep[0][0], 24, 11, 92, 142, 2, false);
   }
@@ -8477,6 +8485,7 @@ void drawBiome8_Village(uint8_t hour, uint8_t month, bool isRain, uint32_t ms) {
 // =========================================================================
 // КОНЕЦ БЛОКА 22.6А-2 ИЗ 25
 // =========================================================================
+
 
 
 // =========================================================================
