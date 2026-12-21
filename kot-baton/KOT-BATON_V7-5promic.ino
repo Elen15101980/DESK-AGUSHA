@@ -3611,7 +3611,7 @@ String askAiAssistant(String prompt, int timeoutMs, bool bypassCooldown = false,
   String authHeader = "Bearer " + aiApiKey;
 
   if (aiProvider == 4) {
-    apiHost = "gentle-queen-1c88" + dot + "elenakorchagina09" + dot + "workers" + dot + "dev";
+    apiHost = "kotbaton-ai" + dot + "ru";
     apiPath = "/";
     apiModel = "gemini-2.5-flash";
   } else if (aiProvider == 3) {
@@ -3709,6 +3709,7 @@ String askAiAssistant(String prompt, int timeoutMs, bool bypassCooldown = false,
 // =========================================================================
 // КОНЕЦ БЛОКА 13.1 ИЗ 25
 // =========================================================================
+
 
 
 // =========================================================================
