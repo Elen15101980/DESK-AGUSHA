@@ -18,6 +18,7 @@
 // =========================================================================
 #include <WiFi.h>
 #include <WebServer.h>
+#include <Update.h>
 #include <Preferences.h>
 #include <ESPmDNS.h>
 #include <HTTPClient.h>
@@ -31,6 +32,16 @@
 #include <math.h>
 #include <Fonts/FreeSansBold12pt7b.h>
 #include <Fonts/FreeSansBold9pt7b.h>
+
+// Описание параметров лица Кавайного существа (для экрана морфинга)
+struct FaceParams {
+  float eyeW, eyeH, eyeR, pupilR;
+  float topLid, botLid;
+  float browAngle, browOffset;
+  float mouthCurve, mouthWidth, mouthOpen;
+  float blush, asym;
+  uint8_t voiceGrp; // 0=Спокойствие, 1=Радость, 2=Восторг, 3=Любопытство, 4=Удивление, 5=Грусть, 6=Недовольство, 7=Зевок
+};
 
 #define SCREEN_WIDTH  128
 #define SCREEN_HEIGHT 64
@@ -61,6 +72,9 @@ extern String tzString;
 
 struct Eye;
 void drawUltraProEye(Eye& e, bool isLeft);
+void drawKawaiiMorphPage();
+void setNextEmotion(int idx, bool withVoice, unsigned long durationMs = 1600UL);
+void playKawaiiVoiceGroup(int voiceGrp);
 void startRpsGame();
 void drawAiJokePage();
 void rollDiceD6();
@@ -145,7 +159,7 @@ const unsigned char bmp_butterfly[] PROGMEM = { 0x00,0x00,0x24,0x24,0x72,0x4e,0x
 // === КОНЕЦ БЛОКА 2 ===
 
 // =========================================================================
-// БЛОК 3 ИЗ 20: БУЗЕР (КАНАЛ 0) И 15 МЕЛОДИЙ (С КОМФОРТНЫМ ТЕМПОМ)
+// БЛОК 3 ИЗ 20: БУЗЕР (КАНАЛ 0) И 19 УЗНАВАЕМЫХ МЕЛОДИЙ БЕЗ ПОВТОРОВ
 // =========================================================================
 bool soundMuted = false;
 
@@ -170,88 +184,329 @@ void playNote(int freq, int dur) {
     stopBuzzerTone();
     return;
   }
-  // Короткие звуки тапа (<= 35 мс) играем без замедления, мелодии замедляем в 1.45 раза
-  int realDur = (dur <= 35) ? dur : (int)(dur * 1.45f);
   if (freq <= 0) {
     stopBuzzerTone();
-    delay(realDur);
+    delay(dur);
     return;
   }
   ledcWriteTone(0, freq);
-  delay(realDur);
+  delay(dur);
   stopBuzzerTone();
-  delay(max(12, (int)(realDur * 0.22f)));
+  delay(max(14, (int)(dur * 0.16f)));
 }
 
-void playHappySound()    { playNote(1046, 75); playNote(1319, 210); }
-void playLevelUpMelody() { int n[] = { 1319, 1568, 2637, 2093, 2349, 3136 }; for (int i = 0; i < 6; i++) playNote(n[i], 65); }
-void playSecretMelody()  { int n[] = { 1568, 1480, 1245, 880, 831, 1319, 1661, 2093 }; for (int i = 0; i < 8; i++) playNote(n[i], 70); }
-void playMusicMelody()   { int n[] = { 523, 659, 784, 1047, 784, 1047 }; for (int i = 0; i < 6; i++) playNote(n[i], 65); }
-void playHourlyMelody()  { playNote(659, 150); playNote(523, 150); playNote(587, 150); playNote(392, 280); }
-void playTapSound()      { playNote(900, 25); stopBuzzerTone(); }
-void playR2D2Sound()     { int n[] = { 1800, 2400, 1400, 2900, 1600, 2200, 3100 }; for (int i = 0; i < 7; i++) playNote(n[i], 45); }
-void playBatmanMelody()  { int n[] = { 294, 294, 277, 277, 262, 262, 277, 277, 294 }; int d[] = { 90, 90, 90, 90, 90, 90, 90, 90, 230 }; for (int i = 0; i < 9; i++) playNote(n[i], d[i]); }
-void playPiratesMelody() { int n[] = { 330, 392, 440, 440, 440, 494, 523, 523 }; int d[] = { 80, 80, 130, 130, 80, 80, 130, 180 }; for (int i = 0; i < 8; i++) playNote(n[i], d[i]); }
-void playPacmanMelody()  { int n[] = { 494, 1046, 740, 622, 1046, 740, 622 }; int d[] = { 75, 75, 75, 75, 50, 90, 160 }; for (int i = 0; i < 7; i++) playNote(n[i], d[i]); }
-void playTetrisMelody()  { int n[] = { 659, 494, 523, 587, 523, 494, 440 }; int d[] = { 130, 75, 75, 130, 75, 75, 160 }; for (int i = 0; i < 7; i++) playNote(n[i], d[i]); }
-void playMarioMelody()   { int n[] = { 659, 659, 0, 659, 0, 523, 659, 784, 392 }; int d[] = { 85, 85, 65, 85, 65, 85, 120, 170, 190 }; for (int i = 0; i < 9; i++) playNote(n[i], d[i]); }
-void playImperialMarch() { int n[] = { 440, 440, 440, 349, 523, 440, 349, 523, 440 }; int d[] = { 180, 180, 180, 130, 60, 180, 130, 60, 270 }; for (int i = 0; i < 9; i++) playNote(n[i], d[i]); }
-void playHarryPotter()   { int n[] = { 494, 659, 784, 740, 659, 988, 880, 740 }; int d[] = { 110, 160, 80, 110, 190, 110, 230, 230 }; for (int i = 0; i < 8; i++) playNote(n[i], d[i]); }
-void playKuznechik()     { int n[] = { 440, 330, 440, 330, 440, 415, 415, 0, 415, 330, 415, 330, 415, 440 }; int d[] = { 95, 95, 95, 95, 95, 95, 140, 45, 95, 95, 95, 95, 95, 190 }; for (int i = 0; i < 14; i++) playNote(n[i], d[i]); }
-void playYolochka()      { int n[] = { 392, 659, 659, 587, 659, 523, 392, 392, 392, 659, 659, 698, 880, 784 }; int d[] = { 115, 115, 115, 115, 115, 115, 150, 95, 115, 115, 115, 115, 115, 230 }; for (int i = 0; i < 14; i++) playNote(n[i], d[i]); }
-void playNokiaTune()     { int n[] = { 1319, 1175, 740, 831, 1109, 988, 587, 659, 988, 880, 554, 659, 880 }; int d[] = { 75, 75, 140, 140, 75, 75, 140, 140, 75, 75, 140, 140, 250 }; for (int i = 0; i < 13; i++) playNote(n[i], d[i]); }
+void playMelodyArr(const int* freqs, const int* durs, int count, int defaultDur = 110) {
+  for (int i = 0; i < count; i++) {
+    playNote(freqs[i], durs ? durs[i] : defaultDur);
+  }
+  stopBuzzerTone();
+}
+
+void playHappySound()    { playNote(1047, 90); playNote(1319, 220); }
+void playHourlyMelody()  { playNote(659, 170); playNote(523, 170); playNote(587, 170); playNote(392, 320); }
+void playTapSound()      { playNote(950, 28); stopBuzzerTone(); }
+
+void playLevelUpMelody() { const int n[] = { 1319, 1568, 2637, 2093, 2349, 3136 }; playMelodyArr(n, nullptr, 6, 85); }
+void playSecretMelody()  { const int n[] = { 1568, 1480, 1245, 880, 831, 1319, 1661, 2093 }; playMelodyArr(n, nullptr, 8, 95); }
+void playMusicMelody()   { const int n[] = { 523, 659, 784, 1047, 784, 1047 }; playMelodyArr(n, nullptr, 6, 90); }
+void playR2D2Sound()     { const int n[] = { 1800, 2400, 1400, 2900, 1600, 2200, 3100 }; playMelodyArr(n, nullptr, 7, 60); }
+
+// 1. Тема из к/ф «Бумер» (Мобильник)
+void playBumerMelody() {
+  const int n[] = {
+    659, 988, 0,
+    988, 1047, 988, 784, 880, 0,
+    880, 988, 880, 698, 784, 0,
+    784, 880, 784, 659, 659
+  };
+  const int d[] = {
+    150, 600, 240,
+    150, 150, 150, 150, 540, 200,
+    150, 150, 150, 150, 540, 200,
+    150, 150, 150, 180, 620
+  };
+  playMelodyArr(n, d, 21);
+}
+
+// 2. Super Mario Bros
+void playMarioMelody() {
+  const int n[] = {
+    659, 659, 0, 659, 0, 523, 659, 0, 784, 0, 392, 0,
+    523, 0, 392, 0, 330, 0, 440, 494, 466, 440,
+    392, 659, 784, 880, 698, 784, 0, 659, 523, 587, 494
+  };
+  const int d[] = {
+    115, 115, 95, 115, 95, 115, 135, 95, 210, 210, 210, 210,
+    170, 95, 170, 95, 170, 95, 140, 140, 105, 170,
+    135, 135, 135, 170, 115, 145, 85, 155, 115, 115, 250
+  };
+  playMelodyArr(n, d, 33);
+}
+
+// 3. Тетрис (Коробейники)
+void playTetrisMelody() {
+  const int n[] = {
+    659, 494, 523, 587, 523, 494, 440, 440, 523, 659, 587, 523, 494,
+    494, 523, 587, 659, 523, 440, 440, 0,
+    587, 698, 880, 784, 698, 659, 523, 659, 587, 523, 494, 523, 587, 659, 523, 440, 440
+  };
+  const int d[] = {
+    230, 115, 115, 230, 115, 115, 230, 115, 115, 230, 115, 115, 270,
+    115, 115, 230, 230, 230, 230, 290, 110,
+    230, 115, 230, 115, 115, 270, 115, 230, 115, 115, 230, 115, 230, 230, 230, 230, 320
+  };
+  playMelodyArr(n, d, 38);
+}
+
+// 4. Имперский марш (Звёздные войны)
+void playImperialMarch() {
+  const int n[] = {
+    440, 440, 440, 349, 523, 440, 349, 523, 440, 0,
+    659, 659, 659, 698, 523, 415, 349, 523, 440, 0,
+    880, 440, 440, 880, 831, 784, 740, 698, 740, 0,
+    466, 622, 587, 554, 523, 494, 523
+  };
+  const int d[] = {
+    270, 270, 270, 195, 85, 270, 195, 85, 420, 110,
+    270, 270, 270, 195, 85, 270, 195, 85, 420, 110,
+    270, 195, 85, 270, 195, 85, 85, 85, 195, 95,
+    135, 270, 195, 85, 85, 85, 360
+  };
+  playMelodyArr(n, d, 37);
+}
+
+// 5. Гарри Поттер (Тема Хедвиг)
+void playHarryPotter() {
+  const int n[] = {
+    494, 659, 784, 740, 659, 988, 880, 740,
+    659, 784, 740, 622, 698, 494, 0,
+    494, 659, 784, 740, 659, 988, 1175, 1109, 1047,
+    831, 1047, 988, 932, 622, 740, 659
+  };
+  const int d[] = {
+    170, 260, 100, 170, 340, 170, 480, 480,
+    260, 100, 170, 340, 170, 500, 110,
+    170, 260, 100, 170, 340, 170, 340, 170, 340,
+    170, 260, 100, 170, 340, 170, 520
+  };
+  playMelodyArr(n, d, 31);
+}
+
+// 6. Пираты Карибского моря
+void playPiratesMelody() {
+  const int n[] = {
+    440, 523, 587, 587, 587, 659, 698, 698, 698, 784, 659, 659, 587, 523, 523, 587, 0,
+    440, 523, 587, 587, 587, 659, 698, 698, 698, 784, 659, 659, 587, 523, 587
+  };
+  const int d[] = {
+    110, 110, 220, 220, 110, 110, 220, 220, 110, 110, 220, 220, 110, 110, 110, 300, 80,
+    110, 110, 220, 220, 110, 110, 220, 220, 110, 110, 220, 220, 110, 110, 380
+  };
+  playMelodyArr(n, d, 32);
+}
+
+// 7. Тема из к/ф «Джентльмены удачи»
+void playBatmanMelody() {
+  const int n[] = {
+    659, 698, 784, 880, 784, 698, 659, 587, 659, 0,
+    587, 659, 698, 784, 698, 659, 587, 523, 587, 0,
+    523, 587, 659, 698, 659, 587, 523, 494, 523, 659, 880
+  };
+  const int d[] = {
+    140, 140, 280, 140, 140, 140, 140, 140, 380, 100,
+    140, 140, 280, 140, 140, 140, 140, 140, 380, 100,
+    140, 140, 280, 140, 140, 140, 140, 140, 220, 220, 520
+  };
+  playMelodyArr(n, d, 31);
+}
+// 8. Пакман (Pac-Man)
+void playPacmanMelody() {
+  const int n[] = {
+    494, 988, 740, 622, 988, 740, 622, 0,
+    523, 1047, 784, 659, 1047, 784, 659, 0,
+    494, 988, 740, 622, 988, 740, 622, 0,
+    622, 659, 698, 698, 740, 784, 784, 831, 880, 988
+  };
+  const int d[] = {
+    105, 105, 105, 105, 75, 135, 210, 55,
+    105, 105, 105, 105, 75, 135, 210, 55,
+    105, 105, 105, 105, 75, 135, 210, 55,
+    75, 75, 115, 75, 75, 115, 75, 75, 115, 270
+  };
+  playMelodyArr(n, d, 34);
+}
+
+// 9. Nokia Tune
+void playNokiaTune() {
+  const int n[] = {
+    1319, 1175, 740, 831, 1109, 988, 587, 659, 988, 880, 554, 659, 880
+  };
+  const int d[] = {
+    125, 125, 250, 250, 125, 125, 250, 250, 125, 125, 250, 250, 550
+  };
+  playMelodyArr(n, d, 13);
+}
+
+// 10. В траве сидел кузнечик (полный куплет + припев)
+void playKuznechik() {
+  const int n[] = {
+    440, 330, 440, 330, 440, 415, 415, 0,
+    415, 330, 415, 330, 415, 440, 440, 0,
+    440, 330, 440, 330, 440, 415, 415, 0,
+    415, 330, 415, 330, 415, 440, 0,
+    440, 494, 494, 494, 494, 494, 0,
+    494, 523, 523, 523, 523, 523, 0,
+    523, 494, 440, 415, 440
+  };
+  const int d[] = {
+    145, 145, 145, 145, 145, 145, 270, 65,
+    145, 145, 145, 145, 145, 145, 270, 65,
+    145, 145, 145, 145, 145, 145, 270, 65,
+    145, 145, 145, 145, 145, 290, 85,
+    145, 135, 135, 135, 135, 270, 55,
+    145, 135, 135, 135, 135, 270, 55,
+    145, 145, 145, 145, 400
+  };
+  playMelodyArr(n, d, 50);
+}
+
+// 11. В лесу родилась ёлочка (исправлены четверти)
+void playYolochka() {
+  const int n[] = {
+    392, 659, 659, 587, 659, 523, 392, 392,
+    392, 659, 659, 698, 880, 784, 0,
+    784, 587, 587, 698, 698, 659, 587, 523,
+    392, 659, 659, 587, 659, 523
+  };
+  const int d[] = {
+    170, 320, 170, 170, 170, 320, 170, 240,
+    170, 320, 170, 170, 170, 440, 90,
+    170, 320, 170, 170, 170, 170, 170, 320,
+    170, 320, 170, 170, 170, 480
+  };
+  playMelodyArr(n, d, 29);
+}
+
+// 12. Главная тема из сериала «Бригада»
+void playBrigadaMelody() {
+  const int n[] = {
+    440, 523, 659, 880, 831, 659, 587, 659, 0,
+    440, 523, 659, 988, 880, 784, 659, 0,
+    587, 698, 880, 1047, 988, 880, 784, 880
+  };
+  const int d[] = {
+    170, 170, 170, 420, 170, 170, 170, 460, 110,
+    170, 170, 170, 420, 170, 170, 460, 110,
+    170, 170, 170, 380, 170, 170, 170, 540
+  };
+  playMelodyArr(n, d, 25);
+}
+
+// 13. Катюша
+void playKatyushaMelody() {
+  const int n[] = {
+    440, 494, 523, 440, 523, 523, 494, 440, 494, 330, 0,
+    494, 523, 587, 494, 587, 587, 523, 494, 440, 0,
+    659, 880, 784, 880, 784, 698, 698, 659, 587, 659, 440, 0,
+    698, 587, 659, 523, 494, 330, 523, 494, 440
+  };
+  const int d[] = {
+    250, 125, 250, 125, 125, 125, 125, 125, 250, 250, 65,
+    250, 125, 250, 125, 125, 125, 125, 125, 360, 75,
+    250, 250, 250, 125, 125, 125, 125, 125, 250, 250, 250, 65,
+    250, 125, 250, 125, 125, 125, 125, 125, 440
+  };
+  playMelodyArr(n, d, 42);
+}
+
+// 14. Миссия невыполнима (Mission: Impossible)
+void playMissionImpossible() {
+  const int n[] = {
+    784, 0, 784, 0, 932, 1047, 784, 0, 784, 0, 698, 740,
+    784, 0, 784, 0, 932, 1047, 784, 0, 784, 0, 698, 740,
+    932, 784, 587, 0, 932, 784, 554, 0, 932, 784, 523, 466, 523
+  };
+  const int d[] = {
+    165, 45, 165, 45, 145, 145, 165, 45, 165, 45, 145, 145,
+    165, 45, 165, 45, 145, 145, 165, 45, 165, 45, 145, 145,
+    115, 115, 350, 65, 115, 115, 350, 65, 115, 115, 330, 125, 350
+  };
+  playMelodyArr(n, d, 37);
+}
+
+// 15. Happy Birthday to You
+void playHappyBirthday() {
+  const int n[] = {
+    523, 523, 587, 523, 698, 659, 0,
+    523, 523, 587, 523, 784, 698, 0,
+    523, 523, 1047, 880, 698, 659, 587, 0,
+    932, 932, 880, 698, 784, 698
+  };
+  const int d[] = {
+    160, 110, 280, 280, 280, 480, 80,
+    160, 110, 280, 280, 280, 480, 80,
+    160, 110, 280, 280, 280, 280, 440, 80,
+    160, 110, 280, 280, 280, 540
+  };
+  playMelodyArr(n, d, 28);
+}
 
 void playRandomMelody() {
-  static int melBag[15], melPos = 99, lastMel = -1;
-  if (melPos >= 15) {
-    for (int i = 0; i < 15; i++) melBag[i] = i;
-    for (int i = 14; i > 0; i--) {
+  static int melBag[19], melPos = 99, lastMel = -1;
+  if (melPos >= 19) {
+    for (int i = 0; i < 19; i++) melBag[i] = i;
+    for (int i = 18; i > 0; i--) {
       int j = random(0, i + 1);
       int tmp = melBag[i]; melBag[i] = melBag[j]; melBag[j] = tmp;
     }
     if (melBag[0] == lastMel) {
-      int tmp = melBag[0]; melBag[0] = melBag[14]; melBag[14] = tmp;
+      int tmp = melBag[0]; melBag[0] = melBag[18]; melBag[18] = tmp;
     }
     melPos = 0;
   }
   int r = melBag[melPos++];
   lastMel = r;
 
-  if (r == 0) playLevelUpMelody();
-  else if (r == 1) playSecretMelody();
-  else if (r == 2) playMusicMelody();
-  else if (r == 3) playR2D2Sound();
-  else if (r == 4) playBatmanMelody();
+  if (r == 0) playBumerMelody();
+  else if (r == 1) playMarioMelody();
+  else if (r == 2) playTetrisMelody();
+  else if (r == 3) playImperialMarch();
+  else if (r == 4) playHarryPotter();
   else if (r == 5) playPiratesMelody();
-  else if (r == 6) playPacmanMelody();
-  else if (r == 7) playTetrisMelody();
-  else if (r == 8) playMarioMelody();
-  else if (r == 9) playImperialMarch();
-  else if (r == 10) playHarryPotter();
-  else if (r == 11) playKuznechik();
-  else if (r == 12) playYolochka();
-  else if (r == 13) playNokiaTune();
-  else playHappySound();
+  else if (r == 6) playBatmanMelody();
+  else if (r == 7) playPacmanMelody();
+  else if (r == 8) playNokiaTune();
+  else if (r == 9) playKuznechik();
+  else if (r == 10) playYolochka();
+  else if (r == 11) playBrigadaMelody();
+  else if (r == 12) playKatyushaMelody();
+  else if (r == 13) playMissionImpossible();
+  else if (r == 14) playHappyBirthday();
+  else if (r == 15) playLevelUpMelody();
+  else if (r == 16) playSecretMelody();
+  else if (r == 17) playMusicMelody();
+  else playR2D2Sound();
 }
 // === КОНЕЦ БЛОКА 3 ===
 
 // =========================================================================
-// БЛОК 4 ИЗ 20: 10 ХАРАКТЕРОВ (100 МОРДОЧЕК) И НАВИГАЦИЯ ПО 20 ЭКРАНАМ
+// БЛОК 4 ИЗ 20: 10 ХАРАКТЕРОВ (100 МОРДОЧЕК) И НАВИГАЦИЯ ПО 21 ЭКРАНУ
 // =========================================================================
 /*
- * ПОРЯДОК ЭКРАНОВ (TOTAL_PAGES = 20):
- *  0: Глаза / Эмоции KotoBot      10: Кубик D6 (3D)
- *  1: Часы и дата                 11: Монетка (3D)
- *  2: Погода (5 подэкранов)      12: Многогранники D12 / D20
- *  3: Живые открытки (12 сцен)   13: Фазы Луны
- *  4: Тамагочи-Кот KotoBot       14: Солнце и фоточас
- *  5: Курсы валют ЦБ РФ          15: Системный монитор
- *  6: Календарь                  16: Гадание «Руны / Таро»
- *  7: Какой сегодня день         17: Фокус «Двоичный телепат»
- *  8: Шутки и анекдоты от ИИ     18: Фокус «Алхимик чисел»
- *  9: Игра «Камень-Ножницы-Бумага» 19: Фокус «Страна и Зверь»
+ * ПОРЯДОК ЭКРАНОВ (TOTAL_PAGES = 21):
+ *  0: Глаза / Эмоции KotoBot      11: Кубик D6 (3D)
+ *  1: Кавайное существо (морфинг) 12: Монетка (3D)
+ *  2: Часы и дата                 13: Многогранники D12 / D20
+ *  3: Погода (5 подэкранов)      14: Фазы Луны
+ *  4: Живые открытки (12 сцен)   15: Солнце и фоточас
+ *  5: Тамагочи-Кот KotoBot       16: Системный монитор
+ *  6: Курсы валют ЦБ РФ          17: Гадание «Руны / Таро»
+ *  7: Календарь                  18: Фокус «Двоичный телепат»
+ *  8: Какой сегодня день         19: Фокус «Алхимик чисел»
+ *  9: Шутки и анекдоты от ИИ     20: Фокус «Страна и Зверь»
+ * 10: Игра «Камень-Ножницы-Бумага»
  */
-#define TOTAL_PAGES 20
+#define TOTAL_PAGES 21
 
 int currentPage = 0, clockSubPage = 0, weatherSubPage = 0, sunSubPage = 0;
 int tapCounter = 0, lastChimeHour = -1;
@@ -483,7 +738,6 @@ int getNextCharacterMood() {
   return nextM;
 }
 // === КОНЕЦ БЛОКА 4 ===
-
 
 // =========================================================================
 // БЛОК 5 ИЗ 20: ФИЗИКА ГЛАЗ И НАСТРОЙКИ В NVS
@@ -891,26 +1145,27 @@ float extractJsonFloat(const String& src, const String& key) {
   return src.substring(start, end).toFloat();
 }
 
-String fastHttpsGet(const String& url, int timeoutMs = 8000) {
-  if (ESP.getMaxAllocHeap() < 12000) return "";
+String fastHttpsGet(const String& url, int timeoutMs = 4500) {
+  if (ESP.getMaxAllocHeap() < 22000) return "";
   stopBuzzerTone();
   WiFiClientSecure client;
   
   client.setInsecure();
   client.setTimeout(timeoutMs / 1000);
-  client.setHandshakeTimeout(timeoutMs / 1000);
+  client.setHandshakeTimeout(5);
   HTTPClient http;
   http.setReuse(false);
   http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
   http.setTimeout(timeoutMs);
   String payload = "";
   if (http.begin(client, url)) {
-    http.addHeader("User-Agent", "KotoBotESP32/8.3");
+    http.addHeader("User-Agent", "KotoBotESP32/8.4");
     http.addHeader("Accept", "application/json");
     if (http.GET() == 200) payload = http.getString();
     http.end();
   }
   client.stop();
+  yield();
   return payload;
 }
 
@@ -945,7 +1200,7 @@ bool updateCityCoordinates() {
   String dot = ".", proto = "https"; proto += "://";
   String geoUrl = proto + "geocoding-api" + dot + "open-meteo" + dot + "com/v1/search?name=" +
                   urlEncode(city) + "&count=1&language=en&format=json";
-  String geoJson = fastHttpsGet(geoUrl, 8000);
+  String geoJson = fastHttpsGet(geoUrl, 4500);
   if (geoJson.length() < 30) return false;
   float lat = extractJsonFloat(geoJson, "\"latitude\"");
   float lon = extractJsonFloat(geoJson, "\"longitude\"");
@@ -969,7 +1224,7 @@ void fetchAirAndGeomag() {
   String aqUrl = proto + "air-quality-api" + dot + "open-meteo" + dot + "com/v1/air-quality?latitude=" +
                  String(cityLat, 2) + "&longitude=" + String(cityLon, 2) +
                  "&current=european_aqi,pm2_5,uv_index";
-  String aqPayload = fastHttpsGet(aqUrl, 7000);
+  String aqPayload = fastHttpsGet(aqUrl, 4500);
   if (aqPayload.length() > 30) {
     int aqiVal = (int)round(extractJsonFloat(aqPayload, "\"european_aqi\""));
     float pmVal = extractJsonFloat(aqPayload, "\"pm2_5\"");
@@ -980,7 +1235,7 @@ void fetchAirAndGeomag() {
   }
 
   String kpUrl = proto + "services" + dot + "swpc" + dot + "noaa" + dot + "gov/products/noaa-planetary-k-index.json";
-  String kpPayload = fastHttpsGet(kpUrl, 7000);
+  String kpPayload = fastHttpsGet(kpUrl, 4500);
   if (kpPayload.length() > 40) {
     int lastRowStart = kpPayload.lastIndexOf("[\"20");
     if (lastRowStart > 0) {
@@ -1004,7 +1259,7 @@ void getWeatherAndForecast() {
                "&longitude=" + String(cityLon, 2) +
                "&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,pressure_msl,wind_speed_10m,wind_direction_10m" +
                "&daily=weather_code,temperature_2m_max&wind_speed_unit=ms&timezone=auto&forecast_days=3";
-  String payload = fastHttpsGet(url, 8000);
+  String payload = fastHttpsGet(url, 4500);
   if (payload.length() >= 50) {
     int curIdx = payload.indexOf("\"current\":");
     if (curIdx > 0) {
@@ -1049,7 +1304,7 @@ void getWeatherAndForecast() {
 void fetchCurrencyRates() {
   if (isOfflineMode || WiFi.status() != WL_CONNECTED) return;
   String dot = ".", proto = "https"; proto += "://";
-  String cbrPayload = fastHttpsGet(proto + "www" + dot + "cbr-xml-daily" + dot + "ru/latest" + dot + "js", 8000);
+  String cbrPayload = fastHttpsGet(proto + "www" + dot + "cbr-xml-daily" + dot + "ru/latest" + dot + "js", 4500);
   if (cbrPayload.length() > 20) {
     float invUsd = extractJsonFloat(cbrPayload, "\"USD\"");
     float invEur = extractJsonFloat(cbrPayload, "\"EUR\"");
@@ -1061,6 +1316,7 @@ void fetchCurrencyRates() {
   ratesLoadedOnce = true;
 }
 // === КОНЕЦ БЛОКА 7 ===
+
 // =========================================================================
 // БЛОК 8А ИЗ 20: ЗАПРОСЫ К ИИ И ТЕМЫ АНЕКДОТОВ
 // =========================================================================
@@ -1097,17 +1353,17 @@ bool refreshGigaChatToken(int timeoutMs) {
   (void)timeoutMs;
   if (gigaAccessToken.length() > 20 && millis() < gigaTokenExpires) return true;
   if (aiApiKey.isEmpty()) { lastAiError = "Пустой ключ GigaChat"; return false; }
-  if (ESP.getMaxAllocHeap() < 12000) { lastAiError = "Мало RAM для TLS"; return false; }
+  if (ESP.getMaxAllocHeap() < 22000) { lastAiError = "Мало RAM для TLS"; return false; }
 
   stopBuzzerTone();
   WiFiClientSecure client;
   
   client.setInsecure();
-  client.setTimeout(12);
-  client.setHandshakeTimeout(12);
+  client.setTimeout(8);
+  client.setHandshakeTimeout(8);
   HTTPClient http;
   http.setReuse(false);
-  http.setTimeout(12000);
+  http.setTimeout(8000);
 
   String dot = ".", proto = "https"; proto += "://";
   String url = proto + "ngw" + dot + "devices" + dot + "sberbank" + dot + "ru:9443/api/v2/oauth";
@@ -1126,6 +1382,7 @@ bool refreshGigaChatToken(int timeoutMs) {
     String payload = http.getString();
     http.end();
     client.stop();
+    yield();
 
     if (code == 200) {
       JSONVar resp = JSON.parse(payload);
@@ -1155,7 +1412,7 @@ String askAiAssistant(String prompt, int timeoutMs, bool bypassCooldown = false,
   if (isOfflineMode) { lastAiError = "Автономный режим (без Wi-Fi)"; return ""; }
   if (WiFi.status() != WL_CONNECTED) { lastAiError = "Нет Wi-Fi"; return ""; }
   if (aiApiKey.isEmpty()) { lastAiError = "API-ключ не задан"; return ""; }
-  if (ESP.getMaxAllocHeap() < 12000) {
+  if (ESP.getMaxAllocHeap() < 22000) {
     lastAiError = "Мало RAM (" + String(ESP.getMaxAllocHeap()) + " Б)";
     return "";
   }
@@ -1163,7 +1420,7 @@ String askAiAssistant(String prompt, int timeoutMs, bool bypassCooldown = false,
   lastAiCallTime = now;
 
   stopBuzzerTone();
-  int safeTimeout = constrain(timeoutMs, 22000, 35000);
+  int safeTimeout = constrain(timeoutMs, 15000, 18000);
   String dot = ".";
   String apiHost = "", apiPath = "", apiModel = "";
   String authHeader = "Bearer " + aiApiKey;
@@ -1192,7 +1449,7 @@ String askAiAssistant(String prompt, int timeoutMs, bool bypassCooldown = false,
   
   client.setInsecure();
   client.setTimeout(safeTimeout / 1000);
-  client.setHandshakeTimeout(20);
+  client.setHandshakeTimeout(8);
   HTTPClient http;
   http.setReuse(false);
   http.setTimeout(safeTimeout);
@@ -1221,6 +1478,7 @@ String askAiAssistant(String prompt, int timeoutMs, bool bypassCooldown = false,
     String payload = http.getString();
     http.end();
     client.stop();
+    yield();
 
     if (code == 200) {
       JSONVar resp = JSON.parse(payload);
@@ -2792,6 +3050,324 @@ void drawEmoPage() {
 }
 // === КОНЕЦ БЛОКА 11Б ===
 
+// =========================================================================
+// БЛОК 11В ИЗ 20: ЭКРАН 1 — КАВАЙНОЕ СУЩЕСТВО (МОРФИНГ ДЛЯ ЖЁЛТО-ГОЛУБОГО OLED)
+// =========================================================================
+const int TOTAL_EMOTIONS = 30;
+const FaceParams emotions[TOTAL_EMOTIONS] PROGMEM = {
+  // 0..5: Спокойствие, нежность и дремота
+  { 32, 24, 10, 7, 0.00f, 0.05f,   2, -1,  0.40f, 16, 0.00f, 0.20f,  0.00f, 0 }, // 0: Базовый дружелюбный
+  { 34, 25, 11, 8, 0.00f, 0.14f,   6, -2,  0.65f, 18, 0.00f, 0.50f,  0.04f, 0 }, // 1: Мягкая улыбка
+  { 30, 22,  9, 6, 0.18f, 0.04f,  -5,  1,  0.18f, 14, 0.00f, 0.10f,  0.10f, 3 }, // 2: Задумчивый прищур
+  { 32, 23, 10, 7, 0.08f, 0.10f,   8, -2,  0.30f, 14, 0.00f, 0.25f, -0.08f, 0 }, // 3: Мечтательный взгляд
+  { 32, 18,  8, 5, 0.46f, 0.16f,   8,  2,  0.08f, 12, 0.00f, 0.00f,  0.00f, 7 }, // 4: Сонливость
+  { 34, 15,  7, 4, 0.78f, 0.20f,  10,  3,  0.05f, 12, 0.00f, 0.00f,  0.03f, 7 }, // 5: Почти уснул
+
+  // 6..11: Радость, восторг, влюблённость (1 тап)
+  { 34, 24, 11, 8, 0.00f, 0.34f,   5, -2,  0.88f, 20, 0.05f, 0.75f,  0.00f, 1 }, // 6: Тёплая радость
+  { 36, 18,  9, 6, 0.12f, 0.56f,   6, -2,  0.96f, 22, 0.25f, 0.90f,  0.04f, 1 }, // 7: Счастливый прищур
+  { 38, 26, 12, 9, 0.00f, 0.20f,   9, -3,  1.00f, 24, 0.50f, 0.95f,  0.00f, 2 }, // 8: Сияющий восторг
+  { 36, 15,  7, 0, 0.18f, 0.76f,   7, -2,  1.00f, 22, 0.30f, 1.00f,  0.00f, 1 }, // 9: Улыбка глазами (^ ^)
+  { 34, 25, 11, 8, 0.04f, 0.28f,   9, -2,  0.78f, 18, 0.00f, 1.00f,  0.03f, 1 }, // 10: Нежное умиление
+  { 36, 26, 12, 9, 0.00f, 0.22f,  10, -3,  0.92f, 22, 0.20f, 1.00f,  0.00f, 2 }, // 11: Влюблённость
+
+  // 12..17: Любопытство, хитрость и удивление (2 тапа)
+  { 35, 25, 11, 7, 0.00f, 0.00f,  11, -3,  0.12f, 12, 0.20f, 0.15f,  0.22f, 3 }, // 12: Асимметричное любопытство
+  { 38, 27, 13, 5, 0.00f, 0.00f,  14, -4, -0.08f, 12, 0.65f, 0.25f,  0.00f, 4 }, // 13: Удивление «О!»
+  { 39, 28, 13, 4, 0.00f, 0.00f,  16, -4, -0.26f, 14, 0.85f, 0.00f,  0.04f, 4 }, // 14: Шок и широко раскрытые глаза
+  { 34, 24, 10, 7, 0.08f, 0.12f,  -8, -1,  0.35f, 16, 0.00f, 0.10f, -0.20f, 3 }, // 15: Хитрый прищур с ухмылкой
+  { 36, 26, 12, 8, 0.00f, 0.16f,  10, -3,  0.84f, 20, 0.40f, 0.60f,  0.06f, 2 }, // 16: Озарение «Эврика!»
+  { 32, 23, 10, 6, 0.12f, 0.08f,  14, -2, -0.18f, 14, 0.28f, 0.40f, -0.22f, 3 }, // 17: Озадаченность
+
+  // 18..22: Грусть, жалобный взгляд и зевок
+  { 30, 22,  9, 7, 0.22f, 0.08f,  17,  1, -0.52f, 16, 0.00f, 0.00f,  0.00f, 5 }, // 18: Печаль
+  { 29, 21,  9, 7, 0.28f, 0.14f,  20,  2, -0.72f, 18, 0.00f, 0.30f,  0.05f, 5 }, // 19: Обиженная грусть
+  { 32, 23, 10, 7, 0.24f, 0.10f,  18,  2, -0.60f, 14, 0.00f, 0.00f, -0.04f, 5 }, // 20: Вздох сожаления
+  { 34, 18,  8, 5, 0.60f, 0.20f,  12,  2,  0.00f, 16, 0.95f, 0.25f,  0.03f, 7 }, // 21: Широкий сонный зевок
+  { 36, 25, 11, 9, 0.16f, 0.14f,  22,  1, -0.54f, 14, 0.10f, 0.55f,  0.00f, 5 }, // 22: Щенячьи глазки
+
+  // 23..27: Недовольство, дерзость и озорство (3 тапа)
+  { 34, 15,  6, 5, 0.42f, 0.30f, -16,  2, -0.22f, 16, 0.00f, 0.00f,  0.10f, 6 }, // 23: Подозрительный прищур
+  { 32, 22,  9, 6, 0.18f, 0.12f, -12,  0,  0.14f, 16, 0.00f, 0.00f,  0.24f, 3 }, // 24: Скептическая бровь
+  { 32, 19,  8, 5, 0.32f, 0.20f, -20,  2, -0.56f, 18, 0.00f, 0.00f,  0.00f, 6 }, // 25: Ворчливое недовольство
+  { 34, 18,  8, 5, 0.40f, 0.26f, -25,  3, -0.75f, 18, 0.22f, 0.00f,  0.04f, 6 }, // 26: Сердитый рык
+  { 34, 22,  9, 7, 0.16f, 0.26f, -14,  1,  0.72f, 20, 0.00f, 0.40f, -0.20f, 1 }, // 27: Озорная ухмылка
+
+  // 28..29: Смущение и вдохновение
+  { 34, 23, 10, 8, 0.14f, 0.22f,  10, -1,  0.58f, 14, 0.00f, 1.00f,  0.06f, 1 }, // 28: Милое смущение
+  { 35, 25, 11, 8, 0.08f, 0.16f,   8, -2,  0.66f, 18, 0.00f, 0.65f, -0.05f, 0 }  // 29: Вдохновение и уют
+};
+
+FaceParams curFace, startFace, targetFace;
+bool kawaiiFaceInit = false;
+float morphProgress = 1.0f;
+unsigned long morphStartTime = 0;
+unsigned long morphDurationMs = 1500UL;
+unsigned long nextKawaiiEmotionTime = 0;
+
+float kLookX = 0.0f, kLookY = 0.0f, kTargetLookX = 0.0f, kTargetLookY = 0.0f;
+unsigned long kNextLookTime = 0;
+float kBlinkVal = 0.0f;
+bool kIsBlinking = false, kBlinkClosing = true;
+unsigned long kNextBlinkTime = 0;
+
+int kEmotionBag[TOTAL_EMOTIONS], kEmotionBagPos = 99, kLastEmotion = -1;
+
+FaceParams readEmotionProgmem(int idx) {
+  FaceParams p;
+  memcpy_P(&p, &emotions[constrain(idx, 0, TOTAL_EMOTIONS - 1)], sizeof(FaceParams));
+  return p;
+}
+
+int getNextKawaiiEmotion(bool nightOnly) {
+  if (nightOnly) {
+    const int nightPool[4] = { 0, 3, 4, 5 };
+    int pick = nightPool[random(0, 4)];
+    if (pick == kLastEmotion) pick = nightPool[(random(1, 4)) % 4];
+    kLastEmotion = pick;
+    return pick;
+  }
+  if (kEmotionBagPos >= TOTAL_EMOTIONS) {
+    for (int i = 0; i < TOTAL_EMOTIONS; i++) kEmotionBag[i] = i;
+    for (int i = TOTAL_EMOTIONS - 1; i > 0; i--) {
+      int j = random(0, i + 1);
+      int tmp = kEmotionBag[i]; kEmotionBag[i] = kEmotionBag[j]; kEmotionBag[j] = tmp;
+    }
+    if (kEmotionBag[0] == kLastEmotion) {
+      int tmp = kEmotionBag[0]; kEmotionBag[0] = kEmotionBag[TOTAL_EMOTIONS - 1]; kEmotionBag[TOTAL_EMOTIONS - 1] = tmp;
+    }
+    kEmotionBagPos = 0;
+  }
+  kLastEmotion = kEmotionBag[kEmotionBagPos++];
+  return kLastEmotion;
+}
+
+void playKawaiiVoiceGroup(int voiceGrp) {
+  switch (voiceGrp) {
+    case 1: playNote(523, 65); playNote(659, 65); playNote(784, 75); playNote(1047, 130); break;
+    case 2: playNote(784, 55); playNote(988, 55); playNote(1175, 60); playNote(1568, 70); playNote(2093, 120); break;
+    case 3: playNote(392, 75); playNote(523, 85); playNote(740, 120); break;
+    case 4: playNote(587, 65); playNote(1319, 85); playNote(880, 95); break;
+    case 5: playNote(494, 95); playNote(440, 95); playNote(370, 105); playNote(294, 160); break;
+    case 6: playNote(196, 65); playNote(165, 65); playNote(185, 65); playNote(147, 140); break;
+    case 7: playNote(659, 95); playNote(554, 95); playNote(440, 105); playNote(330, 115); playNote(247, 170); break;
+    default: playNote(440, 70); playNote(587, 105); break;
+  }
+}
+
+void setNextEmotion(int idx, bool withVoice, unsigned long durationMs) {
+  if (!kawaiiFaceInit) {
+    curFace = readEmotionProgmem(0);
+    kawaiiFaceInit = true;
+  }
+  startFace = curFace;
+  targetFace = readEmotionProgmem(idx);
+  morphStartTime = millis();
+  morphDurationMs = max(500UL, durationMs);
+  morphProgress = 0.0f;
+  nextKawaiiEmotionTime = millis() + random(10000, 15000);
+  if (withVoice) playKawaiiVoiceGroup(targetFace.voiceGrp);
+}
+float kSmoothstep(float t) { t = constrain(t, 0.0f, 1.0f); return t * t * (3.0f - 2.0f * t); }
+float kLerp(float a, float b, float t) { return a + (b - a) * t; }
+
+// Отрисовка глаза в голубой зоне (Y = 17..48) и брови в жёлтой зоне (Y = 2..14)
+void drawKawaiiOledEye(int cx, int cy, float w, float h, float r, float pupilR,
+                       float topLid, float botLid, float browAng, float browOff,
+                       bool isLeft, int browStyle) {
+  int iw = (int)w;
+  int ih = (int)max(4.0f, h * (1.0f - kBlinkVal * 0.90f));
+  int ir = min((int)r, min(iw / 2, ih / 2));
+
+  int x0 = cx - iw / 2;
+  int y0 = cy - ih / 2;
+
+  display.fillRoundRect(x0, y0, iw, ih, ir, C_WHITE);
+
+  if (pupilR > 1.8f && ih > 10) {
+    int px = cx + (int)(kLookX * 0.85f);
+    int py = cy + (int)(kLookY * 0.85f);
+    int pr = (int)min(pupilR, (float)(min(iw, ih) / 2 - 2));
+
+    display.fillCircle(px, py, pr, C_BG);
+    int b1 = max(2, pr / 3);
+    display.fillCircle(px - pr / 3 - 1, py - pr / 3 - 1, b1, C_WHITE);
+    if (pr >= 6) {
+      display.fillCircle(px + pr / 3 + 1, py + pr / 3 + 1, 1, C_WHITE);
+    }
+  }
+
+  int lidDrop = (int)(ih * topLid);
+  float rad = (isLeft ? browAng : -browAng) * PI / 180.0f;
+  int tilt = (int)(tanf(rad) * (iw / 2));
+
+  if (lidDrop > 0 || abs(tilt) > 1) {
+    int yBase = y0 + lidDrop;
+    display.fillRect(x0 - 2, 16, iw + 4, max(0, yBase - 16), C_BG);
+    if (tilt > 0) {
+      display.fillTriangle(x0 - 2, yBase, x0 + iw + 2, yBase, x0 + iw + 2, yBase + tilt, C_BG);
+    } else if (tilt < 0) {
+      display.fillTriangle(x0 - 2, yBase, x0 + iw + 2, yBase, x0 - 2, yBase - tilt, C_BG);
+    }
+    display.drawLine(x0 + 1, yBase - (tilt < 0 ? tilt : 0), x0 + iw - 1, yBase + (tilt > 0 ? tilt : 0), C_WHITE);
+  }
+
+  int botRise = (int)(ih * botLid);
+  if (botRise > 1) {
+    int arcY = y0 + ih + iw / 2 - botRise;
+    display.fillCircle(cx, arcY, iw / 2 + 3, C_BG);
+    if (botLid > 0.35f) {
+      display.drawCircle(cx, arcY, iw / 2 + 2, C_WHITE);
+    }
+  }
+
+  // БРОВИ СТРОГО В ЖЁЛТОЙ ВЕРХНЕЙ ЗОНЕ (Y = 3..14)
+  int by = constrain(8 + (int)browOff, 4, 12);
+  int bxStart = x0 + 2;
+  int bxEnd   = x0 + iw - 2;
+  int bw      = bxEnd - bxStart;
+
+  if (browStyle == 1) {
+    for (int dx = 0; dx <= bw; dx++) {
+      float norm = (float)(dx - bw / 2) / (float)max(1, bw / 2);
+      int archY = by - (int)((1.0f - norm * norm) * 4.0f);
+      display.fillRect(bxStart + dx, archY, 1, 2, C_WHITE);
+    }
+  } else if (browStyle == 2) {
+    for (int dx = 0; dx <= bw; dx++) {
+      float norm = (float)dx / (float)max(1, bw);
+      int waveY = by - 1 + (int)(sinf(norm * PI * (isLeft ? 1.4f : -1.4f)) * 2.5f);
+      display.fillRect(bxStart + dx, waveY, 1, 2, C_WHITE);
+    }
+  } else if (browStyle == 3) {
+    int innerHigh = isLeft ? -3 : 3;
+    display.drawLine(bxStart, by - innerHigh, bxEnd, by + innerHigh, C_WHITE);
+    display.drawLine(bxStart, by - innerHigh + 1, bxEnd, by + innerHigh + 1, C_WHITE);
+  } else if (browStyle == 4) {
+    int innerDrop = isLeft ? 4 : -4;
+    display.drawLine(bxStart, by - innerDrop, bxEnd, by + innerDrop, C_WHITE);
+    display.drawLine(bxStart, by - innerDrop + 1, bxEnd, by + innerDrop + 1, C_WHITE);
+  } else {
+    int bTilt = constrain(tilt / 3, -3, 3);
+    display.drawLine(bxStart, by - bTilt, bxEnd, by + bTilt, C_WHITE);
+    display.drawLine(bxStart, by - bTilt + 1, bxEnd, by + bTilt + 1, C_WHITE);
+  }
+}
+
+void drawKawaiiMorphPage() {
+  unsigned long now = millis();
+  if (!kawaiiFaceInit) {
+    curFace = readEmotionProgmem(0);
+    startFace = curFace;
+    targetFace = curFace;
+    nextKawaiiEmotionTime = now + 11000UL;
+    kawaiiFaceInit = true;
+  }
+
+  // Автосмена эмоций каждые 10-15 сек СТРОГО БЕЗ ЗВУКА
+  if (now > nextKawaiiEmotionTime) {
+    setNextEmotion(getNextKawaiiEmotion(isSilentNightTime()), false, 1500UL);
+    nextKawaiiEmotionTime = now + random(10000, 15000);
+  }
+
+  if (morphProgress < 1.0f) {
+    float rawT = (float)(now - morphStartTime) / (float)morphDurationMs;
+    if (rawT >= 1.0f) {
+      morphProgress = 1.0f;
+      curFace = targetFace;
+    } else {
+      morphProgress = rawT;
+      float t = kSmoothstep(rawT);
+      curFace.eyeW       = kLerp(startFace.eyeW, targetFace.eyeW, t);
+      curFace.eyeH       = kLerp(startFace.eyeH, targetFace.eyeH, t);
+      curFace.eyeR       = kLerp(startFace.eyeR, targetFace.eyeR, t);
+      curFace.pupilR     = kLerp(startFace.pupilR, targetFace.pupilR, t);
+      curFace.topLid     = kLerp(startFace.topLid, targetFace.topLid, t);
+      curFace.botLid     = kLerp(startFace.botLid, targetFace.botLid, t);
+      curFace.browAngle  = kLerp(startFace.browAngle, targetFace.browAngle, t);
+      curFace.browOffset = kLerp(startFace.browOffset, targetFace.browOffset, t);
+      curFace.mouthCurve = kLerp(startFace.mouthCurve, targetFace.mouthCurve, t);
+      curFace.mouthWidth = kLerp(startFace.mouthWidth, targetFace.mouthWidth, t);
+      curFace.mouthOpen  = kLerp(startFace.mouthOpen, targetFace.mouthOpen, t);
+      curFace.blush      = kLerp(startFace.blush, targetFace.blush, t);
+      curFace.asym       = kLerp(startFace.asym, targetFace.asym, t);
+    }
+  }
+
+  float breathY = sinf(now / 1200.0f) * 1.2f;
+  if (now > kNextLookTime) {
+    kTargetLookX = random(-6, 7);
+    kTargetLookY = random(-4, 5);
+    kNextLookTime = now + random(2400, 5200);
+  }
+  kLookX += (kTargetLookX - kLookX) * 0.10f;
+  kLookY += (kTargetLookY - kLookY) * 0.10f;
+
+  if (!kIsBlinking && now > kNextBlinkTime) {
+    kIsBlinking = true;
+    kBlinkClosing = true;
+  }
+  if (kIsBlinking) {
+    if (kBlinkClosing) {
+      kBlinkVal += 0.24f;
+      if (kBlinkVal >= 1.0f) { kBlinkVal = 1.0f; kBlinkClosing = false; }
+    } else {
+      kBlinkVal -= 0.20f;
+      if (kBlinkVal <= 0.0f) {
+        kBlinkVal = 0.0f;
+        kIsBlinking = false;
+        kNextBlinkTime = now + random(3000, 6500);
+      }
+    }
+  }
+
+  int browStyle = 0;
+  uint8_t vg = targetFace.voiceGrp;
+  if (vg == 1 || vg == 2)      browStyle = 1;
+  else if (vg == 3 || vg == 4) browStyle = 2;
+  else if (vg == 5 || vg == 7) browStyle = 3;
+  else if (vg == 6)            browStyle = 4;
+
+  // Глаза строго в голубой зоне (центр Y = 33)
+  int eyeY = 33 + (int)breathY;
+  float leftH  = curFace.eyeH * (1.0f + curFace.asym);
+  float rightH = curFace.eyeH * (1.0f - curFace.asym);
+
+  drawKawaiiOledEye(32, eyeY, curFace.eyeW, leftH,  curFace.eyeR, curFace.pupilR,
+                    curFace.topLid, curFace.botLid, curFace.browAngle, curFace.browOffset,
+                    true, browStyle);
+  drawKawaiiOledEye(96, eyeY, curFace.eyeW, rightH, curFace.eyeR, curFace.pupilR,
+                    curFace.topLid, curFace.botLid, curFace.browAngle, curFace.browOffset,
+                    false, browStyle);
+
+  // Кавайный румянец-штрихи по краям (Y = 47..50)
+  if (curFace.blush > 0.35f) {
+    for (int s = 0; s < 3; s++) {
+      display.drawLine(6 + s * 4, 50, 9 + s * 4, 47, C_WHITE);
+      display.drawLine(112 + s * 4, 50, 115 + s * 4, 47, C_WHITE);
+    }
+  }
+
+  // Плавный ротик внизу голубой зоны (Y = 55)
+  int mx = 64 + (int)(kLookX * 0.4f);
+  int my = 55 + (int)(breathY * 0.5f);
+  int mw = (int)curFace.mouthWidth;
+  int curve = (int)(curFace.mouthCurve * 5.0f);
+  int openH = (int)(curFace.mouthOpen * 8.0f);
+
+  if (openH > 2) {
+    int rw = max(8, (mw * 2) / 3);
+    display.drawRoundRect(mx - rw / 2, my - openH / 2, rw, openH, openH / 2, C_WHITE);
+  } else {
+    for (int dx = -mw / 2; dx <= mw / 2; dx++) {
+      float norm = (float)dx / (float)max(1, mw / 2);
+      float wShape = (curFace.mouthCurve > 0.35f) ? (1.0f - fabsf(norm)) * fabsf(norm) * 2.4f : (1.0f - norm * norm);
+      int dy = (int)(wShape * curve);
+      display.fillRect(mx + dx, my + dy, 1, 2, C_WHITE);
+    }
+  }
+}
+// === КОНЕЦ БЛОКА 11В ===
 
 // =========================================================================
 // БЛОК 12А ИЗ 20: ЧАСЫ И МИРОВОЕ ВРЕМЯ (ЭКРАН 1, OLED 128x64)
@@ -2848,9 +3424,10 @@ void drawClock() {
 void drawWorldClock() {
   time_t now = time(nullptr);
   struct tm mskTm, tokTm;
-  setenv("TZ", "MSK-3", 1); tzset(); localtime_r(&now, &mskTm);
-  setenv("TZ", "JST-9", 1); tzset(); localtime_r(&now, &tokTm);
-  setenv("TZ", tzString.isEmpty() ? "YEKT-5" : tzString.c_str(), 1); tzset();
+  time_t mskTime = now + 3 * 3600;
+  time_t tokTime = now + 9 * 3600;
+  gmtime_r(&mskTime, &mskTm);
+  gmtime_r(&tokTime, &tokTm);
 
   display.fillRect(0, 0, 128, 11, C_WHITE);
   u8g2_for_adafruit_gfx.setFont(u8g2_font_6x12_t_cyrillic);
@@ -2879,6 +3456,7 @@ void drawWorldClock() {
   else u8g2_for_adafruit_gfx.print("IP: " + WiFi.localIP().toString());
 }
 // === КОНЕЦ БЛОКА 12А ===
+
 // =========================================================================
 // БЛОК 12Б ИЗ 20: ПОГОДА (ПОДЭКРАНЫ 1-3: ТЕКУЩАЯ, МЕТЕОСТАНЦИЯ, 3 ДНЯ)
 // =========================================================================
@@ -4531,7 +5109,8 @@ void drawSystemMonitorPage() {
 
   float chipTemp = temperatureRead();
   uint32_t freeKb = ESP.getFreeHeap() / 1024;
-  sprintf(buf, "CPU:%.0fC  RAM:%uКБ", chipTemp, freeKb);
+  int rstCode = (int)esp_reset_reason();
+  sprintf(buf, "T:%.0fC RAM:%uK RST:%d", chipTemp, freeKb, rstCode);
   u8g2_for_adafruit_gfx.setCursor(2, 49);
   u8g2_for_adafruit_gfx.print(buf);
 
@@ -4541,6 +5120,7 @@ void drawSystemMonitorPage() {
   u8g2_for_adafruit_gfx.print(buf);
 }
 // === КОНЕЦ БЛОКА 18 ===
+
 // =========================================================================
 // БЛОК 18Б (ЧАСТЬ 1) ИЗ 20: ГАДАНИЕ «РУНЫ / ТАРО» (16) И ТЕЛЕПАТ (17)
 // =========================================================================
@@ -6262,7 +6842,7 @@ void drawScreensaverMode() {
 // === КОНЕЦ БЛОКА 19В ===
 
 // =========================================================================
-// БЛОК 20А (ЧАСТЬ 1) ИЗ 20: ВЕБ-ПУЛЬТ KOTOBOT V8.4 В PROGMEM (WEB_HEAD)
+// БЛОК 20А ИЗ 20: ВЕБ-ПУЛЬТ KOTOBOT V8.4 В PROGMEM (С МОРФИНГОМ И OTA)
 // =========================================================================
 const char WEB_HEAD[] PROGMEM = R"rawliteral(<!DOCTYPE html><html lang='ru'><head>
 <meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no'>
@@ -6278,7 +6858,7 @@ h2{text-align:center;color:#38bdf8;margin:4px 0 10px;font-size:20px}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:7px}
 .grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:7px}
 button{background:#334155;color:#fff;border:none;padding:10px 5px;border-radius:8px;font-size:12.5px;font-weight:bold;cursor:pointer}
-button:active{opacity:.85}.accent{background:#0284c7}.tama{background:#059669}.mute{background:#b45309}.danger{background:#be123c}
+button:active{opacity:.85}.accent{background:#0284c7}.tama{background:#059669}.mute{background:#b45309}.danger{background:#be123c}.purp{background:#7c3aed}
 .row{display:flex;gap:7px;margin-bottom:7px}
 input,select{flex:1;padding:9px;border-radius:8px;border:1px solid #475569;background:#0f172a;color:#fff;font-size:13.5px;width:100%}
 #reply{margin-top:8px;padding:9px;border-radius:8px;background:#0f172a;border:1px solid #334155;font-size:13.5px;color:#e0f2fe;min-height:38px;white-space:pre-wrap;word-wrap:break-word}
@@ -6291,47 +6871,46 @@ input,select{flex:1;padding:9px;border-radius:8px;border:1px solid #475569;backg
 <button id='t2' class='tab' onclick='sw(2)'>Настройки</button>
 </div>
 <div id='p0' class='pane act'>
-<div class='card'><div class='title'>Анекдот от ИИ (Экран 8)</div>
+<div class='card'><div class='title'>Анекдот от ИИ (Экран 9)</div>
 <button class='accent' style='width:100%;padding:11px;font-size:14px' onclick="cmd('joke=1')">Рассказать новый анекдот</button>
 <div id='reply'>Загрузка...</div><div id='aiErr' class='err'></div></div>
-<div class='card'><div class='title'>Тамагочи-Кот (Экран 4)</div><div class='grid3'>
+<div class='card'><div class='title'>Тамагочи-Кот (Экран 5)</div><div class='grid3'>
 <button class='accent' onclick="cmd('t_food=1')">Покормить</button>
 <button class='tama' onclick="cmd('t_play=1')">Поиграть</button>
 <button class='tama' onclick="cmd('t_sleep=1')">Сон / Бодрость</button>
 </div></div>
 <div class='card'><div class='title'>Быстрое управление</div><div class='grid'>
 <button class='accent' onclick="cmd('mood=1')">Сменить глаза</button>
-<button class='accent' onclick="cmd('sound=1')">Мелодия (15)</button>
+<button class='accent' onclick="cmd('sound=1')">Мелодия (19)</button>
 <button class='accent' onclick="cmd('bright=1')">Яркость OLED</button>
 <button id='muteBtn' class='tama' onclick='tMute()'>Звук: ВКЛ</button>
 <button id='touchBtn' class='tama' style='grid-column:span 2' onclick='tTouch()'>Тач-кнопка: ВКЛ</button>
 </div></div>
-<div class='card'><div class='title'>Все 20 экранов и заставки</div><div class='grid3'>
+<div class='card'><div class='title'>Все 21 экран и заставки</div><div class='grid3'>
 <button onclick="cmd('page=0')">0. Глаза</button>
-<button onclick="cmd('page=1')">1. Часы</button>
-<button onclick="cmd('page=2')">2. Погода (5)</button>
-<button class='accent' onclick="cmd('page=3')">3. Открытки</button>
-<button class='tama' onclick="cmd('page=4')">4. Тамагочи</button>
-<button class='accent' onclick="cmd('page=5')">5. Валюты</button>
-<button onclick="cmd('page=6')">6. Календарь</button>
-<button class='accent' onclick="cmd('page=7')">7. Событие</button>
-<button class='accent' onclick="cmd('joke=1')">8. Анекдот</button>
-<button class='accent' onclick="cmd('rps=1')">9. К-Н-Б</button>
-<button onclick="cmd('d6=1')">10. Кубик D6</button>
-<button onclick="cmd('coin=1')">11. Монетка</button>
-<button onclick="cmd('dpoly=1')">12. D12 / D20</button>
-<button class='accent' onclick="cmd('page=13')">13. Луна</button>
-<button class='accent' onclick="cmd('page=14')">14. Солнце</button>
-<button class='tama' onclick="cmd('page=15')">15. Система</button>
-<button class='accent' onclick="cmd('page=16')">16. Руны/Таро</button>
-<button class='accent' onclick="cmd('page=17')">17. Телепат</button>
-<button class='accent' onclick="cmd('page=18')">18. Алхимик</button>
-<button class='accent' onclick="cmd('page=19')">19. Страна</button>
-<button class='tama' style='grid-column:span 2' onclick="cmd('saver=1')">Умная заставка (8 режимов)</button>
+<button class='purp' onclick="cmd('page=1')">1. Морфинг</button>
+<button onclick="cmd('page=2')">2. Часы</button>
+<button onclick="cmd('page=3')">3. Погода (5)</button>
+<button class='accent' onclick="cmd('page=4')">4. Открытки</button>
+<button class='tama' onclick="cmd('page=5')">5. Тамагочи</button>
+<button class='accent' onclick="cmd('page=6')">6. Валюты</button>
+<button onclick="cmd('page=7')">7. Календарь</button>
+<button class='accent' onclick="cmd('page=8')">8. Событие</button>
+<button class='accent' onclick="cmd('joke=1')">9. Анекдот</button>
+<button class='accent' onclick="cmd('rps=1')">10. К-Н-Б</button>
+<button onclick="cmd('d6=1')">11. Кубик D6</button>
+<button onclick="cmd('coin=1')">12. Монетка</button>
+<button onclick="cmd('dpoly=1')">13. D12 / D20</button>
+<button class='accent' onclick="cmd('page=14')">14. Луна</button>
+<button class='accent' onclick="cmd('page=15')">15. Солнце</button>
+<button class='tama' onclick="cmd('page=16')">16. Система</button>
+<button class='accent' onclick="cmd('page=17')">17. Руны/Таро</button>
+<button class='accent' onclick="cmd('page=18')">18. Телепат</button>
+<button class='accent' onclick="cmd('page=19')">19. Алхимик</button>
+<button class='accent' onclick="cmd('page=20')">20. Страна</button>
+<button class='tama' style='grid-column:span 3' onclick="cmd('saver=1')">Умная заставка (8 режимов)</button>
 </div></div></div>)rawliteral";
-// =========================================================================
-// БЛОК 20А (ЧАСТЬ 2) ИЗ 20: ВЕБ-ПУЛЬТ KOTOBOT V8.4 В PROGMEM (WEB_TAIL)
-// =========================================================================
+
 const char WEB_TAIL[] PROGMEM = R"rawliteral(<div id='p1' class='pane'>
 <div class='card'><div class='title'>Характер KotoBot (10 режимов)</div><div class='grid'>
 <button class='tama' onclick="cmd('char=0')">Дружелюбный</button>
@@ -6345,7 +6924,12 @@ const char WEB_TAIL[] PROGMEM = R"rawliteral(<div id='p1' class='pane'>
 <button class='accent' onclick="cmd('char=8')">Пришелец</button>
 <button class='accent' onclick="cmd('char=9')">Аниме</button>
 </div></div>
-<div class='card'><div class='title'>Управление Живой открыткой (Экран 3)</div><div class='grid'>
+<div class='card'><div class='title'>Реакции Кавай-мордочки (Экран 1)</div><div class='grid3'>
+<button class='purp' onclick="cmd('kawaii=1')">Погладить</button>
+<button class='purp' onclick="cmd('kawaii=2')">Удивить</button>
+<button class='purp' onclick="cmd('kawaii=3')">Подразнить</button>
+</div></div>
+<div class='card'><div class='title'>Управление Живой открыткой (Экран 4)</div><div class='grid'>
 <button class='accent' onclick="cmd('card_next=1')">Следующий сюжет</button>
 <button class='tama' onclick="cmd('card_dn=1')">День / Ночь</button>
 <button class='tama' style='grid-column:span 2' onclick="cmd('card_seas=1')">Сменить сезон (Зима/Весна/Лето/Осень)</button>
@@ -6374,14 +6958,18 @@ const char WEB_TAIL[] PROGMEM = R"rawliteral(<div id='p1' class='pane'>
 <div class='row'><input id='cityIn' placeholder='Город'><input id='tzIn' style='max-width:95px' placeholder='TZ'></div>
 <button class='tama' style='width:100%' onclick='saveCity()'>Применить город</button>
 <div id='citySt' class='st'></div></div>
-<div class='card'><div class='title'>Настройка Wi-Fi</div>
+<div class='card'><div class='title'>Настройка Wi-Fi и обновление OTA</div>
 <div class='row'><button class='tama' style='width:100%' onclick='scanWifi()'>Найти сети Wi-Fi</button></div>
 <div class='row'><select id='wList' onchange='pickW()' style='display:none'></select></div>
 <div class='row'><input id='wSsid' placeholder='Имя сети Wi-Fi'></div>
 <div class='row'><input id='wPass' type='text' placeholder='Пароль от Wi-Fi'></div>
 <button class='accent' style='width:100%' onclick='saveWifi()'>Сохранить Wi-Fi и перезагрузить</button>
 <div id='wSt' class='st'></div>
-<button class='danger' style='width:100%;margin-top:8px' onclick='resetWifi()'>Сбросить Wi-Fi</button></div></div>
+<button class='danger' style='width:100%;margin-top:8px' onclick='resetWifi()'>Сбросить Wi-Fi</button>
+<form method='POST' action='/update' enctype='multipart/form-data' style='margin-top:10px'>
+<input type='file' name='update' accept='.bin' style='margin-bottom:7px'>
+<button type='submit' class='mute' style='width:100%;padding:11px'>Обновить прошивку (.bin)</button>
+</form></div></div>
 <script>
 const $=id=>document.getElementById(id);
 function sw(n){for(let i=0;i<3;i++){$('t'+i).className='tab'+(i===n?' act':'');$('p'+i).className='pane'+(i===n?' act':'');}}
@@ -6394,6 +6982,7 @@ async function syncSt(){try{let d=await(await fetch('/status?t='+Date.now(),{cac
 async function loadKey(){let p=$('prov').value;$('keySt').innerText='Загружаю...';let k=await(await fetch('/getkey?prov='+p,{cache:'no-store'})).text();$('apikey').value=k;$('keySt').innerText=k?'Ключ загружен':'Ключ не задан';}
 async function saveKey(){let k=$('apikey').value.trim(),p=$('prov').value;$('keySt').innerText='Сохраняю...';let r=await fetch('/savekey?prov='+p+'&key='+encodeURIComponent(k),{cache:'no-store'});$('keySt').innerText=await r.text();}
 function pickPre(){let v=$('cPre').value;if(!v)return;let p=v.split('|');$('cityIn').value=p[0];$('tzIn').value=p[1];}
+
 async function saveCity(){let c=$('cityIn').value.trim(),z=$('tzIn').value.trim();if(!c)return;$('citySt').innerText='Обновляю...';let r=await fetch('/savecity?city='+encodeURIComponent(c)+'&tz='+encodeURIComponent(z),{cache:'no-store'});$('citySt').innerText=await r.text();}
 async function scanWifi(){$('wSt').innerText='Сканирую...';try{let r=await(await fetch('/scanwifi?t='+Date.now(),{cache:'no-store'})).json();let s=$('wList');s.innerHTML='<option value="">-- Сети ('+r.length+') --</option>';r.forEach(n=>{let o=document.createElement('option');o.value=n.s;o.text=n.s+' ('+n.r+' dBm)';s.appendChild(o);});s.style.display='block';$('wSt').innerText='Найдено: '+r.length;}catch(e){$('wSt').innerText='Ошибка поиска';}}
 function pickW(){let v=$('wList').value;if(v)$('wSsid').value=v;}
@@ -6416,7 +7005,7 @@ void handleAppPage() {
 // === КОНЕЦ БЛОКА 20А ===
 
 // =========================================================================
-// БЛОК 20Б ИЗ 20: ОБРАБОТЧИКИ ВЕБ-ПУЛЬТА И МАРШРУТЫ СЕРВЕРА
+// БЛОК 20Б ИЗ 20: ОБРАБОТЧИКИ ВЕБ-ПУЛЬТА, МОРФИНГА И ОБНОВЛЕНИЯ OTA
 // =========================================================================
 bool pendingJokeRequest = false;
 bool pendingWeatherUpdate = false;
@@ -6439,28 +7028,49 @@ void handleWebCmd() {
   if (server.hasArg("page")) {
     int p = server.arg("page").toInt();
     if (p >= 0 && p < TOTAL_PAGES) {
-      if (currentPage == 3 && p != 3) exitLivePostcardCleanup();
-      if (currentPage == 1 && p == 1) clockSubPage = (clockSubPage + 1) % 2;
-      else if (currentPage == 2 && p == 2) weatherSubPage = (weatherSubPage + 1) % 5;
-      else if (currentPage == 5 && p == 5) pendingRatesUpdate = true;
-      else if (currentPage == 6 && p == 6) calMonthOffset = (calMonthOffset + 1) % 12;
-      else if (currentPage == 14 && p == 14) sunSubPage = (sunSubPage + 1) % 2;
-      else if (currentPage == 16 && p == 16) {
+      if (currentPage == 4 && p != 4) exitLivePostcardCleanup();
+      if (currentPage == 1 && p == 1) {
+        const int happyPool[6] = { 6, 7, 8, 9, 10, 11 };
+        setNextEmotion(happyPool[random(0, 6)], true, 1200UL);
+      } else if (currentPage == 2 && p == 2) clockSubPage = (clockSubPage + 1) % 2;
+      else if (currentPage == 3 && p == 3) weatherSubPage = (weatherSubPage + 1) % 5;
+      else if (currentPage == 6 && p == 6) pendingRatesUpdate = true;
+      else if (currentPage == 7 && p == 7) calMonthOffset = (calMonthOffset + 1) % 12;
+      else if (currentPage == 15 && p == 15) sunSubPage = (sunSubPage + 1) % 2;
+      else if (currentPage == 17 && p == 17) {
         rtMode = (rtMode + 1) % 2;
         rtState = 0;
       } else {
         currentPage = p; clockSubPage = 0; weatherSubPage = 0; calMonthOffset = 0; sunSubPage = 0;
-        if (currentPage == 3) postcardInitialized = false;
-        else if (currentPage == 16) initRuneTarot();
-        else if (currentPage == 17) initBinaryTelepath();
-        else if (currentPage == 18) initAlchemistGame();
-        else if (currentPage == 19) initCountryAnimalGame();
+        if (currentPage == 1) setNextEmotion(0, false, 900UL);
+        else if (currentPage == 4) postcardInitialized = false;
+        else if (currentPage == 17) initRuneTarot();
+        else if (currentPage == 18) initBinaryTelepath();
+        else if (currentPage == 19) initAlchemistGame();
+        else if (currentPage == 20) initCountryAnimalGame();
       }
-      playTapSound();
+      if (p != 1) playTapSound();
+    }
+  }
+  if (server.hasArg("kawaii")) {
+    int kAct = server.arg("kawaii").toInt();
+    if (currentPage == 4) exitLivePostcardCleanup();
+    currentPage = 1;
+    if (kAct == 1) {
+      const int happyPool[6] = { 6, 7, 8, 9, 10, 11 };
+      setNextEmotion(happyPool[random(0, 6)], true, 1200UL);
+    } else if (kAct == 2) {
+      const int curiousPool[6] = { 12, 13, 14, 15, 16, 17 };
+      setNextEmotion(curiousPool[random(0, 6)], true, 1200UL);
+    } else if (kAct == 3) {
+      const int grumpyPool[5] = { 23, 24, 25, 26, 27 };
+      setNextEmotion(grumpyPool[random(0, 5)], true, 1200UL);
+    } else {
+      setNextEmotion(0, true, 1200UL);
     }
   }
   if (server.hasArg("mood")) {
-    if (currentPage == 3) exitLivePostcardCleanup();
+    if (currentPage == 4) exitLivePostcardCleanup();
     currentPage = 0;
     currentMood = getNextCharacterMood();
     affectionLevel = min(100, affectionLevel + 5);
@@ -6468,7 +7078,7 @@ void handleWebCmd() {
     playTapSound();
   }
   if (server.hasArg("char")) {
-    if (currentPage == 3) exitLivePostcardCleanup();
+    if (currentPage == 4) exitLivePostcardCleanup();
     currentPage = 0;
     setRobotCharacter(server.arg("char").toInt());
     charBannerUntil = now + 2500UL;
@@ -6494,24 +7104,24 @@ void handleWebCmd() {
     return;
   }
 
-  // Управление Тамагочи-Котом (Экран 4)
-  if (server.hasArg("t_food"))  { if (currentPage == 3) exitLivePostcardCleanup(); currentPage = 4; feedTamagotchiCat(); }
-  if (server.hasArg("t_play"))  { if (currentPage == 3) exitLivePostcardCleanup(); currentPage = 4; playTamagotchiCat(); }
-  if (server.hasArg("t_sleep")) { if (currentPage == 3) exitLivePostcardCleanup(); currentPage = 4; toggleSleepTamagotchiCat(); }
+  // Управление Тамагочи-Котом (Экран 5)
+  if (server.hasArg("t_food"))  { if (currentPage == 4) exitLivePostcardCleanup(); currentPage = 5; feedTamagotchiCat(); }
+  if (server.hasArg("t_play"))  { if (currentPage == 4) exitLivePostcardCleanup(); currentPage = 5; playTamagotchiCat(); }
+  if (server.hasArg("t_sleep")) { if (currentPage == 4) exitLivePostcardCleanup(); currentPage = 5; toggleSleepTamagotchiCat(); }
 
-  // Управление Живой открыткой (Экран 3)
-  if (server.hasArg("card_next")) { currentPage = 3; startLivePostcard(0, true); playTapSound(); }
-  if (server.hasArg("card_dn"))   { currentPage = 3; postcardNightOverride = isPostcardNightNow() ? 0 : 1; playTapSound(); }
-  if (server.hasArg("card_seas")) { currentPage = 3; startLivePostcard(postcardSeason + 1, false); playTapSound(); }
+  // Управление Живой открыткой (Экран 4)
+  if (server.hasArg("card_next")) { currentPage = 4; startLivePostcard(0, true); playTapSound(); }
+  if (server.hasArg("card_dn"))   { currentPage = 4; postcardNightOverride = isPostcardNightNow() ? 0 : 1; playTapSound(); }
+  if (server.hasArg("card_seas")) { currentPage = 4; startLivePostcard(postcardSeason + 1, false); playTapSound(); }
 
-  // Анекдот от ИИ (Экран 8) и мини-игры (Экраны 9..12)
-  if (server.hasArg("joke"))  { if (currentPage == 3) exitLivePostcardCleanup(); currentPage = 8; pendingJokeRequest = true; aiThought = "Подбираю свежий анекдот..."; playTapSound(); }
-  if (server.hasArg("rps"))   { if (currentPage == 3) exitLivePostcardCleanup(); startRpsGame(); }
-  if (server.hasArg("d6"))    { if (currentPage == 3) exitLivePostcardCleanup(); rollDiceD6(); }
-  if (server.hasArg("coin"))  { if (currentPage == 3) exitLivePostcardCleanup(); flipCoin(); }
-  if (server.hasArg("dpoly")) { if (currentPage == 3) exitLivePostcardCleanup(); rollDicePoly(false); }
+  // Анекдот от ИИ (Экран 9) и мини-игры (Экраны 10..13)
+  if (server.hasArg("joke"))  { if (currentPage == 4) exitLivePostcardCleanup(); currentPage = 9; pendingJokeRequest = true; aiThought = "Подбираю свежий анекдот..."; playTapSound(); }
+  if (server.hasArg("rps"))   { if (currentPage == 4) exitLivePostcardCleanup(); startRpsGame(); currentPage = 10; }
+  if (server.hasArg("d6"))    { if (currentPage == 4) exitLivePostcardCleanup(); rollDiceD6(); currentPage = 11; }
+  if (server.hasArg("coin"))  { if (currentPage == 4) exitLivePostcardCleanup(); flipCoin(); currentPage = 12; }
+  if (server.hasArg("dpoly")) { if (currentPage == 4) exitLivePostcardCleanup(); rollDicePoly(false); currentPage = 13; }
   if (server.hasArg("saver")) {
-    if (currentPage == 3) exitLivePostcardCleanup();
+    if (currentPage == 4) exitLivePostcardCleanup();
     autoScreensaverActive = true;
     lastScreensaverSwitch = now;
     screensaverType = getNextUniqueSaver(getHolidayScreenCode() > 0 ? 9 : 8);
@@ -6529,7 +7139,6 @@ void handleWebCmd() {
   }
   server.send(200, "text/plain", "OK");
 }
-
 void handleWebStatus() {
   server.sendHeader("Connection", "close");
   JSONVar obj;
@@ -6576,14 +7185,14 @@ void handleSaveCity() {
   String newTz = server.hasArg("tz") ? server.arg("tz") : "";
   newCity.trim(); newTz.trim();
   if (newCity.length() > 0) {
-    if (currentPage == 3) exitLivePostcardCleanup();
+    if (currentPage == 4) exitLivePostcardCleanup();
     city = newCity;
     if (newTz.length() > 0) tzString = newTz;
     cachedCoordsCity = "";
     saveConfig(wifiSsid, wifiPass, city, tzString);
     setenv("TZ", tzString.c_str(), 1); tzset();
     getWeatherAndForecast();
-    currentPage = 2; weatherSubPage = 0; autoScreensaverActive = false; lastUserInteraction = millis();
+    currentPage = 3; weatherSubPage = 0; autoScreensaverActive = false; lastUserInteraction = millis();
     playHappySound();
     server.send(200, "text/plain; charset=utf-8", "Город: " + city + " (" + tzString + ")");
   } else {
@@ -6631,13 +7240,36 @@ void setupWebServerRoutes() {
   server.on("/savecity", HTTP_GET, handleSaveCity);
   server.on("/scanwifi", HTTP_GET, handleScanWifi);
   server.on("/savewifi", HTTP_GET, handleSaveWifi);
+  server.on("/update", HTTP_POST, []() {
+    server.sendHeader("Connection", "close");
+    bool ok = !Update.hasError();
+    server.send(200, "text/plain; charset=utf-8", ok ? "Успешно! Перезагрузка..." : "Ошибка OTA");
+    delay(600);
+    if (ok) ESP.restart();
+  }, []() {
+    HTTPUpload& upload = server.upload();
+    if (upload.status == UPLOAD_FILE_START) {
+      stopBuzzerTone();
+      display.clearDisplay();
+      u8g2_for_adafruit_gfx.setFont(u8g2_font_6x12_t_cyrillic);
+      u8g2_for_adafruit_gfx.setFontMode(1);
+      u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
+      u8g2_for_adafruit_gfx.setCursor(16, 36);
+      u8g2_for_adafruit_gfx.print("ОБНОВЛЕНИЕ OTA...");
+      pushFrame();
+      Update.begin(UPDATE_SIZE_UNKNOWN);
+    } else if (upload.status == UPLOAD_FILE_WRITE) {
+      Update.write(upload.buf, upload.currentSize);
+    } else if (upload.status == UPLOAD_FILE_END) {
+      Update.end(true);
+    }
+  });
   server.begin();
 }
 // === КОНЕЦ БЛОКА 20Б ===
 
-
 // =========================================================================
-// БЛОК 20В (ЧАСТЬ 1.1) ИЗ 20: ДЕЙСТВИЯ ТАЧ-КНОПКИ И ПАСХАЛКИ
+// БЛОК 20В (ЧАСТЬ 1) ИЗ 20: ДЕЙСТВИЯ ТАЧ-КНОПКИ, МОРФИНГ И ПАСХАЛКИ
 // =========================================================================
 unsigned long superCatUntil = 0;
 bool diagScreenActive = false;
@@ -6731,21 +7363,24 @@ void handleSingleTapAction() {
     affectionLevel = min(100, affectionLevel + 1);
     saveAffection();
     playTapSound();
-  } else if (currentPage == 1)  { clockSubPage = (clockSubPage + 1) % 2; playTapSound(); }
-  else if (currentPage == 2)    { weatherSubPage = (weatherSubPage + 1) % 5; playTapSound(); }
-  else if (currentPage == 3)    { startLivePostcard(0, true); playTapSound(); }
-  else if (currentPage == 4)    feedTamagotchiCat();
-  else if (currentPage == 5)    { pendingRatesUpdate = true; playTapSound(); }
-  else if (currentPage == 6)    { calMonthOffset = (calMonthOffset + 1) % 12; playTapSound(); }
-  else if (currentPage == 8)    { pendingJokeRequest = true; playTapSound(); }
-  else if (currentPage == 9)    startRpsGame();
-  else if (currentPage == 10)   rollDiceD6();
-  else if (currentPage == 11)   flipCoin();
-  else if (currentPage == 12)   rollDicePoly(false);
-  else if (currentPage == 14)   { sunSubPage = (sunSubPage + 1) % 2; playTapSound(); }
-  else if (currentPage == 16) {
+  } else if (currentPage == 1) {
+    const int happyPool[6] = { 6, 7, 8, 9, 10, 11 };
+    setNextEmotion(happyPool[random(0, 6)], true, 1200UL);
+  } else if (currentPage == 2)  { clockSubPage = (clockSubPage + 1) % 2; playTapSound(); }
+  else if (currentPage == 3)    { weatherSubPage = (weatherSubPage + 1) % 5; playTapSound(); }
+  else if (currentPage == 4)    { startLivePostcard(0, true); playTapSound(); }
+  else if (currentPage == 5)    feedTamagotchiCat();
+  else if (currentPage == 6)    { pendingRatesUpdate = true; playTapSound(); }
+  else if (currentPage == 7)    { calMonthOffset = (calMonthOffset + 1) % 12; playTapSound(); }
+  else if (currentPage == 9)    { pendingJokeRequest = true; playTapSound(); }
+  else if (currentPage == 10)   { startRpsGame(); currentPage = 10; }
+  else if (currentPage == 11)   { rollDiceD6(); currentPage = 11; }
+  else if (currentPage == 12)   { flipCoin(); currentPage = 12; }
+  else if (currentPage == 13)   { rollDicePoly(false); currentPage = 13; }
+  else if (currentPage == 15)   { sunSubPage = (sunSubPage + 1) % 2; playTapSound(); }
+  else if (currentPage == 17) {
     if (rtState == 0 || rtState == 2) triggerRuneTarotDraw();
-  } else if (currentPage == 17) {
+  } else if (currentPage == 18) {
     if (btStep == 0) {
       btStep = 1;
       buildBinaryCardGrid(btCardOrder[0]);
@@ -6765,11 +7400,11 @@ void handleSingleTapAction() {
       initBinaryTelepath();
       playTapSound();
     }
-  } else if (currentPage == 18) {
+  } else if (currentPage == 19) {
     if (alchStep < 5)       { alchStep++; playTapSound(); }
     else if (alchStep == 5) { alchStep = 6; playSecretMelody(); }
     else                    { initAlchemistGame(); playTapSound(); }
-  } else if (currentPage == 19) {
+  } else if (currentPage == 20) {
     if (caStep < 6)       { caStep++; playTapSound(); }
     else if (caStep == 6) { caStep = 7; playSecretMelody(); }
     else                  { initCountryAnimalGame(); playTapSound(); }
@@ -6777,21 +7412,25 @@ void handleSingleTapAction() {
 }
 
 void handleDoubleTapAction() {
-  if (currentPage == 2) {
+  if (currentPage == 1) {
+    const int curiousPool[6] = { 12, 13, 14, 15, 16, 17 };
+    setNextEmotion(curiousPool[random(0, 6)], true, 1200UL);
+  } else if (currentPage == 3) {
     pendingWeatherUpdate = true;
     playTapSound();
-  } else if (currentPage == 3) {
+  } else if (currentPage == 4) {
     postcardNightOverride = isPostcardNightNow() ? 0 : 1;
     playTapSound();
-  } else if (currentPage == 4) {
+  } else if (currentPage == 5) {
     playTamagotchiCat();
-  } else if (currentPage == 12) {
+  } else if (currentPage == 13) {
     rollDicePoly(true);
-  } else if (currentPage == 16) {
+    currentPage = 13;
+  } else if (currentPage == 17) {
     rtMode = (rtMode + 1) % 2;
     initRuneTarot();
     playTapSound();
-  } else if (currentPage == 17 && btStep >= 1 && btStep <= 5) {
+  } else if (currentPage == 18 && btStep >= 1 && btStep <= 5) {
     if (btStep < 5) {
       btStep++;
       buildBinaryCardGrid(btCardOrder[btStep - 1]);
@@ -6807,22 +7446,25 @@ void handleDoubleTapAction() {
 }
 
 void handleTripleTapAction() {
-  if (currentPage == 3) {
+  if (currentPage == 1) {
+    const int grumpyPool[5] = { 23, 24, 25, 26, 27 };
+    setNextEmotion(grumpyPool[random(0, 5)], true, 1200UL);
+  } else if (currentPage == 4) {
     startLivePostcard(postcardSeason + 1, false);
     playHappySound();
-  } else if (currentPage == 4) {
+  } else if (currentPage == 5) {
     toggleSleepTamagotchiCat();
-  } else if (currentPage == 12) {
+  } else if (currentPage == 13) {
     activeFortune = getNextUniqueFortune();
     fortuneUntil = millis() + 4500UL;
     playSecretMelody();
-  } else if (currentPage == 17) {
+  } else if (currentPage == 18) {
     initBinaryTelepath();
     playHappySound();
-  } else if (currentPage == 18) {
+  } else if (currentPage == 19) {
     initAlchemistGame();
     playHappySound();
-  } else if (currentPage == 19) {
+  } else if (currentPage == 20) {
     initCountryAnimalGame();
     playHappySound();
   } else {
@@ -6830,6 +7472,7 @@ void handleTripleTapAction() {
     playTapSound();
   }
 }
+
 // =========================================================================
 // БЛОК 20В (ЧАСТЬ 1.2) ИЗ 20: ОБРАБОТЧИК СЕНСОРНОЙ КНОПКИ
 // =========================================================================
@@ -6883,25 +7526,26 @@ void processTouchSensor() {
       return;
     }
 
-    if (currentPage == 3) exitLivePostcardCleanup();
+    if (currentPage == 4) exitLivePostcardCleanup();
     currentPage = (currentPage + 1) % TOTAL_PAGES;
 
-    if (currentPage == 1) {
+    if (currentPage == 1)       setNextEmotion(0, false, 900UL);
+    else if (currentPage == 2) {
       clockSubPage = 0;
       struct tm tCheck;
       if (getFastLocalTime(&tCheck) && tCheck.tm_hour == 13 && tCheck.tm_min == 37) playR2D2Sound();
-    } else if (currentPage == 2)  weatherSubPage = 0;
-    else if (currentPage == 3)    postcardInitialized = false;
-    else if (currentPage == 6)    calMonthOffset = 0;
-    else if (currentPage == 9)    rpsSpinning = false;
-    else if (currentPage == 10)   diceD6Spin = false;
-    else if (currentPage == 11)   coinSpin = false;
-    else if (currentPage == 12)   dicePolySpin = false;
-    else if (currentPage == 14)   sunSubPage = 0;
-    else if (currentPage == 16)   initRuneTarot();
-    else if (currentPage == 17)   initBinaryTelepath();
-    else if (currentPage == 18)   initAlchemistGame();
-    else if (currentPage == 19)   initCountryAnimalGame();
+    } else if (currentPage == 3)  weatherSubPage = 0;
+    else if (currentPage == 4)    postcardInitialized = false;
+    else if (currentPage == 7)    calMonthOffset = 0;
+    else if (currentPage == 10)   rpsSpinning = false;
+    else if (currentPage == 11)   diceD6Spin = false;
+    else if (currentPage == 12)   coinSpin = false;
+    else if (currentPage == 13)   dicePolySpin = false;
+    else if (currentPage == 15)   sunSubPage = 0;
+    else if (currentPage == 17)   initRuneTarot();
+    else if (currentPage == 18)   initBinaryTelepath();
+    else if (currentPage == 19)   initAlchemistGame();
+    else if (currentPage == 20)   initCountryAnimalGame();
 
     playTapSound();
     lastUserInteraction = millis();
@@ -6928,7 +7572,7 @@ void processTouchSensor() {
     if (count >= 5 && currentPage == 0) {
       superCatUntil = millis() + 10000UL;
       currentMood = MOOD_STAR_EYES;
-      playBatmanMelody();
+      playBumerMelody();
     } else if (count == 1) handleSingleTapAction();
     else if (count == 2) handleDoubleTapAction();
     else handleTripleTapAction();
@@ -6979,7 +7623,6 @@ void setup() {
     setupWebServerRoutes();
     showWebAppAddressScreen();
     getWeatherAndForecast();
-    fetchCurrencyRates();
   } else if (isOfflineMode) {
     aiThought = getOfflineThoughtByIdx(getNextUniqueThoughtIdx());
   }
@@ -7002,7 +7645,6 @@ void loop() {
       MDNS.begin("kotobot");
       setupWebServerRoutes();
       getWeatherAndForecast();
-      fetchCurrencyRates();
     }
   }
 
@@ -7070,6 +7712,7 @@ void loop() {
     lastUserInteraction = millis();
   }
 
+  // Короткий ежечасный перезвон в начале каждого часа
   struct tm tNow;
   if (getFastLocalTime(&tNow)) {
     if (tNow.tm_min == 0 && tNow.tm_sec < 3 && tNow.tm_hour != lastChimeHour) {
@@ -7080,12 +7723,26 @@ void loop() {
     }
   }
 
+  // Редкий музыкальный сюрприз (1 из 19 мелодий без повторов раз в 40-55 минут днём)
+  static unsigned long nextSurpriseMelodyTime = 2700000UL; // Первый сюрприз через ~45 мин после старта
+  if (!soundMuted && !isSilentNightTime() && !autoScreensaverActive && (currentPage == 0 || currentPage == 1) && (now >= nextSurpriseMelodyTime)) {
+    nextSurpriseMelodyTime = now + (unsigned long)random(2400, 3301) * 1000UL;
+    if (currentPage == 0) {
+      currentMood = MOOD_STAR_EYES;
+      lastRandomMood = now;
+    } else if (currentPage == 1) {
+      setNextEmotion(8, false, 1200UL); // Сияющий восторг
+    }
+    playRandomMelody();
+  }
+
   now = millis();
   unsigned long idleElapsed = (now >= lastUserInteraction) ? (now - lastUserInteraction) : 0;
-  bool isMagicTrickPage = (currentPage >= 16 && currentPage <= 19);
+  bool isMagicTrickPage = (currentPage >= 17 && currentPage <= 20);
 
-  if (!autoScreensaverActive && currentPage != 3 && !isMagicTrickPage) {
-    if (currentPage == 8) {
+  // Автовозврат на главный экран (Экран 1 с морфингом и Экран 4 с открытками исключены — без автовыхода!)
+  if (!autoScreensaverActive && currentPage != 1 && currentPage != 4 && !isMagicTrickPage) {
+    if (currentPage == 9) {
       unsigned long jokeIdle = (aiResponseShownAt > 0 && now >= aiResponseShownAt) ? (now - aiResponseShownAt) : idleElapsed;
       if (jokeIdle > 90000UL) {
         currentPage = 0;
@@ -7101,12 +7758,13 @@ void loop() {
     }
   }
 
+  // Автозаставка (Экран 1 с морфингом не уходит в заставку — выход только по удержанию тача)
   unsigned long saverThreshold = (currentPage == 0) ? 910000UL
-                               : (currentPage == 3 ? 300000UL
+                               : (currentPage == 4 ? 300000UL
                                : (isMagicTrickPage ? 180000UL : SCREENSAVER_IDLE_MS));
 
-  if (!autoScreensaverActive && currentPage != 8 && idleElapsed > saverThreshold) {
-    if (currentPage == 3) exitLivePostcardCleanup();
+  if (!autoScreensaverActive && currentPage != 1 && currentPage != 9 && idleElapsed > saverThreshold) {
+    if (currentPage == 4) exitLivePostcardCleanup();
     autoScreensaverActive = true;
     lastScreensaverSwitch = now;
     screensaverType = getNextUniqueSaver(getHolidayScreenCode() > 0 ? 9 : 8);
@@ -7124,31 +7782,32 @@ void loop() {
   } else {
     switch (currentPage) {
       case 0:  drawEmoPage(); break;
-      case 1:  if (clockSubPage == 0) drawClock(); else drawWorldClock(); break;
-      case 2:
+      case 1:  drawKawaiiMorphPage(); break;
+      case 2:  if (clockSubPage == 0) drawClock(); else drawWorldClock(); break;
+      case 3:
         if (weatherSubPage == 0) drawWeatherCard();
         else if (weatherSubPage == 1) drawMeteoStationPage();
         else if (weatherSubPage == 2) drawForecastPage();
         else if (weatherSubPage == 3) drawAirQualityPage();
         else drawGeomagPage();
         break;
-      case 3:  drawLivePostcardPage(); break;
-      case 4:  drawTamagotchiCatPage(); break;
-      case 5:  drawCurrencyPage(); break;
-      case 6:  drawCalendarPage(); break;
-      case 7:  drawTodayInfoPage(); break;
-      case 8:  drawAiJokePage(); break;
-      case 9:  drawRpsPage(); break;
-      case 10: drawDiceD6Page(); break;
-      case 11: drawCoinPage(); break;
-      case 12: drawDicePolyPage(); break;
-      case 13: drawMoonPhasePage(); break;
-      case 14: drawSunInfoPage(); break;
-      case 15: drawSystemMonitorPage(); break;
-      case 16: drawRuneTarotPage(); break;
-      case 17: drawBinaryTelepathPage(); break;
-      case 18: drawAlchemistPage(); break;
-      case 19: drawCountryAnimalPage(); break;
+      case 4:  drawLivePostcardPage(); break;
+      case 5:  drawTamagotchiCatPage(); break;
+      case 6:  drawCurrencyPage(); break;
+      case 7:  drawCalendarPage(); break;
+      case 8:  drawTodayInfoPage(); break;
+      case 9:  drawAiJokePage(); break;
+      case 10: drawRpsPage(); break;
+      case 11: drawDiceD6Page(); break;
+      case 12: drawCoinPage(); break;
+      case 13: drawDicePolyPage(); break;
+      case 14: drawMoonPhasePage(); break;
+      case 15: drawSunInfoPage(); break;
+      case 16: drawSystemMonitorPage(); break;
+      case 17: drawRuneTarotPage(); break;
+      case 18: drawBinaryTelepathPage(); break;
+      case 19: drawAlchemistPage(); break;
+      case 20: drawCountryAnimalPage(); break;
       default: currentPage = 0; drawEmoPage(); break;
     }
   }
