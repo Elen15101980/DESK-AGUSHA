@@ -1,42 +1,31 @@
+
+
 /*
  * =========================================================================
- *  УМНЫЙ НАСТОЛЬНЫЙ ПИТОМЕЦ «КОТ-БАТОН» — ВЕРСИЯ V7.5+ PRO (23 ЭКРАНА)
+ *  УМНЫЙ НАСТОЛЬНЫЙ ПИТОМЕЦ «КОТ-БАТОН» — V7.5+ PRO (24 ЭКРАНА + OTA)
  * =========================================================================
- *  ПЛАТФОРМА: ESP32-WROOM-32 (чёрный шилд расширения, джампер питания на 3.3V)
+ *  ПЛАТФОРМА: ESP32-WROOM-32 (чёрный шилд, джампер на 3.3V)
  *
- *  1. ДИСПЛЕЙ TFT 1.8" ST7735 (160x128, горизонтальная ориентация):
- *     SCLK = GPIO 18 | MOSI = GPIO 23 | DC = GPIO 2
- *     RST  = GPIO 4  | CS   = GPIO 5  | BLK (подсветка) = GPIO 13
+ *  1. ДИСПЛЕЙ TFT 1.8" ST7735 (красная плата, 160x128, поворот 180°):
+ *     VCC = 3.3V / 5V | GND = GND     | CS  = GPIO 5  | RESET = GPIO 4
+ *     A0  = GPIO 2    | SDA = GPIO 23 | SCK = GPIO 18 | LED   = GPIO 13
  *
- *  2. I2S-УСИЛИТЕЛЬ MAX98357A (Порт I2S_NUM_0, питание VIN = 5V):
- *     LRC  = GPIO 25 | BCLK = GPIO 26 | DIN (DOUT) = GPIO 27
+ *  2. I2S-УСИЛИТЕЛЬ MAX98357A (I2S_NUM_0, питание VIN = 5V):
+ *     LRC = GPIO 25 | BCLK = GPIO 26 | DIN = GPIO 27
  *
  *  3. СЕНСОРНАЯ КНОПКА TTP223:
- *     SIG (I/O) = GPIO 32 | VCC = 3.3V | GND = GND
+ *     SIG = GPIO 32 | VCC = 3.3V | GND = GND
  *
- *  4. I2S-МИКРОФОН INMP441 (Порт I2S_NUM_1, авто-детект при старте):
- *     WS  = GPIO 33 | SCK = GPIO 14 | SD = GPIO 35
- *     VDD = 3.3V    | GND = GND     | L/R = GND (строго на GND для левого канала)
- *     * Если микрофон не подключён — порт I2S_NUM_1 отключается и не тратит RAM.
+ *  4. I2S-МИКРОФОН INMP441 (I2S_NUM_1, авто-детект при старте):
+ *     WS = GPIO 33 | SCK = GPIO 22 | SD = GPIO 35 | L/R = GND | VDD = 3.3V
  *
  *  УПРАВЛЕНИЕ ТАЧ-КНОПКОЙ:
- *   • 1 тап           — действие на экране (смена глаз, игра, след. волна радио)
- *   • 2 тапа          — яркость экрана / пауза радио / смена режима (в играх)
- *   • 3 тапа          — смена персонажа (из 10) / громкость радио / сон кота
- *   • 4 тапа          — с любого экрана: вход в Радио или его остановка
- *   • Удерж. 0.8 сек  — переключение на следующий экран (0..22)
+ *   • 1 тап           — действие на экране (смена глаз/эмоции, игра, волна радио)
+ *   • 2 тапа          — яркость / пауза радио / смена режима / удивление (Экран 1)
+ *   • 3 тапа          — возврат на Глаза / громкость радио / сон кота / гримаса (Экран 1)
+ *   • 4 тапа          — с любого экрана: вход в Радио (Экран 23) или его остановка
+ *   • Удерж. 0.8 сек  — следующий экран (0..23)
  *   • Удерж. 4.0 сек  — показать IP-адрес веб-пульта (kotbaton.local)
- *
- *  УПРАВЛЕНИЕ ГОЛОСОМ / ХЛОПКАМИ (когда радио на паузе):
- *   • 1 хлопок / «Мяу!»    — смена глаз (Экран 0), игра с котом (Экран 4) или пробуждение
- *   • 2 хлопка / «Кис-кис» — переключение на следующий экран (0..22)
- *   • В скринсейвере       — 7-я сцена: живой 12-полосный эквалайзер на звук в комнате
- *
- *  ЛОГИКА РЕЖИМОВ:
- *   • Экран 0 (Глазки)    — базовый режим (10 ролей / 100 глаз), уходит в скринсейвер
- *   • Экран 3 (Открытки)  — постоянный режим (12 живых 16-bit сцен), не засыпает
- *   • Экран 22 (Радио)    — 20 прямых волн; пока играет, автовозврат идёт в Радио,
- *                           а при простое включается музыкальный эквалайзер
  * =========================================================================
  */
 
@@ -46,7 +35,6 @@
 #include <WiFi.h>
 #include <WebServer.h>
 #include <Update.h>
-
 #include <Preferences.h>
 #include <ESPmDNS.h>
 #include <HTTPClient.h>
@@ -118,13 +106,16 @@ struct FaceParams {
 #define C_LIGHT     0x9CD3
 
 Adafruit_ST7735 tft = Adafruit_ST7735(TFT_CS, TFT_DC, TFT_RST);
-GFXcanvas16 display(SCREEN_WIDTH, SCREEN_HEIGHT);
+GFXcanvas16* displayPtr = nullptr;
+#define display (*displayPtr)
 U8G2_FOR_ADAFRUIT_GFX u8g2_for_adafruit_gfx;
 WebServer server(80);
 Audio* audioPtr = nullptr;
 
 void pushFrame() {
-  tft.drawRGBBitmap(0, 0, display.getBuffer(), SCREEN_WIDTH, SCREEN_HEIGHT);
+  if (displayPtr != nullptr) {
+    tft.drawRGBBitmap(0, 0, displayPtr->getBuffer(), SCREEN_WIDTH, SCREEN_HEIGHT);
+  }
 }
 
 String aiThought = "Заряд 100%, усы на месте, мурчание в норме!";
@@ -133,7 +124,7 @@ unsigned long lastAiCallTime = 0;
 bool isOfflineMode = false;
 extern String tzString;
 
-// Интернет-Радио (Экран 22 — 20 волн)
+// Интернет-Радио (Экран 23 — 20 волн)
 volatile bool isRadioPlaying = false;
 int currentRadioIndex = 0;
 int radioVolume = 19;
@@ -277,7 +268,7 @@ const unsigned char magic_icons[9][8] PROGMEM = {
 // КОНЕЦ БЛОКА 2 ИЗ 25
 // =========================================================================
 
-// =========================================================================
+/// =========================================================================
 // НАЧАЛО БЛОКА 3А ИЗ 25: МНОГОПОТОЧНЫЙ I2S-ПЛЕЕР (20 ПРЯМЫХ HTTP-ВОЛН)
 // =========================================================================
 bool soundMuted = false;
@@ -348,7 +339,7 @@ String getRadioStationUrl(int idx) {
     case 1:  return h + "rusradio" + d + "hostingradio" + d + "ru/rusradio128" + d + "mp3";
     case 2:  return h + "nashe1" + d + "hostingradio" + d + "ru/nashe-128" + d + "mp3";
     case 3:  return h + "retroserver" + d + "streamr" + d + "ru:8043/retro128";
-    case 4:  return String("https") + "://region-ru4" + d + "tunio" + d + "ai/ambient" + d + "aac";
+    case 4:  return h + "ice5" + d + "somafm" + d + "com/groovesalad-128-mp3";
 
     case 5:  return h + "radiorecord" + d + "hostingradio" + d + "ru/rr_main96" + d + "aacp";
     case 6:  return h + "dfm" + d + "hostingradio" + d + "ru/dfm128" + d + "mp3";
@@ -440,7 +431,7 @@ void initI2SNoteDriver() {
     xTaskCreatePinnedToCore(
       radioAudioTask,
       "RadioI2S",
-      16384,
+      8192,
       nullptr,
       3,
       &radioAudioTaskHandle,
@@ -451,11 +442,12 @@ void initI2SNoteDriver() {
 // =========================================================================
 // КОНЕЦ БЛОКА 3А ИЗ 25
 // =========================================================================
+
 // =========================================================================
 // НАЧАЛО БЛОКА 3Б ИЗ 25: МИКРОФОН INMP441 (СТЕРЕО-ЗАХВАТ L+R) И РАДИО
 // =========================================================================
 void initI2SMicDriver() {
-  delay(120);
+  delay(80);
 
   i2s_config_t mic_cfg = {
     .mode = (i2s_mode_t)(I2S_MODE_MASTER | I2S_MODE_RX),
@@ -482,6 +474,27 @@ void initI2SMicDriver() {
     return;
   }
   if (i2s_set_pin(I2S_NUM_1, &mic_pins) != ESP_OK) {
+    i2s_stop(I2S_NUM_1);
+    i2s_driver_uninstall(I2S_NUM_1);
+    micDetected = false;
+    return;
+  }
+
+  // Реальная проверка наличия живого сигнала с микрофона INMP441
+  int32_t testBuf[64] = {0};
+  size_t bytesRead = 0;
+  delay(40);
+  i2s_read(I2S_NUM_1, testBuf, sizeof(testBuf), &bytesRead, pdMS_TO_TICKS(60));
+
+  int validChanges = 0;
+  int32_t prev = testBuf[0] >> 14;
+  for (size_t i = 1; i < bytesRead / 4; i++) {
+    int32_t cur = testBuf[i] >> 14;
+    if (cur != 0 && cur != -1 && cur != prev) validChanges++;
+    prev = cur;
+  }
+
+  if (bytesRead == 0 || validChanges < 4) {
     i2s_stop(I2S_NUM_1);
     i2s_driver_uninstall(I2S_NUM_1);
     micDetected = false;
@@ -650,6 +663,7 @@ void playRandomMelody()  {}
 // =========================================================================
 // КОНЕЦ БЛОКА 3Б ИЗ 25
 // =========================================================================
+
 
 // =========================================================================
 // НАЧАЛО БЛОКА 4 ИЗ 25: 10 ХАРАКТЕРОВ (100 ГЛАЗ/МОРДОЧЕК) И 23 ЭКРАНА
@@ -11754,7 +11768,6 @@ void handleTripleTapAction() {
 // =========================================================================
 // КОНЕЦ БЛОКА 25А ИЗ 25
 // =========================================================================
-
 // =========================================================================
 // НАЧАЛО БЛОКА 25Б-1 ИЗ 25: СЕНСОРНАЯ КНОПКА И SETUP() [160x128]
 // =========================================================================
@@ -11888,21 +11901,18 @@ void setup() {
   randomSeed(esp_random());
   pinMode(TOUCH_PIN, INPUT);
 
-  // Включаем подсветку TFT 1.8" ST7735 (пин 13)
+  // 1. Сразу включаем подсветку и дисплей TFT 1.8" ST7735 (красная плата)
   pinMode(TFT_BLK, OUTPUT);
   digitalWrite(TFT_BLK, HIGH);
   ledcSetup(2, 5000, 8);
   ledcAttachPin(TFT_BLK, 2);
   setScreenBrightness(true);
 
-  // Инициализация I2S аудио MAX98357A и микрофона INMP441
-  initI2SNoteDriver();
-  initI2SMicDriver();
-
   tft.initR(INITR_BLACKTAB);
-  tft.setRotation(3); // разворот на 180
+  tft.setRotation(3);
   tft.fillScreen(C_BG);
 
+  displayPtr = new GFXcanvas16(SCREEN_WIDTH, SCREEN_HEIGHT);
   u8g2_for_adafruit_gfx.begin(display);
   u8g2_for_adafruit_gfx.setFontMode(1);
 
@@ -11926,6 +11936,10 @@ void setup() {
   drawUltraProEye(leftEye, true);
   drawUltraProEye(rightEye, false);
   pushFrame();
+
+  // 2. Инициализация аудио MAX98357A и авто-проверка микрофона INMP441
+  initI2SNoteDriver();
+  initI2SMicDriver();
   playHappySound();
 
   if (smartConnectWiFi(false)) {
@@ -11954,6 +11968,7 @@ void setup() {
 // =========================================================================
 // КОНЕЦ БЛОКА 25Б-1 ИЗ 25
 // =========================================================================
+
 
 // =========================================================================
 // НАЧАЛО БЛОКА 25Б-2 ИЗ 25: ГЛАВНЫЙ ЦИКЛ LOOP() (24 ЭКРАНА + РАДИО + МИК) [160x128]
