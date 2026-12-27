@@ -339,7 +339,7 @@ String getRadioStationUrl(int idx) {
     case 1:  return h + "rusradio" + d + "hostingradio" + d + "ru/rusradio128" + d + "mp3";
     case 2:  return h + "nashe1" + d + "hostingradio" + d + "ru/nashe-128" + d + "mp3";
     case 3:  return h + "retroserver" + d + "streamr" + d + "ru:8043/retro128";
-    case 4:  return h + "ice5" + d + "somafm" + d + "com/groovesalad-128-mp3";
+    case 4:  return h + "ice5" + d + "somafm" + d + "com/spacestation-128-mp3";
 
     case 5:  return h + "radiorecord" + d + "hostingradio" + d + "ru/rr_main96" + d + "aacp";
     case 6:  return h + "dfm" + d + "hostingradio" + d + "ru/dfm128" + d + "mp3";
