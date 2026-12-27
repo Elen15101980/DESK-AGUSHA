@@ -40,34 +40,13 @@
  * =========================================================================
  */
 
-
-/*
- * =========================================================================
- *  УМНЫЙ НАСТОЛЬНЫЙ ПИТОМЕЦ «КОТ-БАТОН» — ВЕРСИЯ V7.5+ PRO (23 ЭКРАНА)
- * =========================================================================
- *  ПЛАТФОРМА: ESP32-WROOM-32 (чёрный шилд расширения, джампер питания на 3.3V)
- *
- *  1. ДИСПЛЕЙ TFT 1.8" ST7735 (160x128, горизонтальная ориентация):
- *     SCLK = GPIO 18 | MOSI = GPIO 23 | DC = GPIO 2
- *     RST  = GPIO 4  | CS   = GPIO 5  | BLK (подсветка) = GPIO 13
- *
- *  2. I2S-УСИЛИТЕЛЬ MAX98357A (Порт I2S_NUM_0, питание VIN = 5V):
- *     LRC  = GPIO 25 | BCLK = GPIO 26 | DIN (DOUT) = GPIO 27
- *
- *  3. СЕНСОРНАЯ КНОПКА TTP223:
- *     SIG (I/O) = GPIO 32 | VCC = 3.3V | GND = GND
- *
- *  4. I2S-МИКРОФОН INMP441 (Порт I2S_NUM_1, авто-детект при старте):
- *     WS  = GPIO 33 | SCK = GPIO 22 | SD = GPIO 35
- *     VDD = 3.3V    | GND = GND     | L/R = GND (строго на GND для левого канала)
- * =========================================================================
- */
-
 // =========================================================================
 // НАЧАЛО БЛОКА 1 ИЗ 25: БИБЛИОТЕКИ, ПИНЫ, ПАЛИТРА И ПРОТОТИПЫ ФУНКЦИЙ
 // =========================================================================
 #include <WiFi.h>
 #include <WebServer.h>
+#include <Update.h>
+
 #include <Preferences.h>
 #include <ESPmDNS.h>
 #include <HTTPClient.h>
@@ -87,9 +66,19 @@
 #include <Fonts/FreeSansBold9pt7b.h>
 #include <Fonts/FreeSans9pt7b.h>
 
+struct FaceParams {
+  float eyeW, eyeH, eyeR, pupilR;
+  float topLid, botLid;
+  float browAngle, browOffset;
+  float mouthCurve, mouthWidth, mouthOpen;
+  float blush, asym;
+  uint8_t r, g, b;
+  uint8_t gagType;
+};
+
 #define SCREEN_WIDTH  160
 #define SCREEN_HEIGHT 128
-#define TOTAL_PAGES   23
+#define TOTAL_PAGES   24
 
 // Распиновка под чёрный шилд ESP32-WROOM-32 (джампер на 3.3V) + TFT 1.8" ST7735
 #define TFT_SCLK   18
@@ -159,7 +148,7 @@ uint8_t micSpectrum[12] = {0};
 #define TOTAL_RADIO_STATIONS 20
 const char* const radioStationNames[TOTAL_RADIO_STATIONS] PROGMEM = {
   "Европа Плюс", "Русское Радио", "Наше Радио", "Ретро FM",
-  "Радио Шансон", "Радио Рекорд", "DFM Dance", "Радио Jazz",
+  "Dataset Ambient", "Радио Рекорд", "DFM Dance", "Радио Jazz",
   "Детское FM", "Радио Маяк", "Вести FM", "Радио Ваня",
   "Хит FM", "Радио 7", "Монте-Карло", "MAXIMUM",
   "Новое Радио", "Европа Топ 40", "Радио России", "Культура FM"
@@ -167,6 +156,9 @@ const char* const radioStationNames[TOTAL_RADIO_STATIONS] PROGMEM = {
 
 struct Eye;
 void drawUltraProEye(Eye& e, bool isLeft);
+void drawKawaiiMorphPage();
+void setNextEmotion(int idx, unsigned long durationMs = 1500UL);
+int getNextKawaiiEmotion(bool nightOnly);
 void startRpsGame();
 void drawAiThoughtPage();
 void rollDiceD6();
@@ -202,7 +194,6 @@ void initPageOnEnter(int page, unsigned long now);
 // =========================================================================
 // КОНЕЦ БЛОКА 1 ИЗ 25
 // =========================================================================
-
 
 
 
@@ -292,6 +283,8 @@ const unsigned char magic_icons[9][8] PROGMEM = {
 bool soundMuted = false;
 volatile bool pendingRadioStart = false;
 volatile bool pendingRadioStop = false;
+volatile int pendingRadioVol = -1;
+
 TaskHandle_t radioAudioTaskHandle = nullptr;
 portMUX_TYPE radioMux = portMUX_INITIALIZER_UNLOCKED;
 
@@ -355,7 +348,8 @@ String getRadioStationUrl(int idx) {
     case 1:  return h + "rusradio" + d + "hostingradio" + d + "ru/rusradio128" + d + "mp3";
     case 2:  return h + "nashe1" + d + "hostingradio" + d + "ru/nashe-128" + d + "mp3";
     case 3:  return h + "retroserver" + d + "streamr" + d + "ru:8043/retro128";
-    case 4:  return h + "chanson" + d + "hostingradio" + d + "ru:8041/chanson128" + d + "mp3";
+    case 4:  return String("https") + "://region-ru4" + d + "tunio" + d + "ai/ambient" + d + "aac";
+
     case 5:  return h + "radiorecord" + d + "hostingradio" + d + "ru/rr_main96" + d + "aacp";
     case 6:  return h + "dfm" + d + "hostingradio" + d + "ru/dfm128" + d + "mp3";
     case 7:  return h + "nashe1" + d + "hostingradio" + d + "ru/jazz-128" + d + "mp3";
@@ -384,6 +378,13 @@ void radioAudioTask(void* param) {
         audioPtr->stopSong();
       }
       setSafeStreamTitle("Эфир на паузе");
+    }
+    if (pendingRadioVol >= 0) {
+      int v = pendingRadioVol;
+      pendingRadioVol = -1;
+      if (audioPtr != nullptr) {
+        audioPtr->setVolume(constrain(v, 0, 21));
+      }
     }
 
     if (pendingRadioStart) {
@@ -576,6 +577,8 @@ void updateI2SMic() {
         triggerNextUniqueMoodAndChar();
       } else if (currentPage == 4) {
         playTamagotchiCat();
+      } else if (currentPage == 23) {
+        setNextEmotion(getNextKawaiiEmotion(false), 1100UL);
       }
     }
   }
@@ -601,9 +604,7 @@ void updateSoundPlayer() {}
 
 void setRadioVolume(int vol) {
   radioVolume = constrain(vol, 0, 21);
-  if (audioPtr != nullptr) {
-    audioPtr->setVolume(radioVolume);
-  }
+  pendingRadioVol = radioVolume;
 }
 
 void startWebRadio(int idx) {
@@ -649,7 +650,6 @@ void playRandomMelody()  {}
 // =========================================================================
 // КОНЕЦ БЛОКА 3Б ИЗ 25
 // =========================================================================
-
 
 // =========================================================================
 // НАЧАЛО БЛОКА 4 ИЗ 25: 10 ХАРАКТЕРОВ (100 ГЛАЗ/МОРДОЧЕК) И 23 ЭКРАНА
@@ -10061,7 +10061,6 @@ int getNextUniqueSaver(int totalSavers) {
   return lastSaverId;
 }
 
-// 0. ПОЛЁТ СКВОЗЬ ЗВЁЗДЫ (3D-ВАРП В ГИПЕРПРОСТРАНСТВЕ)
 void runSaverStarfield() {
   struct Star3D { float x, y, z, pz; uint16_t col; };
   static Star3D stars[48];
@@ -10106,7 +10105,6 @@ void runSaverStarfield() {
   }
 }
 
-// 1. ВРАЩАЮЩИЙСЯ НЕОНОВЫЙ 3D-КУБ
 void runSaver3DCube() {
   unsigned long t = millis();
   float ax = t * 0.0014f;
@@ -10128,13 +10126,10 @@ void runSaver3DCube() {
 
   for (int i = 0; i < 8; i++) {
     float x = v[i][0], y = v[i][1], z = v[i][2];
-    // Вращение X
     float y1 = y * cosf(ax) - z * sinf(ax);
     float z1 = y * sinf(ax) + z * cosf(ax);
-    // Вращение Y
     float x2 = x * cosf(ay) + z1 * sinf(ay);
     float z2 = -x * sinf(ay) + z1 * cosf(ay);
-    // Вращение Z
     float x3 = x2 * cosf(az) - y1 * sinf(az);
     float y3 = x2 * sinf(az) + y1 * cosf(az);
 
@@ -10148,12 +10143,8 @@ void runSaver3DCube() {
     uint16_t col = edgeCols[e / 4];
     display.drawLine(px[edges[e][0]], py[edges[e][0]], px[edges[e][1]], py[edges[e][1]], col);
   }
-  for (int i = 0; i < 8; i++) {
-    display.fillCircle(px[i], py[i], 2, C_WHITE);
-  }
 }
 
-// 2. ЦИФРОВОЙ ДОЖДЬ «МАТРИЦА»
 void runSaverMatrix() {
   static int8_t dropY[20];
   static uint8_t dropSpd[20];
@@ -10194,101 +10185,121 @@ void runSaverMatrix() {
 // =========================================================================
 // КОНЕЦ БЛОКА 23.2А ИЗ 25
 // =========================================================================
+
 // =========================================================================
-// НАЧАЛО БЛОКА 23.2Б ИЗ 25: СКРИНСЕЙВЕРЫ (ПЛАЗМА, ЛАВА-ЛАМПА, ОРБИТА, МИКРОФОН)
+// НАЧАЛО БЛОКА 23.2Б ИЗ 25: СКРИНСЕЙВЕРЫ (КАЛЕЙДОСКОП, ПУЗЫРИ, СПИРОГРАФ, МИКРОФОН)
 // =========================================================================
 
-// 3. ПЛАЗМЕННЫЕ НЕОНОВЫЕ ВОЛНЫ (СЕВЕРНОЕ СИЯНИЕ)
-void runSaverPlasma() {
+// 3. ЗЕРКАЛЬНЫЙ НЕОНОВЫЙ КАЛЕЙДОСКОП
+void runSaverKaleidoscope() {
   unsigned long t = millis();
-  float phase = t * 0.0025f;
-  const uint16_t cols[6] = { C_CYAN, C_BLUE, C_PURPLE, C_PINK, C_GREEN, C_YELLOW };
+  int cx = 80, cy = 68;
+  float baseRot = t * 0.0012f;
+  const int sectors = 8;
+  const uint16_t pal[6] = { C_CYAN, C_PINK, C_YELLOW, C_GREEN, C_PURPLE, C_ORANGE };
 
-  for (int w = 0; w < 6; w++) {
-    uint16_t col = cols[w];
-    int prevX = -1, prevY = -1;
-    for (int x = 0; x <= 160; x += 6) {
-      float fx = x * 0.045f;
-      int y = 68 + (int)(sinf(fx + phase + w * 0.85f) * 20.0f + cosf(fx * 0.6f - phase * 1.2f) * 12.0f);
-      if (prevX >= 0) {
-        display.drawLine(prevX, prevY, x, y, col);
-        display.drawLine(prevX, prevY + 1, x, y + 1, col);
+  for (int k = 0; k < 5; k++) {
+    float ph = t * (0.0018f + k * 0.0004f) + k * 1.2f;
+    float r1 = 12.0f + sinf(ph) * 18.0f + k * 5.0f;
+    float r2 = 22.0f + cosf(ph * 1.3f) * 24.0f + k * 4.0f;
+    float aOff1 = sinf(ph * 0.9f) * 0.35f;
+    float aOff2 = cosf(ph * 1.1f) * 0.35f;
+    uint16_t col = pal[(k + (t / 1500)) % 6];
+
+    for (int s = 0; s < sectors; s++) {
+      float sAng = baseRot + s * (2.0f * PI / sectors);
+      int x1 = cx + (int)(cosf(sAng + aOff1) * r1);
+      int y1 = cy + (int)(sinf(sAng + aOff1) * r1);
+      int x2 = cx + (int)(cosf(sAng + aOff2) * r2);
+      int y2 = cy + (int)(sinf(sAng + aOff2) * r2);
+      int mx1 = cx + (int)(cosf(sAng - aOff1) * r1);
+      int my1 = cy + (int)(sinf(sAng - aOff1) * r1);
+      int mx2 = cx + (int)(cosf(sAng - aOff2) * r2);
+      int my2 = cy + (int)(sinf(sAng - aOff2) * r2);
+
+      display.drawLine(x1, y1, x2, y2, col);
+      display.drawLine(mx1, my1, mx2, my2, col);
+      display.drawLine(x2, y2, mx2, my2, C_WHITE);
+      if (k % 2 == 0) {
+        display.fillCircle(x2, y2, 2, col);
+        display.fillCircle(mx2, my2, 2, col);
       }
-      prevX = x; prevY = y;
     }
   }
 }
 
-// 4. ЛАВА-ЛАМПА (ПЛАВНЫЕ СВЕТЯЩИЕСЯ СФЕРЫ)
-void runSaverLavaLamp() {
-  struct Blob { float x, y, vx, vy; int r; uint16_t col, core; };
-  static Blob blobs[7];
+// 4. МЫЛЬНЫЕ ПУЗЫРИ С БЛИКАМИ
+void runSaverBubbles() {
+  struct Bubble { float x, y, vy, phase; int r; uint16_t col; };
+  static Bubble bubs[14];
   static bool init = false;
+  const uint16_t pal[5] = { C_CYAN, C_PINK, C_BLUE, C_GREEN, C_YELLOW };
 
   if (!init) {
-    const uint16_t outer[5] = { C_PINK, C_ORANGE, C_CYAN, C_PURPLE, C_GREEN };
-    const uint16_t inner[5] = { C_YELLOW, C_YELLOW, C_WHITE, C_PINK, C_YELLOW };
-    for (int i = 0; i < 7; i++) {
-      blobs[i].x = random(24, 136);
-      blobs[i].y = random(28, 108);
-      blobs[i].vx = (random(0, 2) ? 1.0f : -1.0f) * (0.4f + random(0, 8) * 0.08f);
-      blobs[i].vy = (random(0, 2) ? 1.0f : -1.0f) * (0.5f + random(0, 8) * 0.08f);
-      blobs[i].r = random(11, 20);
-      blobs[i].col = outer[i % 5];
-      blobs[i].core = inner[i % 5];
+    for (int i = 0; i < 14; i++) {
+      bubs[i].r = random(5, 15);
+      bubs[i].x = random(16, 144);
+      bubs[i].y = random(20, 128);
+      bubs[i].vy = 0.45f + random(0, 10) * 0.08f;
+      bubs[i].phase = random(0, 628) * 0.01f;
+      bubs[i].col = pal[i % 5];
     }
     init = true;
   }
 
-  for (int i = 0; i < 7; i++) {
-    blobs[i].x += blobs[i].vx;
-    blobs[i].y += blobs[i].vy;
-    int r = blobs[i].r;
-    if (blobs[i].x < r + 2) { blobs[i].x = r + 2; blobs[i].vx = fabs(blobs[i].vx); }
-    if (blobs[i].x > 158 - r) { blobs[i].x = 158 - r; blobs[i].vx = -fabs(blobs[i].vx); }
-    if (blobs[i].y < r + 15) { blobs[i].y = r + 15; blobs[i].vy = fabs(blobs[i].vy); }
-    if (blobs[i].y > 126 - r) { blobs[i].y = 126 - r; blobs[i].vy = -fabs(blobs[i].vy); }
+  unsigned long t = millis();
+  for (int i = 0; i < 14; i++) {
+    bubs[i].y -= bubs[i].vy;
+    int r = bubs[i].r;
+    if (bubs[i].y < 14 - r) {
+      bubs[i].r = random(5, 15);
+      bubs[i].x = random(18, 142);
+      bubs[i].y = 128 + bubs[i].r;
+      bubs[i].vy = 0.45f + random(0, 10) * 0.08f;
+      bubs[i].col = pal[random(0, 5)];
+    }
 
-    int bx = (int)blobs[i].x, by = (int)blobs[i].y;
-    display.fillCircle(bx, by, r, blobs[i].col);
-    display.fillCircle(bx - r / 3, by - r / 3, max(2, r / 3), blobs[i].core);
+    int bx = (int)(bubs[i].x + sinf(t * 0.0022f + bubs[i].phase) * 7.0f);
+    int by = (int)bubs[i].y;
+
+    display.drawCircle(bx, by, r, bubs[i].col);
+    if (r >= 9) display.drawCircle(bx, by, r - 1, 0x2104);
+    int glR = max(1, r / 4);
+    display.fillCircle(bx - r / 3, by - r / 3, glR, C_WHITE);
+    if (r >= 8) display.drawPixel(bx + r / 3, by + r / 3, C_CYAN);
   }
 }
 
-// 5. ПЛАНЕТАРНАЯ ОРБИТА (СОЛНЦЕ, ПЛАНЕТЫ И СПУТНИК)
-void runSaverOrbit() {
+// 5. НЕОБЫЧНЫЙ НЕОНОВЫЙ СПИРОГРАФ (ГИПОТРОХОИДА)
+void runSaverSpirograph() {
   unsigned long t = millis();
   int cx = 80, cy = 68;
+  float rot = t * 0.0008f;
 
-  for (int i = 0; i < 18; i++) {
-    int sx = (i * 37 + 11) % 156 + 2;
-    int sy = (i * 23 + 17) % 108 + 16;
-    display.drawPixel(sx, sy, ((t / 300 + i) % 3 == 0) ? C_WHITE : C_GRAY);
-  }
+  float R = 36.0f;
+  float r = 11.0f + sinf(t * 0.0005f) * 6.0f;
+  float d = 18.0f + cosf(t * 0.0007f) * 9.0f;
+  float kDiff = R - r;
+  float kRatio = kDiff / max(1.0f, r);
 
-  int sunPulse = (int)(sinf(t * 0.004f) * 2.0f);
-  display.fillCircle(cx, cy, 11 + sunPulse, C_ORANGE);
-  display.fillCircle(cx, cy, 8, C_YELLOW);
+  const uint16_t pal[6] = { C_CYAN, C_PINK, C_YELLOW, C_GREEN, C_ORANGE, C_PURPLE };
+  const int steps = 110;
+  int prevX = -1, prevY = -1;
 
-  const int rx[3] = { 26, 46, 68 };
-  const int ry[3] = { 16, 28, 42 };
-  const float spd[3] = { 0.0028f, 0.0017f, 0.0011f };
-  const int pr[3] = { 3, 5, 6 };
-  const uint16_t pCol[3] = { C_CYAN, C_GREEN, C_PINK };
+  for (int i = 0; i <= steps; i++) {
+    float theta = i * 0.14f + rot;
+    float lx = kDiff * cosf(theta) + d * cosf(kRatio * theta);
+    float ly = kDiff * sinf(theta) - d * sinf(kRatio * theta);
 
-  for (int p = 0; p < 3; p++) {
-    display.drawEllipse(cx, cy, rx[p], ry[p], 0x2104);
-    float ang = t * spd[p] + p * 2.1f;
-    int px = cx + (int)(cosf(ang) * rx[p]);
-    int py = cy + (int)(sinf(ang) * ry[p]);
-    display.fillCircle(px, py, pr[p], pCol[p]);
+    int px = cx + (int)(lx * cosf(rot * 0.6f) - ly * sinf(rot * 0.6f));
+    int py = cy + (int)(lx * sinf(rot * 0.6f) + ly * cosf(rot * 0.6f));
 
-    if (p == 1) {
-      float mAng = t * 0.008f;
-      int mx = px + (int)(cosf(mAng) * 10);
-      int my = py + (int)(sinf(mAng) * 7);
-      display.fillCircle(mx, my, 2, C_WHITE);
+    if (prevX >= 0) {
+      uint16_t col = pal[(i / 18 + (t / 900)) % 6];
+      display.drawLine(prevX, prevY, px, py, col);
     }
+    prevX = px;
+    prevY = py;
   }
 }
 
@@ -10341,19 +10352,444 @@ void drawColorScreensaverPage() {
     case 0:  runSaverStarfield(); break;
     case 1:  runSaver3DCube(); break;
     case 2:  runSaverMatrix(); break;
-    case 3:  runSaverPlasma(); break;
-    case 4:  runSaverLavaLamp(); break;
-    case 5:  runSaverOrbit(); break;
+    case 3:  runSaverKaleidoscope(); break;
+    case 4:  runSaverBubbles(); break;
+    case 5:  runSaverSpirograph(); break;
     default: runSaverMicEqualizer(); break;
   }
 }
 // =========================================================================
 // КОНЕЦ БЛОКА 23.2Б ИЗ 25
 // =========================================================================
+// =========================================================================
+// ЭКРАН 23: КАВАЙНОЕ СУЩЕСТВО (38 ЭМОЦИЙ И ПЛАВНЫЙ МОРФИНГ)
+// =========================================================================
+const int TOTAL_EMOTIONS = 38;
+const FaceParams emotions[TOTAL_EMOTIONS] PROGMEM = {
+  // 0..5: Спокойствие, нежность, дремота и глубокий сон
+  { 50, 58, 25, 18, 0.00f, 0.05f,   2, -1,  0.40f, 24, 0.00f, 0.20f,  0.00f,   0, 235, 255, 0 },
+  { 52, 62, 26, 20, 0.00f, 0.14f,   6, -3,  0.65f, 28, 0.00f, 0.50f,  0.04f,   0, 255, 220, 0 },
+  { 48, 54, 23, 15, 0.16f, 0.04f,  -5,  2,  0.18f, 22, 0.00f, 0.10f,  0.10f,  60, 210, 255, 0 },
+  { 50, 56, 24, 17, 0.08f, 0.10f,   8, -3,  0.30f, 20, 0.00f, 0.25f, -0.08f, 110, 195, 255, 0 },
+  { 50, 44, 19, 13, 0.46f, 0.16f,   8,  4,  0.08f, 18, 0.00f, 0.00f,  0.00f,  60, 160, 240, 0 },
+  { 52, 34, 16,  0, 0.86f, 0.22f,  10,  6,  0.05f, 14, 0.18f, 0.15f,  0.02f,  45, 130, 235, 1 },
 
+  // 6..11: Радость, восторг и влюблённость
+  { 52, 58, 26, 19, 0.00f, 0.34f,   5, -4,  0.88f, 32, 0.05f, 0.75f,  0.00f,   0, 255, 175, 0 },
+  { 54, 42, 21, 14, 0.12f, 0.56f,   6, -3,  0.96f, 36, 0.18f, 0.90f,  0.04f,  60, 255, 140, 0 },
+  { 58, 64, 29, 21, 0.00f, 0.20f,   9, -6,  1.00f, 38, 0.42f, 0.95f,  0.00f, 255, 215,  30, 0 },
+  { 54, 34, 17,  0, 0.18f, 0.76f,   7, -4,  1.00f, 34, 0.25f, 1.00f,  0.00f, 255, 190,  50, 0 },
+  { 52, 60, 27, 20, 0.04f, 0.28f,   9, -3,  0.78f, 30, 0.00f, 1.00f,  0.03f, 255, 115, 190, 0 },
+  { 56, 62, 28, 22, 0.00f, 0.22f,  10, -5,  0.92f, 34, 0.15f, 1.00f,  0.00f, 255,  70, 155, 0 },
+
+  // 12..17: Любопытство, хитрость и удивление
+  { 54, 62, 27, 17, 0.00f, 0.00f,  11, -5,  0.12f, 18, 0.14f, 0.15f,  0.22f,   0, 245, 255, 0 },
+  { 58, 66, 29, 11, 0.00f, 0.00f,  14, -7, -0.08f, 16, 0.55f, 0.25f,  0.00f, 120, 255, 255, 0 },
+  { 60, 68, 30,  8, 0.00f, 0.00f,  16, -9, -0.26f, 18, 0.85f, 0.00f,  0.04f, 255, 255, 255, 0 },
+  { 52, 58, 25, 18, 0.08f, 0.12f,  -8, -2,  0.35f, 24, 0.00f, 0.10f, -0.20f,   0, 255, 210, 0 },
+  { 56, 64, 28, 19, 0.00f, 0.16f,  10, -6,  0.84f, 32, 0.34f, 0.60f,  0.06f, 255, 225,  65, 0 },
+  { 50, 56, 24, 14, 0.12f, 0.08f,  14, -4, -0.18f, 20, 0.22f, 0.40f, -0.22f, 140, 200, 255, 0 },
+
+  // 18..22: Грусть, жалобный взгляд и зевок
+  { 48, 54, 23, 17, 0.22f, 0.08f,  17,  3, -0.52f, 24, 0.00f, 0.00f,  0.00f,  60, 150, 255, 0 },
+  { 46, 50, 21, 16, 0.28f, 0.14f,  20,  5, -0.72f, 26, 0.00f, 0.30f,  0.05f,  70, 115, 255, 0 },
+  { 50, 56, 24, 18, 0.24f, 0.10f,  18,  4, -0.60f, 22, 0.00f, 0.00f, -0.04f,  90, 130, 245, 0 },
+  { 52, 42, 19, 13, 0.60f, 0.20f,  12,  5,  0.00f, 22, 0.92f, 0.25f,  0.03f,  80, 165, 215, 0 },
+  { 56, 62, 28, 23, 0.16f, 0.14f,  22,  3, -0.54f, 22, 0.08f, 0.55f,  0.00f, 110, 190, 255, 0 },
+
+  // 23..27: Недовольство, дерзость и озорство
+  { 52, 34, 14, 12, 0.42f, 0.30f, -16,  4, -0.22f, 24, 0.00f, 0.00f,  0.10f, 255, 185,   0, 0 },
+  { 50, 52, 22, 14, 0.18f, 0.12f, -12,  0,  0.14f, 24, 0.00f, 0.00f,  0.24f, 255, 165,  25, 0 },
+  { 50, 46, 19, 13, 0.32f, 0.20f, -20,  5, -0.56f, 26, 0.00f, 0.00f,  0.00f, 255,  95,  25, 0 },
+  { 52, 44, 18, 12, 0.40f, 0.26f, -25,  6, -0.75f, 28, 0.16f, 0.00f,  0.04f, 255,  45,  35, 0 },
+  { 52, 52, 22, 17, 0.16f, 0.26f, -14,  1,  0.72f, 30, 0.00f, 0.40f, -0.20f, 255, 135,   0, 0 },
+
+  // 28..37: Смешные гримасы (плавный морфинг)
+  { 52, 58, 25, 16, 0.00f, 0.12f,  12, -3,  0.55f, 28, 0.12f, 0.85f,  0.06f, 255, 170,  40, 2 },
+  { 56, 62, 28, 10, 0.00f, 0.00f,  15, -6,  0.48f, 30, 0.35f, 0.40f,  0.34f, 190, 110, 255, 3 },
+  { 54, 56, 26, 18, 0.08f, 0.22f, -10,  2, -0.35f, 14, 0.00f, 1.00f,  0.00f, 255, 125, 165, 4 },
+  { 54, 50, 23, 17, 0.10f, 0.30f,   8, -3,  0.82f, 30, 0.10f, 0.80f, -0.14f,  80, 255, 190, 5 },
+  { 56, 60, 28, 14, 0.00f, 0.04f,  14, -5,  0.60f, 34, 0.45f, 0.50f, -0.18f,  90, 230, 255, 6 },
+  { 56, 36, 18,  0, 0.20f, 0.72f,   9, -4,  1.00f, 38, 0.65f, 1.00f,  0.00f, 255, 225,  40, 5 },
+  { 48, 48, 22, 15, 0.14f, 0.18f,  16,  2, -0.25f, 16, 0.00f, 0.95f,  0.18f, 255, 150, 110, 4 },
+  { 54, 62, 27, 13, 0.04f, 0.08f, -14, -2,  0.76f, 32, 0.20f, 0.65f,  0.26f, 255, 100, 220, 2 },
+  { 58, 64, 29, 11, 0.00f, 0.10f,  18, -7,  0.20f, 26, 0.70f, 0.30f, -0.32f, 130, 255, 120, 3 },
+  { 50, 44, 20, 14, 0.24f, 0.36f,   6,  1,  0.50f, 22, 0.05f, 0.90f,  0.10f, 255, 180, 210, 5 }
+};
+
+FaceParams curFace, startFace, targetFace;
+int curEmotionIdx = 0;
+bool kawaiiFaceInit = false;
+float morphProgress = 1.0f;
+unsigned long morphStartTime = 0;
+unsigned long morphDurationMs = 1500UL;
+unsigned long nextKawaiiEmotionTime = 0;
+
+float kLookX = 0.0f, kLookY = 0.0f, kTargetLookX = 0.0f, kTargetLookY = 0.0f;
+unsigned long kNextLookTime = 0;
+float kBlinkVal = 0.0f;
+bool kIsBlinking = false, kBlinkClosing = true;
+unsigned long kNextBlinkTime = 0;
+
+float kSleepAmt = 0.0f, kCrossAmt = 0.0f, kCrazyAmt = 0.0f;
+float kPuffAmt  = 0.0f, kTongueAmt = 0.0f, kDerpAmt  = 0.0f;
+
+int kEmotionBag[TOTAL_EMOTIONS], kEmotionBagPos = 99, kLastEmotion = -1;
+
+FaceParams readEmotionProgmem(int idx) {
+  FaceParams p;
+  memcpy_P(&p, &emotions[constrain(idx, 0, TOTAL_EMOTIONS - 1)], sizeof(FaceParams));
+  return p;
+}
+
+int getNextKawaiiEmotion(bool nightOnly) {
+  if (nightOnly) {
+    const int nightPool[4] = { 0, 3, 4, 5 };
+    int pick = nightPool[random(0, 4)];
+    if (pick == kLastEmotion) pick = nightPool[(random(1, 4)) % 4];
+    kLastEmotion = pick;
+    return pick;
+  }
+  if (kEmotionBagPos >= TOTAL_EMOTIONS) {
+    for (int i = 0; i < TOTAL_EMOTIONS; i++) kEmotionBag[i] = i;
+    for (int i = TOTAL_EMOTIONS - 1; i > 0; i--) {
+      int j = random(0, i + 1);
+      int tmp = kEmotionBag[i]; kEmotionBag[i] = kEmotionBag[j]; kEmotionBag[j] = tmp;
+    }
+    if (kEmotionBag[0] == kLastEmotion) {
+      int tmp = kEmotionBag[0]; kEmotionBag[0] = kEmotionBag[TOTAL_EMOTIONS - 1]; kEmotionBag[TOTAL_EMOTIONS - 1] = tmp;
+    }
+    kEmotionBagPos = 0;
+  }
+  kLastEmotion = kEmotionBag[kEmotionBagPos++];
+  return kLastEmotion;
+}
+
+void setNextEmotion(int idx, unsigned long durationMs) {
+  if (!kawaiiFaceInit) {
+    curFace = readEmotionProgmem(0);
+    kawaiiFaceInit = true;
+  }
+  curEmotionIdx = constrain(idx, 0, TOTAL_EMOTIONS - 1);
+  startFace = curFace;
+  targetFace = readEmotionProgmem(curEmotionIdx);
+  morphStartTime = millis();
+  morphDurationMs = max(600UL, durationMs);
+  morphProgress = 0.0f;
+  nextKawaiiEmotionTime = millis() + random(8500, 14000);
+}
+
+uint16_t kRgb565(uint8_t r, uint8_t g, uint8_t b) {
+  return ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3);
+}
+
+float kSmoothstep(float t) {
+  t = constrain(t, 0.0f, 1.0f);
+  return t * t * (3.0f - 2.0f * t);
+}
+
+float kLerp(float a, float b, float t) {
+  return a + (b - a) * t;
+}
+void drawKawaiiSingleEye(int cx, int cy, float w, float h, float r, float pupilR,
+                         float topLid, float botLid, float browAng, float browOff,
+                         uint16_t mainCol, uint16_t deepCol, uint16_t glowCol,
+                         bool isLeft, int browStyle, float eyeScaleMul, float extraPupilX, float extraPupilY) {
+  const float scale = 1.02f * eyeScaleMul;
+  int iw = (int)(w * scale);
+  int ih = (int)max(5.0f, (h * scale) * (1.0f - kBlinkVal * 0.92f));
+  int ir = min((int)(r * scale), min(iw / 2, ih / 2));
+
+  int x0 = cx - iw / 2;
+  int y0 = cy - ih / 2;
+
+  display.fillRoundRect(x0, y0, iw, ih, ir, mainCol);
+  if (iw > 12 && ih > 12) {
+    display.drawRoundRect(x0, y0, iw, ih, ir, glowCol);
+    display.fillRoundRect(x0 + 4, y0 + 4, iw - 8, ih - 8, max(2, ir - 4), deepCol);
+    if (ih > 20) {
+      display.fillRoundRect(x0 + 8, y0 + ih - 10, iw - 16, 4, 2, mainCol);
+    }
+  }
+
+  if (pupilR > 2.5f && ih > 13) {
+    int maxOffX = max(3, iw / 2 - (int)(pupilR * scale) - 2);
+    int maxOffY = max(3, ih / 2 - (int)(pupilR * scale) - 2);
+    int px = cx + constrain((int)(kLookX * 0.65f + extraPupilX), -maxOffX, maxOffX);
+    int py = cy + constrain((int)(kLookY * 0.65f + extraPupilY), -maxOffY, maxOffY);
+    int pr = (int)min(pupilR * scale, (float)(min(iw, ih) / 2 - 3));
+
+    display.fillCircle(px, py, pr, C_BG);
+    int b1 = max(2, pr / 3);
+    display.fillCircle(px - pr / 3 - 1, py - pr / 3 - 1, b1, C_WHITE);
+    if (pr >= 6) {
+      display.fillCircle(px + pr / 3 + 1, py + pr / 3 + 1, max(1, b1 / 2), C_WHITE);
+    }
+  }
+
+  int lidDrop = (int)(ih * topLid);
+  float rad = (isLeft ? browAng : -browAng) * PI / 180.0f;
+  int tilt = (int)(tanf(rad) * (iw / 2));
+
+  if (lidDrop > 0 || abs(tilt) > 1) {
+    int yBase = y0 + lidDrop;
+    display.fillRect(x0 - 3, y0 - 24, iw + 6, lidDrop + 24, C_BG);
+    if (tilt > 0) {
+      display.fillTriangle(x0 - 3, yBase, x0 + iw + 3, yBase, x0 + iw + 3, yBase + tilt, C_BG);
+    } else if (tilt < 0) {
+      display.fillTriangle(x0 - 3, yBase, x0 + iw + 3, yBase, x0 - 3, yBase - tilt, C_BG);
+    }
+    for (int lw = 0; lw < 2; lw++) {
+      display.drawLine(x0 + 2, yBase - (tilt < 0 ? tilt : 0) + lw,
+                       x0 + iw - 2, yBase + (tilt > 0 ? tilt : 0) + lw, glowCol);
+    }
+  }
+
+  int botRise = (int)(ih * botLid);
+  if (botRise > 1) {
+    int arcY = y0 + ih + iw / 2 - botRise;
+    display.fillCircle(cx, arcY, iw / 2 + 5, C_BG);
+    if (botLid > 0.35f) {
+      display.drawCircle(cx, arcY, iw / 2 + 4, glowCol);
+    }
+  }
+
+  int by = max(8, y0 - 11 + (int)(browOff * 0.9f) + lidDrop / 2);
+  int bxStart = x0 + 4;
+  int bxEnd   = x0 + iw - 4;
+  int bw      = bxEnd - bxStart;
+
+  if (browStyle == 1) {
+    for (int dx = 0; dx <= bw; dx += 2) {
+      float norm = (float)(dx - bw / 2) / (float)max(1, bw / 2);
+      int archY = by - (int)((1.0f - norm * norm) * 6.0f);
+      display.fillCircle(bxStart + dx, archY, 1, glowCol);
+    }
+  } else if (browStyle == 2) {
+    for (int dx = 0; dx <= bw; dx += 2) {
+      float norm = (float)dx / (float)max(1, bw);
+      int waveY = by - 2 + (int)(sinf(norm * PI * (isLeft ? 1.4f : -1.4f)) * 3.0f);
+      display.fillCircle(bxStart + dx, waveY, 1, glowCol);
+    }
+  } else if (browStyle == 3) {
+    int innerHigh = isLeft ? -5 : 5;
+    display.drawLine(bxStart, by - innerHigh, bxEnd, by + innerHigh, glowCol);
+    display.drawLine(bxStart, by - innerHigh + 1, bxEnd, by + innerHigh + 1, glowCol);
+  } else if (browStyle == 4) {
+    int innerDrop = isLeft ? 7 : -7;
+    display.drawLine(bxStart, by - innerDrop, bxEnd, by + innerDrop, glowCol);
+    display.drawLine(bxStart, by - innerDrop + 1, bxEnd, by + innerDrop + 1, glowCol);
+  } else {
+    display.drawLine(bxStart, by - tilt / 2, bxEnd, by + tilt / 2, glowCol);
+    display.drawLine(bxStart, by - tilt / 2 + 1, bxEnd, by + tilt / 2 + 1, glowCol);
+  }
+}
+void drawKawaiiMorphPage() {
+  unsigned long now = millis();
+  if (!kawaiiFaceInit) {
+    curFace = readEmotionProgmem(0);
+    startFace = curFace;
+    targetFace = curFace;
+    nextKawaiiEmotionTime = now + 10000UL;
+    kawaiiFaceInit = true;
+  }
+
+  if (now > nextKawaiiEmotionTime) {
+    setNextEmotion(getNextKawaiiEmotion(isSilentNightTime()), 1600UL);
+  }
+
+  display.fillScreen(C_BG);
+
+  if (morphProgress < 1.0f) {
+    float rawT = (float)(now - morphStartTime) / (float)morphDurationMs;
+    if (rawT >= 1.0f) {
+      morphProgress = 1.0f;
+      curFace = targetFace;
+    } else {
+      morphProgress = rawT;
+      float t = kSmoothstep(rawT);
+      curFace.eyeW       = kLerp(startFace.eyeW, targetFace.eyeW, t);
+      curFace.eyeH       = kLerp(startFace.eyeH, targetFace.eyeH, t);
+      curFace.eyeR       = kLerp(startFace.eyeR, targetFace.eyeR, t);
+      curFace.pupilR     = kLerp(startFace.pupilR, targetFace.pupilR, t);
+      curFace.topLid     = kLerp(startFace.topLid, targetFace.topLid, t);
+      curFace.botLid     = kLerp(startFace.botLid, targetFace.botLid, t);
+      curFace.browAngle  = kLerp(startFace.browAngle, targetFace.browAngle, t);
+      curFace.browOffset = kLerp(startFace.browOffset, targetFace.browOffset, t);
+      curFace.mouthCurve = kLerp(startFace.mouthCurve, targetFace.mouthCurve, t);
+      curFace.mouthWidth = kLerp(startFace.mouthWidth, targetFace.mouthWidth, t);
+      curFace.mouthOpen  = kLerp(startFace.mouthOpen, targetFace.mouthOpen, t);
+      curFace.blush      = kLerp(startFace.blush, targetFace.blush, t);
+      curFace.asym       = kLerp(startFace.asym, targetFace.asym, t);
+      curFace.r          = (uint8_t)kLerp(startFace.r, targetFace.r, t);
+      curFace.g          = (uint8_t)kLerp(startFace.g, targetFace.g, t);
+      curFace.b          = (uint8_t)kLerp(startFace.b, targetFace.b, t);
+    }
+  }
+
+  uint8_t gType = targetFace.gagType;
+  kSleepAmt  += (((gType == 1) ? 1.0f : 0.0f) - kSleepAmt)  * 0.08f;
+  kCrossAmt  += (((gType == 2) ? 1.0f : 0.0f) - kCrossAmt)  * 0.10f;
+  kCrazyAmt  += (((gType == 3) ? 1.0f : 0.0f) - kCrazyAmt)  * 0.10f;
+  kPuffAmt   += (((gType == 4) ? 1.0f : 0.0f) - kPuffAmt)   * 0.10f;
+  kTongueAmt += (((gType == 5) ? 1.0f : 0.0f) - kTongueAmt) * 0.10f;
+  kDerpAmt   += (((gType == 6) ? 1.0f : 0.0f) - kDerpAmt)   * 0.10f;
+
+  float radioSwayX = isRadioPlaying ? (sinf(now / 240.0f) * 4.5f) : 0.0f;
+  float radioBobY  = isRadioPlaying ? (fabs(sinf(now / 120.0f)) * 2.5f) : 0.0f;
+
+  float breathSpeed = (kSleepAmt > 0.3f) ? 650.0f : 1150.0f;
+  float breathY = sinf(now / breathSpeed) * (2.0f + kSleepAmt * 1.5f) - radioBobY;
+
+  if (now > kNextLookTime) {
+    kTargetLookX = random(-10, 11);
+    kTargetLookY = random(-7, 8);
+    kNextLookTime = now + random(2400, 5200);
+  }
+  kLookX += (kTargetLookX - kLookX) * 0.08f;
+  kLookY += (kTargetLookY - kLookY) * 0.08f;
+
+  if (!kIsBlinking && kSleepAmt < 0.4f && now > kNextBlinkTime) {
+    kIsBlinking = true;
+    kBlinkClosing = true;
+  }
+  if (kIsBlinking) {
+    if (kBlinkClosing) {
+      kBlinkVal += 0.22f;
+      if (kBlinkVal >= 1.0f) { kBlinkVal = 1.0f; kBlinkClosing = false; }
+    } else {
+      kBlinkVal -= 0.18f;
+      if (kBlinkVal <= 0.0f) {
+        kBlinkVal = 0.0f;
+        kIsBlinking = false;
+        kNextBlinkTime = now + random(3000, 6400);
+      }
+    }
+  }
+  uint16_t mainCol = kRgb565(curFace.r, curFace.g, curFace.b);
+  uint16_t deepCol = kRgb565((curFace.r * 3) / 4, (curFace.g * 3) / 4, (curFace.b * 3) / 4);
+  uint16_t glowCol = kRgb565(min(255, curFace.r + 50), min(255, curFace.g + 50), min(255, curFace.b + 50));
+
+  int browStyle = 0;
+  if (curEmotionIdx >= 6 && curEmotionIdx <= 11)       browStyle = 1;
+  else if (curEmotionIdx >= 12 && curEmotionIdx <= 17) browStyle = 2;
+  else if (curEmotionIdx >= 18 && curEmotionIdx <= 22) browStyle = 3;
+  else if (curEmotionIdx >= 23 && curEmotionIdx <= 27) browStyle = 4;
+
+  int eyeY = 53 + (int)breathY;
+  int lx = 40 + (int)radioSwayX;
+  int rx = 120 + (int)radioSwayX;
+
+  float leftH  = curFace.eyeH * (1.0f + curFace.asym);
+  float rightH = curFace.eyeH * (1.0f - curFace.asym);
+
+  float leftScaleMul  = 1.0f + kCrazyAmt * 0.22f;
+  float rightScaleMul = 1.0f - kCrazyAmt * 0.22f;
+
+  float leftExtraX  = kCrossAmt * 14.0f - kDerpAmt * 14.0f + kCrazyAmt * sinf(now / 160.0f) * 9.0f;
+  float rightExtraX = -kCrossAmt * 14.0f + kDerpAmt * 14.0f - kCrazyAmt * cosf(now / 150.0f) * 8.0f;
+  float leftExtraY  = kCrossAmt * sinf(now / 240.0f) * 5.0f + kCrazyAmt * cosf(now / 140.0f) * 6.0f;
+  float rightExtraY = -kCrossAmt * sinf(now / 240.0f) * 5.0f - kCrazyAmt * sinf(now / 170.0f) * 6.0f;
+
+  drawKawaiiSingleEye(lx, eyeY, curFace.eyeW, leftH,  curFace.eyeR, curFace.pupilR,
+                      curFace.topLid, curFace.botLid, curFace.browAngle, curFace.browOffset,
+                      mainCol, deepCol, glowCol, true, browStyle, leftScaleMul, leftExtraX, leftExtraY);
+  drawKawaiiSingleEye(rx, eyeY, curFace.eyeW, rightH, curFace.eyeR, curFace.pupilR,
+                      curFace.topLid, curFace.botLid, curFace.browAngle, curFace.browOffset,
+                      mainCol, deepCol, glowCol, false, browStyle, rightScaleMul, rightExtraX, rightExtraY);
+
+  if (curFace.blush > 0.05f || kPuffAmt > 0.05f) {
+    float bLevel = max(curFace.blush, kPuffAmt);
+    uint16_t blushCol = kRgb565((uint8_t)(245 * bLevel), (uint8_t)(65 * bLevel), (uint8_t)(130 * bLevel));
+    int cheekRx = 15 + (int)(kPuffAmt * 9.0f);
+    int cheekRy = 6 + (int)(kPuffAmt * 7.0f);
+    int cheekY  = eyeY + 34 - (int)(kPuffAmt * 3.0f);
+    display.fillEllipse(lx - 14, cheekY, cheekRx, cheekRy, blushCol);
+    display.fillEllipse(rx + 14, cheekY, cheekRx, cheekRy, blushCol);
+    if (kPuffAmt > 0.25f) {
+      display.drawEllipse(lx - 14, cheekY, cheekRx, cheekRy, glowCol);
+      display.drawEllipse(rx + 14, cheekY, cheekRx, cheekRy, glowCol);
+    } else if (curFace.blush > 0.75f) {
+      display.drawLine(lx - 18, cheekY - 2, lx - 14, cheekY + 2, glowCol);
+      display.drawLine(rx + 14, cheekY - 2, rx + 18, cheekY + 2, glowCol);
+    }
+  }
+
+  int mx = 80 + (int)(radioSwayX + kLookX * 0.35f * (1.0f - kSleepAmt));
+  int my = 98 + (int)breathY;
+  display.fillTriangle(mx - 3, my - 9, mx + 3, my - 9, mx, my - 6, glowCol);
+
+  int mw = (int)(curFace.mouthWidth * 0.96f);
+  int curve = (int)(curFace.mouthCurve * 9.0f);
+  float radioSing = isRadioPlaying ? (0.35f + 0.55f * fabs(sinf(now / 115.0f) * cosf(now / 190.0f))) : 0.0f;
+  float snoreOpen = kSleepAmt * (0.25f + 0.25f * sinf(now / 650.0f));
+  float totalOpen = max(max(curFace.mouthOpen, radioSing), snoreOpen);
+  int openH = (int)(totalOpen * 15.0f);
+
+  if (openH > 3) {
+    int rw = max(12, (mw * 2) / 3);
+    display.fillRoundRect(mx - rw / 2, my - openH / 2 + 1, rw, openH, openH / 2, C_RED);
+    display.drawRoundRect(mx - rw / 2, my - openH / 2 + 1, rw, openH, openH / 2, glowCol);
+    if (openH >= 6 && rw >= 10) {
+      display.fillEllipse(mx, my + openH / 5 + 1, rw / 3, max(2, openH / 4), 0xF8B2);
+    }
+  } else {
+    for (int dx = -mw / 2; dx <= mw / 2; dx++) {
+      float norm = (float)dx / (float)max(1, mw / 2);
+      float wShape = (curFace.mouthCurve > 0.35f) ? (1.0f - fabsf(norm)) * fabsf(norm) * 2.4f : (1.0f - norm * norm);
+      int dy = (int)(wShape * curve);
+      display.fillCircle(mx + dx, my + dy, 2, glowCol);
+    }
+  }
+
+  if (kTongueAmt > 0.15f) {
+    int tLen = (int)(kTongueAmt * 11.0f);
+    int tWag = (int)(sinf(now / 180.0f) * 2.0f * kTongueAmt);
+    display.fillRoundRect(mx + 2 + tWag, my + 2, 10, tLen, 4, C_PINK);
+    display.drawRoundRect(mx + 2 + tWag, my + 2, 10, tLen, 4, C_RED);
+    display.drawFastVLine(mx + 7 + tWag, my + 3, max(1, tLen - 3), C_RED);
+  }
+
+  if (kSleepAmt > 0.12f) {
+    float breatheCycle = 0.5f + 0.5f * sinf(now / 650.0f);
+    int bubR = (int)(kSleepAmt * (7.0f + breatheCycle * 10.0f));
+    if (bubR >= 3) {
+      int bx = mx + 4 + bubR / 2;
+      int by = my - 7 + bubR / 3;
+      display.fillCircle(bx, by, bubR, 0x0339);
+      display.drawCircle(bx, by, bubR, C_CYAN);
+      display.drawCircle(bx, by, max(1, bubR - 1), C_WHITE);
+      if (bubR >= 6) {
+        display.fillCircle(bx - bubR / 3, by - bubR / 3, max(1, bubR / 5), C_WHITE);
+      }
+    }
+
+    display.setFont(NULL);
+    display.setTextSize(1);
+    for (int z = 0; z < 3; z++) {
+      unsigned long phase = (now + z * 850UL) % 2550UL;
+      float prog = (float)phase / 2550.0f;
+      int zx = 132 + (int)(sinf(prog * PI * 2.0f + z) * 4.0f) + z * 5;
+      int zy = 30 - (int)(prog * 24.0f * kSleepAmt);
+      if (zy >= 2 && zy <= 32) {
+        display.setTextColor(z == 0 ? C_LIGHT : (z == 1 ? C_CYAN : C_YELLOW));
+        display.setCursor(zx, zy);
+        display.print(z == 1 ? "Z" : "z");
+      }
+    }
+  }
+
+    if (isRadioPlaying) {
+    int eqB = 3 + ((now / 110) % 5);
+    display.fillRect(149, 10 - eqB, 2, eqB, C_GREEN);
+    display.fillRect(152, 10 - (8 - eqB), 2, 8 - eqB, C_CYAN);
+    display.fillRect(155, 10 - eqB, 2, eqB, C_YELLOW);
+  }
+}
 
 // =========================================================================
-// НАЧАЛО БЛОКА 23.3 ИЗ 25: ЭКРАН 22 (ИНТЕРНЕТ-РАДИО) И МУЗЫКАЛЬНЫЙ СКРИНСЕЙВЕР [160x128]
+// НАЧАЛО БЛОКА 23.3 ИЗ 25: ЭКРАН 22 (ИНТЕРНЕТ-РАДИО)
+
 // =========================================================================
 void drawScrollingRadioTitle(const String& txt, int x, int y, int maxWidth, uint16_t col) {
   u8g2_for_adafruit_gfx.setFont(u8g2_font_6x12_t_cyrillic);
@@ -10555,7 +10991,8 @@ input,select{flex:1;padding:9px 10px;border-radius:9px;border:1px solid #2b4c7e;
     <option value="1">2. Русское Радио</option>
     <option value="2">3. Наше Радио</option>
     <option value="3">4. Ретро FM</option>
-    <option value="4">5. Радио Шансон</option>
+    <option value="4">5. Dataset Ambient (AI)</option>
+
     <option value="5">6. Радио Рекорд</option>
     <option value="6">7. DFM Dance</option>
     <option value="7">8. Радио Jazz</option>
@@ -10657,6 +11094,8 @@ const char WEB_MID[] PROGMEM = R"rawliteral(</div><div id="aiErrBox" class="err-
     <button onclick="cmd('page=21')">21. Система</button>
   </div>
   <button class="tama send-btn" style="margin-top:7px;" onclick="cmd('page=22')">22. Интернет-Радио (12 волн)</button>
+  <button class="purp send-btn" style="margin-top:7px;" onclick="cmd('page=23')">23. Кавайное существо (38 эмоций)</button>
+
   <div class="grid3" style="margin-top:7px;">
     <button class="accent" onclick="cmd('tap=1')">1 тап</button>
     <button class="tama" onclick="cmd('tap=2')">2 тапа</button>
@@ -10740,6 +11179,11 @@ const char WEB_TAIL[] PROGMEM = R"rawliteral(<!-- ВКЛАДКА 2: НАСТРО
   <button class="accent" style="width:100%" onclick="saveWifi()">Сохранить Wi-Fi и перезагрузить</button>
   <div id="wifiStatus" class="st-txt"></div>
   <button class="danger" style="width:100%;margin-top:8px" onclick="resetWifi()">Сбросить Wi-Fi</button></div>
+
+  <div class="card"><div class="title"><svg class="ic" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg> Обновление прошивки по воздуху (OTA)</div>
+  <div class="row"><input type="file" id="otaFile" accept=".bin"></div>
+  <button class="purp" style="width:100%" onclick="uploadOta()">Прошить .bin по Wi-Fi</button>
+  <div id="otaStatus" class="st-txt"></div></div>
 </div>
 
 <script>
@@ -10758,10 +11202,10 @@ const saveKey=async()=>{let k=document.getElementById('apikey').value.trim();let
 const scanWifi=async()=>{let sel=document.getElementById('wifiScanSel');document.getElementById('wifiStatus').innerText='Сканирую сети...';try{let r=await(await fetch('/scanwifi?t='+Date.now(),{cache:'no-store'})).text();sel.innerHTML=r;document.getElementById('wifiStatus').innerText='Выберите сеть из списка';}catch(e){document.getElementById('wifiStatus').innerText='Ошибка поиска';}};
 const saveWifi=async()=>{let s=document.getElementById('wifiSsidIn').value.trim();let p=document.getElementById('wifiPassIn').value;if(!s)return;document.getElementById('wifiStatus').innerText='Сохранено! Перезагрузка...';try{await fetch('/savewifi?ssid='+encodeURIComponent(s)+'&pass='+encodeURIComponent(p),{cache:'no-store'});}catch(e){}};
 const resetWifi=()=>{if(confirm('Сбросить Wi-Fi?'))fetch('/cmd?resetwifi=1',{cache:'no-store'});};
+const uploadOta=()=>{let f=document.getElementById('otaFile').files[0];if(!f){alert('Выберите .bin файл!');return;}let st=document.getElementById('otaStatus');let fd=new FormData();fd.append('update',f);let xhr=new XMLHttpRequest();xhr.upload.onprogress=(e)=>{if(e.lengthComputable)st.innerText='Загрузка: '+Math.round(e.loaded*100/e.total)+'%';};xhr.onload=()=>{st.innerText=(xhr.status===200)?'Готово! Перезагрузка...':'Ошибка прошивки!';};xhr.onerror=()=>{st.innerText='Сбой соединения';};xhr.open('POST','/update');xhr.send(fd);};
 window.onload=async()=>{document.getElementById('prov').value=')rawliteral";
 // =========================================================================
 // КОНЕЦ БЛОКА 24.2Б ИЗ 25
-// =========================================================================
 
 // =========================================================================
 // НАЧАЛО БЛОКА 24.3А ИЗ 25: API-ОБРАБОТЧИКИ SVG ВЕБ-ПУЛЬТА (ЧАСТЬ 1)
@@ -11063,6 +11507,22 @@ void setupWebServerRoutes() {
   server.on("/savecity", HTTP_GET, handleSaveCity);
   server.on("/scanwifi", HTTP_GET, handleScanWifi);
   server.on("/savewifi", HTTP_GET, handleSaveWifi);
+  server.on("/update", HTTP_POST, []() {
+    server.sendHeader("Connection", "close");
+    server.send(Update.hasError() ? 500 : 200, "text/plain", Update.hasError() ? "FAIL" : "OK");
+    delay(600);
+    if (!Update.hasError()) ESP.restart();
+  }, []() {
+    HTTPUpload& upload = server.upload();
+    if (upload.status == UPLOAD_FILE_START) {
+      if (isRadioPlaying) stopWebRadio();
+      Update.begin(UPDATE_SIZE_UNKNOWN);
+    } else if (upload.status == UPLOAD_FILE_WRITE) {
+      Update.write(upload.buf, upload.currentSize);
+    } else if (upload.status == UPLOAD_FILE_END) {
+      Update.end(true);
+    }
+  });
   server.begin();
 }
 // =========================================================================
@@ -11070,7 +11530,7 @@ void setupWebServerRoutes() {
 // =========================================================================
 
 // =========================================================================
-// НАЧАЛО БЛОКА 25А ИЗ 25: ФИЗИКА ГЛАЗ И ДЕЙСТВИЯ ТАЧ-КНОПКИ (ЭКРАНЫ 0..22) [160x128]
+// НАЧАЛО БЛОКА 25А ИЗ 25: ФИЗИКА ГЛАЗ И ДЕЙСТВИЯ ТАЧ-КНОПКИ (ЭКРАНЫ 0..23) [160x128]
 // =========================================================================
 int charBag[TOTAL_CHARS], charBagPos = 99, lastShownChar = -1;
 int moodBag[10], moodBagPos = 99, lastShownMood = -1;
@@ -11225,6 +11685,11 @@ void handleSingleTapAction() {
     if (!isRadioPlaying && getSafeStreamTitle().length() == 0) startWebRadio(currentRadioIndex);
     else nextRadioStation();
   }
+  else if (currentPage == 23) {
+    const int nicePool[11] = { 1, 6, 7, 8, 9, 10, 11, 28, 30, 31, 33 };
+    setNextEmotion(nicePool[random(0, 11)], 1100UL);
+    playHappySound();
+  }
   else playTapSound();
 }
 
@@ -11252,6 +11717,10 @@ void handleDoubleTapAction() {
   } else if (currentPage == 22) {
     if (isRadioPlaying) stopWebRadio();
     else startWebRadio(currentRadioIndex);
+  } else if (currentPage == 23) {
+    const int wowPool[10] = { 12, 13, 14, 15, 16, 17, 29, 32, 35, 36 };
+    setNextEmotion(wowPool[random(0, 10)], 1000UL);
+    playTapSound();
   } else {
     setScreenBrightness(!highBrightness);
     playTapSound();
@@ -11270,6 +11739,10 @@ void handleTripleTapAction() {
     setRadioVolume(nextVol);
     savePreferences();
     playTapSound();
+  } else if (currentPage == 23) {
+    const int teasePool[10] = { 23, 24, 25, 26, 27, 30, 31, 34, 35, 37 };
+    setNextEmotion(teasePool[random(0, 10)], 1100UL);
+    playNote(320, 90);
   } else {
     currentPage = 0;
     startUniqueCharacterCycle(-1);
@@ -11280,6 +11753,7 @@ void handleTripleTapAction() {
 // =========================================================================
 // КОНЕЦ БЛОКА 25А ИЗ 25
 // =========================================================================
+
 
 // =========================================================================
 // НАЧАЛО БЛОКА 25Б-1 ИЗ 25: СЕНСОРНАЯ КНОПКА И SETUP() [160x128]
@@ -11480,9 +11954,8 @@ void setup() {
 // =========================================================================
 // КОНЕЦ БЛОКА 25Б-1 ИЗ 25
 // =========================================================================
-
 // =========================================================================
-// НАЧАЛО БЛОКА 25Б-2 ИЗ 25: ГЛАВНЫЙ ЦИКЛ LOOP() (23 ЭКРАНА + РАДИО + МИК) [160x128]
+// НАЧАЛО БЛОКА 25Б-2 ИЗ 25: ГЛАВНЫЙ ЦИКЛ LOOP() (24 ЭКРАНА + РАДИО + МИК) [160x128]
 // =========================================================================
 void loop() {
   unsigned long now = millis();
@@ -11568,19 +12041,14 @@ void loop() {
     lastRatesUpdate = millis();
   }
 
-  if (!isOfflineMode && WiFi.status() == WL_CONNECTED && !isRadioPlaying && (now - lastWeatherUpdate > 1800000UL)) {
-    lastWeatherUpdate = now;
-    getWeatherAndForecast();
-  }
-
   now = millis();
   unsigned long idleElapsed = (now >= lastUserInteraction) ? (now - lastUserInteraction) : 0;
 
   // 1. Автовозврат с временных экранов через 35 сек:
-  //    - Открытки (3) и Радио (22) не сбрасываются никогда.
+  //    - Открытки (3), Радио (22) и Кавайное существо (23) не сбрасываются никогда.
   //    - Если играет радио -> возврат строго на Экран 22 (Радио).
   //    - Если радио выключено -> возврат на Экран 0 (Глазки).
-  if (!isAsleep && currentPage != 3 && currentPage != 22 && idleElapsed > 35000UL) {
+  if (!isAsleep && currentPage != 3 && currentPage != 22 && currentPage != 23 && idleElapsed > 35000UL) {
     if (isRadioPlaying) {
       currentPage = 22;
     } else if (currentPage != 0 || clockSubMode != 0 || weatherSubPage != 0 || calMonthOffset != 0 || sunSubPage != 0 || bioSubPage != 0) {
@@ -11595,11 +12063,11 @@ void loop() {
   }
 
   // 2. Переход в скринсейвер:
-  //    - Открытки (3) никогда не уходят в скринсейвер.
+  //    - Открытки (3) и Кавайное существо (23) никогда не уходят в скринсейвер.
   //    - При играющем радио в скринсейвер (музыкальный эквалайзер) уходит ТОЛЬКО экран Радио (22).
   //    - Без радио в визуальный скринсейвер уходят Глазки (0) после просмотра цикла.
   bool readyForSaver = false;
-  if (currentPage == 3) {
+  if (currentPage == 3 || currentPage == 23) {
     readyForSaver = false;
   } else if (isRadioPlaying) {
     readyForSaver = (currentPage == 22 && idleElapsed > 60000UL);
@@ -11632,7 +12100,7 @@ void loop() {
     return;
   }
 
-  switch (currentPage) {
+   switch (currentPage) {
     case 0:
       display.fillScreen(C_BG);
       updateEyePhysics();
@@ -11662,11 +12130,15 @@ void loop() {
     case 20: drawGeoAnimalPage(); break;
     case 21: drawSystemMonitorPage(); break;
     case 22: drawRadioPage(); break;
+    case 23: drawKawaiiMorphPage(); break;
     default: currentPage = 0; break;
   }
-
-  pushFrame();
+pushFrame();
 }
+// =========================================================================
+// КОНЕЦ БЛОКА 25Б-2 ИЗ 25
+// =========================================================================
+
 // =========================================================================
 // КОНЕЦ БЛОКА 25Б-2 ИЗ 25 — ПРОШИВКА КОТ-БАТОН V7.5+ PRO ПОЛНОСТЬЮ ЗАВЕРШЕНА!
 // =========================================================================
