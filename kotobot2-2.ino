@@ -828,6 +828,9 @@ bool hasRealInternetAccess() {
 // =========================================================================
 // БЛОК 6 ИЗ 20: ПОРТАЛ НАСТРОЙКИ WI-FI И ЭКРАН IP (128x64)
 // =========================================================================
+#define TX_POWER_AP  WIFI_POWER_8_5dBm  // Безопасная мощность для своей точки доступа
+#define TX_POWER_STA WIFI_POWER_11dBm   // Усиленная мощность для работы с роутером
+
 unsigned long configPortalStartTime = 0;
 const unsigned long CONFIG_PORTAL_TIMEOUT_MS = 90000UL; // 1.5 минуты (90 секунд)
 
@@ -896,7 +899,7 @@ void handleConfigOffline() {
   isOfflineMode = true;
   WiFi.softAPdisconnect(true);
   WiFi.mode(WIFI_STA);
-  WiFi.setTxPower(WIFI_POWER_8_5dBm);
+  WiFi.setTxPower(TX_POWER_STA);
 }
 
 void startConfigPortal(int netCount) {
@@ -911,8 +914,9 @@ void startConfigPortal(int netCount) {
   WiFi.disconnect(false);
   delay(100);
   WiFi.mode(WIFI_AP);
+  WiFi.setTxPower(TX_POWER_AP);
   WiFi.softAP(CONFIG_AP_SSID, CONFIG_AP_PASS);
-  WiFi.setTxPower(WIFI_POWER_8_5dBm);
+  WiFi.setTxPower(TX_POWER_AP);
 
   server.on("/", handleConfigRoot);
   server.on("/save", HTTP_POST, handleConfigSave);
@@ -929,7 +933,7 @@ bool smartConnectWiFi(bool silentBackground) {
   WiFi.mode(WIFI_STA);
   WiFi.setAutoReconnect(true);
   WiFi.setSleep(false);
-  WiFi.setTxPower(WIFI_POWER_8_5dBm);
+  WiFi.setTxPower(TX_POWER_STA);
 
   if (!wifiSsid.isEmpty()) {
     if (!silentBackground) {
@@ -942,13 +946,13 @@ bool smartConnectWiFi(bool silentBackground) {
       pushFrame();
     }
     WiFi.begin(wifiSsid.c_str(), wifiPass.c_str());
-    WiFi.setTxPower(WIFI_POWER_8_5dBm);
+    WiFi.setTxPower(TX_POWER_STA);
 
     unsigned long st = millis();
     unsigned long waitLimit = silentBackground ? 9000UL : 12000UL;
     while (WiFi.status() != WL_CONNECTED && millis() - st < waitLimit) delay(150);
     if (WiFi.status() == WL_CONNECTED) {
-      WiFi.setTxPower(WIFI_POWER_8_5dBm);
+      WiFi.setTxPower(TX_POWER_STA);
       return true;
     }
     WiFi.disconnect(false);
@@ -985,12 +989,12 @@ bool smartConnectWiFi(bool silentBackground) {
       tested[bestOpenIdx] = true;
 
       WiFi.begin(WiFi.SSID(bestOpenIdx).c_str());
-      WiFi.setTxPower(WIFI_POWER_8_5dBm);
+      WiFi.setTxPower(TX_POWER_STA);
       unsigned long st = millis();
       while (WiFi.status() != WL_CONNECTED && millis() - st < 7000) delay(200);
 
       if (WiFi.status() == WL_CONNECTED && hasRealInternetAccess()) {
-        WiFi.setTxPower(WIFI_POWER_8_5dBm);
+        WiFi.setTxPower(TX_POWER_STA);
         return true;
       }
       WiFi.disconnect(false);
@@ -1031,6 +1035,7 @@ void showWebAppAddressScreen() {
   delay(3500);
 }
 // === КОНЕЦ БЛОКА 6 ===
+
 
 // =========================================================================
 // БЛОК 7 ИЗ 20: ПОГОДА, ВОЗДУХ, МАГНИТНЫЕ БУРИ И КУРСЫ ЦБ РФ (ПО ЗАПРОСУ)
@@ -3092,7 +3097,7 @@ void setNextEmotion(int idx, bool withVoice, unsigned long durationMs) {
   morphStartTime = millis();
   morphDurationMs = max(450UL, durationMs);
   morphProgress = 0.0f;
-  nextKawaiiEmotionTime = millis() + random(4500, 7500);
+  nextKawaiiEmotionTime = millis() + random(10000, 14000);
   if (withVoice) playKawaiiVoiceGroup(targetFace.voiceGrp);
 }
 
@@ -3191,7 +3196,7 @@ void drawKawaiiMorphPage() {
     curFace = readEmotionProgmem(0);
     startFace = curFace;
     targetFace = curFace;
-    nextKawaiiEmotionTime = now + 4500UL;
+    nextKawaiiEmotionTime = now + 10000UL;
     kawaiiFaceInit = true;
   }
 
@@ -3205,9 +3210,10 @@ void drawKawaiiMorphPage() {
   kSingMouth += (targetSing - kSingMouth) * 0.38f;
 
   if (!sqIsLongMelody && now > nextKawaiiEmotionTime) {
-    setNextEmotion(getNextKawaiiEmotion(isSilentNightTime()), false, 950UL);
-    nextKawaiiEmotionTime = now + random(4500, 7500);
-  }
+  setNextEmotion(getNextKawaiiEmotion(isSilentNightTime()), false, 1500UL);
+  nextKawaiiEmotionTime = now + random(10000, 14000);
+}
+
 
   if (morphProgress < 1.0f) {
     float rawT = (float)(now - morphStartTime) / (float)morphDurationMs;
@@ -7489,6 +7495,10 @@ void processTouchSensor() {
 // =========================================================================
 // БЛОК 20В (ЧАСТЬ 2) ИЗ 20: SETUP() И LOOP() (КОНЕЦ ПРОШИВКИ V8.4)
 // =========================================================================
+#ifndef TX_POWER_STA
+  #define TX_POWER_STA WIFI_POWER_11dBm
+#endif
+
 void setup() {
   Serial.begin(115200);
   randomSeed(esp_random() ^ micros() ^ analogRead(0));
@@ -7549,7 +7559,7 @@ void loop() {
       wifiLostSince = 0;
       if (isOfflineMode) {
         isOfflineMode = false;
-        WiFi.setTxPower(WIFI_POWER_8_5dBm);
+        WiFi.setTxPower(TX_POWER_STA);
         configTime(0, 0, ntpServer1, ntpServer2, ntpServer3);
         setenv("TZ", tzString.isEmpty() ? "YEKT-5" : tzString.c_str(), 1);
         tzset();
@@ -7567,7 +7577,7 @@ void loop() {
           clearSoundQueue();
           WiFi.disconnect(false);
           WiFi.begin(wifiSsid.c_str(), wifiPass.c_str());
-          WiFi.setTxPower(WIFI_POWER_8_5dBm);
+          WiFi.setTxPower(TX_POWER_STA);
         }
       }
     }
@@ -7613,7 +7623,7 @@ void loop() {
       isOfflineMode = true;
       WiFi.softAPdisconnect(true);
       WiFi.mode(WIFI_STA);
-      WiFi.setTxPower(WIFI_POWER_8_5dBm);
+      WiFi.setTxPower(TX_POWER_STA);
       aiThought = getOfflineThoughtByIdx(getNextUniqueThoughtIdx());
       lastUserInteraction = millis();
       lastRandomMood = millis();
