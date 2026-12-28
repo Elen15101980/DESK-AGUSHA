@@ -79,6 +79,13 @@ struct FaceParams {
   uint8_t gagType;
 };
 
+struct SynthCmd {
+  uint16_t f1;
+  uint16_t f2;
+  uint16_t durMs;
+  uint8_t wave;
+};
+
 #define SCREEN_WIDTH  160
 #define SCREEN_HEIGHT 128
 #define TOTAL_PAGES   24
@@ -196,6 +203,9 @@ void initI2SMicDriver();
 void updateI2SMic();
 void initPageOnEnter(int page, unsigned long now);
 void queueSynthTone(uint16_t freq1, uint16_t freq2, uint16_t durMs, uint8_t waveType = 0);
+// =========================================================================
+// КОНЕЦ БЛОКА 1 ИЗ 25
+// =========================================================================
 
 // =========================================================================
 // НАЧАЛО БЛОКА 2 ИЗ 25: БИТОВЫЕ ИКОНКИ В PROGMEM (ЭКОНОМИЯ RAM)
@@ -286,13 +296,6 @@ volatile bool pendingRadioStop = false;
 volatile int pendingRadioVol = -1;
 volatile bool isNetBusy = false;
 
-struct SynthCmd {
-  uint16_t f1;
-  uint16_t f2;
-  uint16_t durMs;
-  uint8_t wave;
-};
-
 #define SYNTH_QUEUE_LEN 12
 SynthCmd synthQueue[SYNTH_QUEUE_LEN];
 volatile uint8_t synthHead = 0;
@@ -343,7 +346,8 @@ void renderSynthToneI2S(const SynthCmd& cmd) {
   const uint32_t sampleRate = 16000;
   if (i2s_set_sample_rates(I2S_NUM_0, sampleRate) != ESP_OK) return;
 
-  uint32_t totalSamples = max((uint32_t)16, (sampleRate * cmd.durMs) / 1000UL);
+  uint32_t totalSamples = (sampleRate * (uint32_t)cmd.durMs) / 1000U;
+  if (totalSamples < 16U) totalSamples = 16U;
   float volScale = (float)constrain(radioVolume, 2, 21) / 21.0f;
   int32_t peakAmp = (int32_t)(11500.0f * volScale);
 
@@ -527,6 +531,7 @@ void initI2SNoteDriver() {
 // =========================================================================
 // КОНЕЦ БЛОКА 3А ИЗ 25
 // =========================================================================
+
 
 // =========================================================================
 // НАЧАЛО БЛОКА 3Б ИЗ 25: МИКРОФОН INMP441 (DC-ФИЛЬТР) И ЗВУКОВЫЕ РЕАКЦИИ
@@ -10543,6 +10548,91 @@ void setNextEmotion(int idx, unsigned long durationMs, bool playSound) {
 uint16_t kRgb565(uint8_t r, uint8_t g, uint8_t b) { return ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3); }
 float kSmoothstep(float t) { t = constrain(t, 0.0f, 1.0f); return t * t * (3.0f - 2.0f * t); }
 float kLerp(float a, float b, float t) { return a + (b - a) * t; }
+// =========================================================================
+// ОТРИСОВКА ОДНОГО ГЛАЗА КАВАЙНОГО СУЩЕСТВА
+// =========================================================================
+void drawKawaiiSingleEye(int cx, int cy, float w, float h, float r, float pupilR,
+                         float topLid, float botLid, float browAng, float browOff,
+                         uint16_t mainCol, uint16_t deepCol, uint16_t glowCol,
+                         bool isLeft, int browStyle, float eyeScaleMul, float extraPupilX, float extraPupilY) {
+  const float scale = 1.02f * eyeScaleMul;
+  int iw = (int)(w * scale);
+  int ih = (int)max(5.0f, (h * scale) * (1.0f - kBlinkVal * 0.92f));
+  int ir = min((int)(r * scale), min(iw / 2, ih / 2));
+
+  int x0 = cx - iw / 2;
+  int y0 = cy - ih / 2;
+
+  display.fillRoundRect(x0, y0, iw, ih, ir, mainCol);
+  if (iw > 12 && ih > 12) {
+    display.drawRoundRect(x0, y0, iw, ih, ir, glowCol);
+    display.fillRoundRect(x0 + 4, y0 + 4, iw - 8, ih - 8, max(2, ir - 4), deepCol);
+    if (ih > 20) display.fillRoundRect(x0 + 8, y0 + ih - 10, iw - 16, 4, 2, mainCol);
+  }
+
+  if (pupilR > 2.5f && ih > 13) {
+    int maxOffX = max(3, iw / 2 - (int)(pupilR * scale) - 2);
+    int maxOffY = max(3, ih / 2 - (int)(pupilR * scale) - 2);
+    int px = cx + constrain((int)(kLookX * 0.65f + extraPupilX), -maxOffX, maxOffX);
+    int py = cy + constrain((int)(kLookY * 0.65f + extraPupilY), -maxOffY, maxOffY);
+    int pr = (int)min(pupilR * scale, (float)(min(iw, ih) / 2 - 3));
+
+    display.fillCircle(px, py, pr, C_BG);
+    int b1 = max(2, pr / 3);
+    display.fillCircle(px - pr / 3 - 1, py - pr / 3 - 1, b1, C_WHITE);
+    if (pr >= 6) display.fillCircle(px + pr / 3 + 1, py + pr / 3 + 1, max(1, b1 / 2), C_WHITE);
+  }
+
+  int lidDrop = (int)(ih * topLid);
+  float rad = (isLeft ? browAng : -browAng) * PI / 180.0f;
+  int tilt = (int)(tanf(rad) * (iw / 2));
+
+  if (lidDrop > 0 || abs(tilt) > 1) {
+    int yBase = y0 + lidDrop;
+    display.fillRect(x0 - 3, y0 - 24, iw + 6, lidDrop + 24, C_BG);
+    if (tilt > 0) display.fillTriangle(x0 - 3, yBase, x0 + iw + 3, yBase, x0 + iw + 3, yBase + tilt, C_BG);
+    else if (tilt < 0) display.fillTriangle(x0 - 3, yBase, x0 + iw + 3, yBase, x0 - 3, yBase - tilt, C_BG);
+    for (int lw = 0; lw < 2; lw++) {
+      display.drawLine(x0 + 2, yBase - (tilt < 0 ? tilt : 0) + lw,
+                       x0 + iw - 2, yBase + (tilt > 0 ? tilt : 0) + lw, glowCol);
+    }
+  }
+
+  int botRise = (int)(ih * botLid);
+  if (botRise > 1) {
+    int arcY = y0 + ih + iw / 2 - botRise;
+    display.fillCircle(cx, arcY, iw / 2 + 5, C_BG);
+    if (botLid > 0.35f) display.drawCircle(cx, arcY, iw / 2 + 4, glowCol);
+  }
+
+  int by = max(8, y0 - 11 + (int)(browOff * 0.9f) + lidDrop / 2);
+  int bxStart = x0 + 4, bxEnd = x0 + iw - 4, bw = bxEnd - bxStart;
+
+  if (browStyle == 1) {
+    for (int dx = 0; dx <= bw; dx += 2) {
+      float norm = (float)(dx - bw / 2) / (float)max(1, bw / 2);
+      display.fillCircle(bxStart + dx, by - (int)((1.0f - norm * norm) * 6.0f), 1, glowCol);
+    }
+  } else if (browStyle == 2) {
+    for (int dx = 0; dx <= bw; dx += 2) {
+      float norm = (float)dx / (float)max(1, bw);
+      display.fillCircle(bxStart + dx, by - 2 + (int)(sinf(norm * PI * (isLeft ? 1.4f : -1.4f)) * 3.0f), 1, glowCol);
+    }
+  } else if (browStyle == 3) {
+    int innerHigh = isLeft ? -5 : 5;
+    display.drawLine(bxStart, by - innerHigh, bxEnd, by + innerHigh, glowCol);
+    display.drawLine(bxStart, by - innerHigh + 1, bxEnd, by + innerHigh + 1, glowCol);
+  } else if (browStyle == 4) {
+    int innerDrop = isLeft ? 7 : -7;
+    display.drawLine(bxStart, by - innerDrop, bxEnd, by + innerDrop, glowCol);
+    display.drawLine(bxStart, by - innerDrop + 1, bxEnd, by + innerDrop + 1, glowCol);
+  } else {
+    display.drawLine(bxStart, by - tilt / 2, bxEnd, by + tilt / 2, glowCol);
+    display.drawLine(bxStart, by - tilt / 2 + 1, bxEnd, by + tilt / 2 + 1, glowCol);
+  }
+}
+// =========================================================================
+
 void drawKawaiiMorphPage() {
   unsigned long now = millis();
   if (!kawaiiFaceInit) {
