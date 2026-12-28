@@ -970,55 +970,35 @@ bool smartConnectWiFi(bool silentBackground) {
 
   int n = WiFi.scanNetworks();
 
-  if (n <= 0) {
-    isOfflineMode = true;
-    display.clearDisplay();
-    u8g2_for_adafruit_gfx.setCursor(24, 36);
-    u8g2_for_adafruit_gfx.print("Офлайн-режим");
-    pushFrame();
-    delay(900);
-    return false;
-  }
-
-  bool tested[32] = {false};
-  int maxChecks = min(n, 32);
-  while (true) {
-    int bestOpenIdx = -1, bestRssi = -999;
-    for (int i = 0; i < maxChecks; i++) {
-      if (!tested[i] && WiFi.encryptionType(i) == WIFI_AUTH_OPEN && WiFi.SSID(i).length() > 0) {
-        if (isLikelyCaptiveSsid(WiFi.SSID(i))) { tested[i] = true; continue; }
-        if (WiFi.RSSI(i) > bestRssi) { bestRssi = WiFi.RSSI(i); bestOpenIdx = i; }
+  if (n > 0) {
+    bool tested[32] = {false};
+    int maxChecks = min(n, 32);
+    while (true) {
+      int bestOpenIdx = -1, bestRssi = -999;
+      for (int i = 0; i < maxChecks; i++) {
+        if (!tested[i] && WiFi.encryptionType(i) == WIFI_AUTH_OPEN && WiFi.SSID(i).length() > 0) {
+          if (isLikelyCaptiveSsid(WiFi.SSID(i))) { tested[i] = true; continue; }
+          if (WiFi.RSSI(i) > bestRssi) { bestRssi = WiFi.RSSI(i); bestOpenIdx = i; }
+        }
       }
-    }
-    if (bestOpenIdx == -1) break;
-    tested[bestOpenIdx] = true;
+      if (bestOpenIdx == -1) break;
+      tested[bestOpenIdx] = true;
 
-    WiFi.begin(WiFi.SSID(bestOpenIdx).c_str());
-    WiFi.setTxPower(WIFI_POWER_8_5dBm);
-    unsigned long st = millis();
-    while (WiFi.status() != WL_CONNECTED && millis() - st < 7000) delay(200);
-
-    if (WiFi.status() == WL_CONNECTED && hasRealInternetAccess()) {
+      WiFi.begin(WiFi.SSID(bestOpenIdx).c_str());
       WiFi.setTxPower(WIFI_POWER_8_5dBm);
-      return true;
+      unsigned long st = millis();
+      while (WiFi.status() != WL_CONNECTED && millis() - st < 7000) delay(200);
+
+      if (WiFi.status() == WL_CONNECTED && hasRealInternetAccess()) {
+        WiFi.setTxPower(WIFI_POWER_8_5dBm);
+        return true;
+      }
+      WiFi.disconnect(false);
+      delay(150);
     }
-    WiFi.disconnect(false);
-    delay(150);
   }
 
-  if (!wifiSsid.isEmpty()) {
-    isOfflineMode = true;
-    display.clearDisplay();
-    u8g2_for_adafruit_gfx.setFont(u8g2_font_6x12_t_cyrillic);
-    u8g2_for_adafruit_gfx.setFontMode(1);
-    u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
-    u8g2_for_adafruit_gfx.setCursor(16, 36);
-    u8g2_for_adafruit_gfx.print("Автономный режим");
-    pushFrame();
-    delay(800);
-    return false;
-  }
-  startConfigPortal(n);
+  startConfigPortal(max(0, n));
   return false;
 }
 
