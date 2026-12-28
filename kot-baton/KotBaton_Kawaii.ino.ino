@@ -209,10 +209,12 @@ const unsigned char bmp_zzz[] PROGMEM = { 0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x3
 // =========================================================================
 // КОНЕЦ БЛОКА 2 ИЗ 24
 // =========================================================================
+
 // =========================================================================
 // НАЧАЛО БЛОКА 3 ИЗ 24: БУЗЕР (ТОЧНЫЙ ПЛЕЕР) И 20 УЗНАВАЕМЫХ МЕЛОДИЙ
 // =========================================================================
 bool soundMuted = false;
+uint16_t sqCurrentFreq = 0;
 
 struct SoundNote {
   uint16_t freq;
@@ -244,6 +246,7 @@ void clearSoundQueue() {
   sqTail = 0;
   sqNoteEndTime = 0;
   sqIsPause = false;
+  sqCurrentFreq = 0;
   ledcWriteTone(1, 0);
 }
 
@@ -265,6 +268,7 @@ void updateSoundPlayer() {
 
   if (!sqIsPause && sqNoteEndTime != 0) {
     ledcWriteTone(1, 0);
+    sqCurrentFreq = 0;
     sqIsPause = true;
     sqNoteEndTime = now + 22;
     return;
@@ -273,12 +277,14 @@ void updateSoundPlayer() {
   sqIsPause = false;
   if (sqHead == sqTail) {
     sqNoteEndTime = 0;
+    sqCurrentFreq = 0;
     ledcWriteTone(1, 0);
     return;
   }
 
   SoundNote n = soundQueue[sqHead];
   sqHead = (sqHead + 1) % MAX_SOUND_QUEUE;
+  sqCurrentFreq = n.freq;
   ledcWriteTone(1, n.freq);
   sqNoteEndTime = now + n.dur;
 }
@@ -292,7 +298,7 @@ void playMelodyArr(const int* freqs, const int* durs, int count, int defaultDur 
 
 void playHappySound()    { clearSoundQueue(); playNote(1047, 90); playNote(1319, 220); }
 void playHourlyMelody()  { clearSoundQueue(); playNote(659, 180); playNote(523, 180); playNote(587, 180); playNote(392, 340); }
-void playTapSound()      { if (sqHead == sqTail) playNote(950, 30); }
+void playTapSound()      { if (sqHead == sqTail && sqNoteEndTime == 0) playNote(980, 32); }
 
 // 1. Тема из к/ф «Бумер» (Мобильник)
 void playBumerMelody() {
@@ -303,12 +309,12 @@ void playBumerMelody() {
     784, 880, 784, 659, 659
   };
   const int d[] = {
-    150, 620, 260,
-    150, 150, 150, 150, 560, 220,
-    150, 150, 150, 150, 560, 220,
+    160, 620, 240,
+    150, 150, 150, 150, 560, 200,
+    150, 150, 150, 150, 560, 200,
     150, 150, 150, 180, 650
   };
-  playMelodyArr(n, d, 21);
+  playMelodyArr(n, d, 20);
 }
 
 // 2. Super Mario Bros
@@ -358,19 +364,19 @@ void playImperialMarch() {
   playMelodyArr(n, d, 37);
 }
 
-// 5. Гарри Поттер (Тема Хедвиг)
+// 5. Гарри Поттер (Тема Хедвиг — точные ноты)
 void playHarryPotter() {
   const int n[] = {
     494, 659, 784, 740, 659, 988, 880, 740,
     659, 784, 740, 622, 698, 494, 0,
     494, 659, 784, 740, 659, 988, 1175, 1109, 1047,
-    831, 1047, 988, 932, 622, 740, 659
+    831, 1047, 988, 932, 466, 784, 659
   };
   const int d[] = {
     170, 260, 100, 170, 340, 170, 480, 480,
     260, 100, 170, 340, 170, 500, 110,
     170, 260, 100, 170, 340, 170, 340, 170, 340,
-    170, 260, 100, 170, 340, 170, 520
+    170, 260, 100, 170, 340, 170, 540
   };
   playMelodyArr(n, d, 31);
 }
@@ -388,20 +394,23 @@ void playPiratesMelody() {
   playMelodyArr(n, d, 32);
 }
 
-// 7. Тема из к/ф «Джентльмены удачи»
+// 7. Mortal Kombat (Techno Syndrome — короткий законченный фрагмент)
 void playBatmanMelody() {
   const int n[] = {
-    659, 698, 784, 880, 784, 698, 659, 587, 659, 0,
-    587, 659, 698, 784, 698, 659, 587, 523, 587, 0,
-    523, 587, 659, 698, 659, 587, 523, 494, 523, 659, 880
+    440, 440, 523, 440, 587, 440, 659, 587,
+    523, 523, 659, 523, 784, 523, 659, 523,
+    392, 392, 494, 392, 523, 392, 587, 523,
+    349, 349, 440, 349, 523, 494, 440
   };
   const int d[] = {
-    140, 140, 280, 140, 140, 140, 140, 140, 380, 100,
-    140, 140, 280, 140, 140, 140, 140, 140, 380, 100,
-    140, 140, 280, 140, 140, 140, 140, 140, 220, 220, 520
+    115, 115, 115, 115, 115, 115, 115, 115,
+    115, 115, 115, 115, 115, 115, 115, 115,
+    115, 115, 115, 115, 115, 115, 115, 115,
+    115, 115, 115, 115, 130, 130, 480
   };
   playMelodyArr(n, d, 31);
 }
+
 // 8. Пакман (Pac-Man)
 void playPacmanMelody() {
   const int n[] = {
@@ -422,14 +431,13 @@ void playPacmanMelody() {
 // 9. Nokia Tune
 void playNokiaTune() {
   const int n[] = {
-    1319, 1175, 740, 831, 1109, 988, 587, 659, 988, 880, 554, 659, 880
+    1319, 1175, 740, 831, 1175, 1109, 659, 740, 1109, 988, 587, 659, 988
   };
   const int d[] = {
     125, 125, 250, 250, 125, 125, 250, 250, 125, 125, 250, 250, 550
   };
   playMelodyArr(n, d, 13);
 }
-
 // 10. В траве сидел кузнечик
 void playKuznechik() {
   const int n[] = {
@@ -592,6 +600,7 @@ void playRandomMelody() {
 // =========================================================================
 // КОНЕЦ БЛОКА 3 ИЗ 24
 // =========================================================================
+
 
 // =========================================================================
 // НАЧАЛО БЛОКА 4 ИЗ 24: 10 ХАРАКТЕРОВ (100 ГЛАЗ) И 17 РАБОЧИХ ЭКРАНОВ
@@ -2399,17 +2408,17 @@ void drawSecretOverlay() {
 // =========================================================================
 
 // =========================================================================
-// НАЧАЛО БЛОКА 15 ИЗ 27: КАВАЙНОЕ СУЩЕСТВО — ТАБЛИЦА 30 ЭМОЦИЙ И ЗВУК
+// НАЧАЛО БЛОКА 15 ИЗ 27: КАВАЙНОЕ СУЩЕСТВО — ТАБЛИЦА 38 ЭМОЦИЙ И ЗВУК
 // =========================================================================
-const int TOTAL_EMOTIONS = 30;
+const int TOTAL_EMOTIONS = 38;
 const FaceParams emotions[TOTAL_EMOTIONS] PROGMEM = {
-  // 0..5: Спокойствие, нежность и дремота
+  // 0..5: Спокойствие, нежность, тихий сон (4) и богатырский сон с храпом басом (5)
   { 50, 58, 25, 18, 0.00f, 0.05f,   2, -1,  0.40f, 24, 0.00f, 0.20f,  0.00f,   0, 235, 255, 0 }, // 0: Базовый дружелюбный
   { 52, 62, 26, 20, 0.00f, 0.14f,   6, -3,  0.65f, 28, 0.00f, 0.50f,  0.04f,   0, 255, 220, 0 }, // 1: Мягкая улыбка
   { 48, 54, 23, 15, 0.16f, 0.04f,  -5,  2,  0.18f, 22, 0.00f, 0.10f,  0.10f,  60, 210, 255, 3 }, // 2: Задумчивый прищур
   { 50, 56, 24, 17, 0.08f, 0.10f,   8, -3,  0.30f, 20, 0.00f, 0.25f, -0.08f, 110, 195, 255, 0 }, // 3: Мечтательный взгляд
-  { 50, 44, 19, 13, 0.46f, 0.16f,   8,  4,  0.08f, 18, 0.00f, 0.00f,  0.00f,  60, 160, 240, 7 }, // 4: Сонливость
-  { 52, 36, 16,  9, 0.80f, 0.20f,  10,  6,  0.05f, 16, 0.00f, 0.00f,  0.03f,  45, 120, 210, 7 }, // 5: Почти уснул
+  { 50, 36, 17,  0, 0.84f, 0.24f,   8,  5,  0.22f, 16, 0.00f, 0.20f,  0.00f,  65, 165, 245, 7 }, // 4: Тихий сладкий сон (без храпа)
+  { 52, 34, 16,  0, 0.86f, 0.22f,  10,  6,  0.05f, 14, 0.18f, 0.15f,  0.02f,  45, 130, 235, 8 }, // 5: Богатырский сон с храпом басом
 
   // 6..11: Радость, восторг, влюблённость и поглаживание (1 тап)
   { 52, 58, 26, 19, 0.00f, 0.34f,   5, -4,  0.88f, 32, 0.05f, 0.75f,  0.00f,   0, 255, 175, 1 }, // 6: Тёплая радость
@@ -2427,7 +2436,7 @@ const FaceParams emotions[TOTAL_EMOTIONS] PROGMEM = {
   { 56, 64, 28, 19, 0.00f, 0.16f,  10, -6,  0.84f, 32, 0.34f, 0.60f,  0.06f, 255, 225,  65, 2 }, // 16: Озарение «Эврика!»
   { 50, 56, 24, 14, 0.12f, 0.08f,  14, -4, -0.18f, 20, 0.22f, 0.40f, -0.22f, 140, 200, 255, 3 }, // 17: Озадаченность
 
-  // 18..22: Грусть, жалобный взгляд и зевок
+  // 18..22: Грусть, зевок и слёзы
   { 48, 54, 23, 17, 0.22f, 0.08f,  17,  3, -0.52f, 24, 0.00f, 0.00f,  0.00f,  60, 150, 255, 5 }, // 18: Печаль
   { 46, 50, 21, 16, 0.28f, 0.14f,  20,  5, -0.72f, 26, 0.00f, 0.30f,  0.05f,  70, 115, 255, 5 }, // 19: Обиженная грусть
   { 50, 56, 24, 18, 0.24f, 0.10f,  18,  4, -0.60f, 22, 0.00f, 0.00f, -0.04f,  90, 130, 245, 5 }, // 20: Вздох сожаления
@@ -2441,12 +2450,21 @@ const FaceParams emotions[TOTAL_EMOTIONS] PROGMEM = {
   { 52, 44, 18, 12, 0.40f, 0.26f, -25,  6, -0.75f, 28, 0.16f, 0.00f,  0.04f, 255,  45,  35, 6 }, // 26: Сердитый рык
   { 52, 52, 22, 17, 0.16f, 0.26f, -14,  1,  0.72f, 30, 0.00f, 0.40f, -0.20f, 255, 135,   0, 1 }, // 27: Озорная ухмылка
 
-  // 28..29: Смущение и вдохновение
-  { 52, 56, 26, 19, 0.14f, 0.22f,  10, -2,  0.58f, 22, 0.00f, 1.00f,  0.06f, 255, 140, 215, 1 }, // 28: Милое смущение
-  { 54, 60, 27, 20, 0.08f, 0.16f,   8, -5,  0.66f, 26, 0.00f, 0.65f, -0.05f, 185, 125, 255, 0 }  // 29: Вдохновение и уют
+  // 28..37: Новые эмоции (безумные/смешные рожи, плач, смех, болезнь)
+  { 52, 58, 25, 16, 0.00f, 0.12f,  12, -3,  0.55f, 28, 0.26f, 0.85f,  0.06f, 255, 170,  40, 3 }, // 28: Косые глаза в кучку + язык
+  { 56, 62, 28, 10, 0.00f, 0.00f,  15, -6,  0.48f, 30, 0.38f, 0.40f,  0.34f, 190, 110, 255, 2 }, // 29: Безумные вращающиеся глаза
+  { 54, 34, 17,  0, 0.22f, 0.78f,   8, -4,  1.00f, 38, 0.72f, 1.00f,  0.00f, 255, 210,  45, 9 }, // 30: Заливистый смех «Ха-ха-ха!»
+  { 50, 44, 20, 15, 0.14f, 0.52f,  -6, -2,  0.86f, 28, 0.28f, 0.90f,  0.14f, 110, 255, 165, 9 }, // 31: Озорное хихиканье
+  { 50, 56, 24, 19, 0.26f, 0.22f,  24,  5, -0.78f, 26, 0.34f, 0.30f,  0.00f,  75, 155, 255, 10}, // 32: Горький плач со слезами
+  { 48, 38, 18,  0, 0.56f, 0.56f,  25,  6, -0.84f, 28, 0.52f, 0.40f,  0.03f,  60, 130, 255, 10}, // 33: Всхлипывание и слёзы ручьём
+  { 48, 44, 19, 13, 0.44f, 0.24f,  19,  5, -0.45f, 24, 0.16f, 0.00f, -0.10f, 135, 225, 125, 11}, // 34: Болезнь / Озноб / Температура
+  { 52, 36, 17,  0, 0.62f, 0.62f,  21,  4, -0.25f, 22, 0.46f, 0.65f,  0.05f, 155, 235, 145, 11}, // 35: Простуда и «Апчхи!»
+  { 56, 60, 26, 15, 0.00f, 0.18f, -12, -2,  0.62f, 30, 0.34f, 0.70f,  0.42f, 255, 115, 210, 3 }, // 36: Рожица-дразнилка «Бе-е-е!»
+  { 58, 64, 28,  9, 0.04f, 0.08f,  18, -5, -0.35f, 34, 0.66f, 0.35f, -0.36f, 255, 145,  55, 4 }  // 37: Смешной перекос / Клоунская гримаса
 };
 
 FaceParams curFace, startFace, targetFace;
+int curEmotionIdx = 0;
 bool kawaiiFaceInit = false;
 float morphProgress = 1.0f;
 unsigned long morphStartTime = 0;
@@ -2458,6 +2476,11 @@ unsigned long kNextLookTime = 0;
 float kBlinkVal = 0.0f;
 bool kIsBlinking = false, kBlinkClosing = true;
 unsigned long kNextBlinkTime = 0;
+
+// Плавные коэффициенты спецэффектов Кавайного существа
+float kQuietSleepAmt = 0.0f, kSnoreSleepAmt = 0.0f;
+float kCrossAmt = 0.0f, kCrazyAmt = 0.0f;
+float kCryAmt = 0.0f, kLaughAmt = 0.0f, kSickAmt = 0.0f, kTongueAmt = 0.0f;
 
 int kEmotionBag[TOTAL_EMOTIONS], kEmotionBagPos = 99, kLastEmotion = -1;
 
@@ -2511,8 +2534,24 @@ void playKawaiiVoiceGroup(int voiceGrp) {
     case 6: // 3 тапа: недовольный «рык»
       playNote(196, 75); playNote(165, 75); playNote(185, 75); playNote(147, 160);
       break;
-    case 7: // Сонный зевок
-      playNote(659, 110); playNote(554, 110); playNote(440, 120); playNote(330, 130); playNote(247, 200);
+    case 7: // Тихий сон / зевок (мягко)
+      playNote(523, 120); playNote(440, 140); playNote(392, 180);
+      break;
+    case 8: // Богатырский храп басом!
+      playNote(130, 160); playNote(98, 220); playNote(82, 260); playNote(0, 120);
+      playNote(110, 150); playNote(82, 240); playNote(73, 280);
+      break;
+    case 9: // Заливистый смех «Ха-ха-ха!»
+      playNote(880, 65); playNote(1047, 65); playNote(784, 65); playNote(988, 65);
+      playNote(698, 65); playNote(880, 65); playNote(1047, 130);
+      break;
+    case 10: // Жалобный плач / всхлип
+      playNote(659, 90); playNote(587, 90); playNote(622, 80); playNote(523, 110);
+      playNote(494, 110); playNote(440, 180);
+      break;
+    case 11: // Болезненный чих «Апчхи!» / озноб
+      playNote(440, 90); playNote(523, 90); playNote(659, 90); playNote(0, 80);
+      playNote(1175, 55); playNote(330, 160);
       break;
     default: // Спокойный отклик
       playNote(440, 80); playNote(587, 120);
@@ -2525,8 +2564,9 @@ void setNextEmotion(int idx, bool withVoice, unsigned long durationMs) {
     curFace = readEmotionProgmem(0);
     kawaiiFaceInit = true;
   }
+  curEmotionIdx = constrain(idx, 0, TOTAL_EMOTIONS - 1);
   startFace = curFace;
-  targetFace = readEmotionProgmem(idx);
+  targetFace = readEmotionProgmem(curEmotionIdx);
   morphStartTime = millis();
   morphDurationMs = max(600UL, durationMs);
   morphProgress = 0.0f;
@@ -2539,8 +2579,10 @@ void setNextEmotion(int idx, bool withVoice, unsigned long durationMs) {
 
 
 // =========================================================================
-// НАЧАЛО БЛОКА 16 ИЗ 27: КАВАЙНОЕ СУЩЕСТВО — КРУПНЫЕ ГЛАЗА И РАЗНЫЕ БРОВИ
+// НАЧАЛО БЛОКА 16 ИЗ 27: КАВАЙНОЕ СУЩЕСТВО — ВЫРАЗИТЕЛЬНЫЙ МОРФИНГ
 // =========================================================================
+extern uint16_t sqCurrentFreq;
+
 uint16_t kRgb565(uint8_t r, uint8_t g, uint8_t b) {
   return ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3);
 }
@@ -2556,8 +2598,9 @@ float kLerp(float a, float b, float t) {
 
 void drawKawaiiSingleEye(int cx, int cy, float w, float h, float r, float pupilR,
                          float topLid, float botLid, float browAng, float browOff,
-                         uint16_t mainCol, uint16_t deepCol, uint16_t glowCol, bool isLeft, int browStyle) {
-  const float scale = 1.70f;
+                         uint16_t mainCol, uint16_t deepCol, uint16_t glowCol,
+                         bool isLeft, int browStyle, float eyeScaleMul, float extraPupilX, float extraPupilY) {
+  const float scale = 1.70f * eyeScaleMul;
   int iw = (int)(w * scale);
   int ih = (int)max(8.0f, (h * scale) * (1.0f - kBlinkVal * 0.92f));
   int ir = min((int)(r * scale), min(iw / 2, ih / 2));
@@ -2575,10 +2618,12 @@ void drawKawaiiSingleEye(int cx, int cy, float w, float h, float r, float pupilR
     }
   }
 
-  if (pupilR > 2.5f && ih > 22) {
-    int px = cx + (int)(kLookX * 0.90f);
-    int py = cy + (int)(kLookY * 0.90f);
-    int pr = (int)min(pupilR * scale, (float)(min(iw, ih) / 2 - 5));
+  if (pupilR > 2.5f && ih > 20) {
+    int maxOffX = max(4, iw / 2 - (int)(pupilR * scale) - 3);
+    int maxOffY = max(4, ih / 2 - (int)(pupilR * scale) - 3);
+    int px = cx + constrain((int)(kLookX * 0.90f + extraPupilX), -maxOffX, maxOffX);
+    int py = cy + constrain((int)(kLookY * 0.90f + extraPupilY), -maxOffY, maxOffY);
+    int pr = (int)min(pupilR * scale, (float)(min(iw, ih) / 2 - 4));
 
     display.fillCircle(px, py, pr, C_BG);
     int b1 = max(3, pr / 3);
@@ -2597,7 +2642,7 @@ void drawKawaiiSingleEye(int cx, int cy, float w, float h, float r, float pupilR
 
   if (lidDrop > 0 || abs(tilt) > 1) {
     int yBase = y0 + lidDrop;
-    display.fillRect(x0 - 4, y0 - 36, iw + 8, lidDrop + 36, C_BG);
+    display.fillRect(x0 - 4, y0 - 38, iw + 8, lidDrop + 38, C_BG);
     if (tilt > 0) {
       display.fillTriangle(x0 - 4, yBase, x0 + iw + 4, yBase, x0 + iw + 4, yBase + tilt, C_BG);
     } else if (tilt < 0) {
@@ -2652,7 +2697,6 @@ void drawKawaiiSingleEye(int cx, int cy, float w, float h, float r, float pupilR
     }
   }
 }
-
 void drawKawaiiMorphPage() {
   unsigned long now = millis();
   if (!kawaiiFaceInit) {
@@ -2663,6 +2707,7 @@ void drawKawaiiMorphPage() {
     kawaiiFaceInit = true;
   }
 
+  // Автосмена эмоций каждые 10-15 сек СТРОГО БЕЗ ЗВУКА
   if (now > nextKawaiiEmotionTime) {
     setNextEmotion(getNextKawaiiEmotion(isSilentNightTime()), false, 1600UL);
     nextKawaiiEmotionTime = now + random(10000, 15000);
@@ -2697,7 +2742,23 @@ void drawKawaiiMorphPage() {
     }
   }
 
-  float breathY = sinf(now / 1200.0f) * 3.5f;
+  // Плавные коэффициенты спецэффектов
+  kQuietSleepAmt += (((curEmotionIdx == 4) ? 1.0f : 0.0f) - kQuietSleepAmt) * 0.08f;
+  kSnoreSleepAmt += (((curEmotionIdx == 5) ? 1.0f : 0.0f) - kSnoreSleepAmt) * 0.08f;
+  kCrossAmt      += (((curEmotionIdx == 28 || curEmotionIdx == 37) ? 1.0f : 0.0f) - kCrossAmt) * 0.10f;
+  kCrazyAmt      += (((curEmotionIdx == 29 || curEmotionIdx == 37) ? 1.0f : 0.0f) - kCrazyAmt) * 0.10f;
+  kCryAmt        += (((curEmotionIdx == 32 || curEmotionIdx == 33) ? 1.0f : 0.0f) - kCryAmt) * 0.10f;
+  kLaughAmt      += (((curEmotionIdx == 30 || curEmotionIdx == 31) ? 1.0f : 0.0f) - kLaughAmt) * 0.10f;
+  kSickAmt       += (((curEmotionIdx == 34 || curEmotionIdx == 35) ? 1.0f : 0.0f) - kSickAmt) * 0.10f;
+  kTongueAmt     += (((curEmotionIdx == 28 || curEmotionIdx == 36) ? 1.0f : 0.0f) - kTongueAmt) * 0.10f;
+
+  float anySleep = max(kQuietSleepAmt, kSnoreSleepAmt);
+  float breathSpeed = (kSnoreSleepAmt > 0.3f) ? 620.0f : 1200.0f;
+  float breathY = sinf(now / breathSpeed) * (3.5f + kSnoreSleepAmt * 2.8f)
+                - kLaughAmt * fabsf(sinf(now / 95.0f)) * 5.0f;
+  float shiverX = kSickAmt * sinf(now / 38.0f) * 3.2f
+                + kSnoreSleepAmt * sinf(now / 65.0f) * 1.4f;
+
   if (now > kNextLookTime) {
     kTargetLookX = random(-15, 16);
     kTargetLookY = random(-10, 11);
@@ -2706,7 +2767,7 @@ void drawKawaiiMorphPage() {
   kLookX += (kTargetLookX - kLookX) * 0.08f;
   kLookY += (kTargetLookY - kLookY) * 0.08f;
 
-  if (!kIsBlinking && now > kNextBlinkTime) {
+  if (!kIsBlinking && anySleep < 0.4f && now > kNextBlinkTime) {
     kIsBlinking = true;
     kBlinkClosing = true;
   }
@@ -2730,46 +2791,89 @@ void drawKawaiiMorphPage() {
 
   int browStyle = 0;
   uint8_t vg = targetFace.voiceGrp;
-  if (vg == 1 || vg == 2)      browStyle = 1;
-  else if (vg == 3 || vg == 4) browStyle = 2;
-  else if (vg == 5 || vg == 7) browStyle = 3;
-  else if (vg == 6)            browStyle = 4;
+  if (vg == 1 || vg == 2 || vg == 9)      browStyle = 1;
+  else if (vg == 3 || vg == 4)            browStyle = 2;
+  else if (vg == 5 || vg == 7 || vg == 8 || vg == 10 || vg == 11) browStyle = 3;
+  else if (vg == 6)                       browStyle = 4;
 
   int eyeY = 98 + (int)breathY;
   float leftH  = curFace.eyeH * (1.0f + curFace.asym);
   float rightH = curFace.eyeH * (1.0f - curFace.asym);
 
-  drawKawaiiSingleEye(58,  eyeY, curFace.eyeW, leftH,  curFace.eyeR, curFace.pupilR,
-                      curFace.topLid, curFace.botLid, curFace.browAngle, curFace.browOffset,
-                      mainCol, deepCol, glowCol, true, browStyle);
-  drawKawaiiSingleEye(182, eyeY, curFace.eyeW, rightH, curFace.eyeR, curFace.pupilR,
-                      curFace.topLid, curFace.botLid, curFace.browAngle, curFace.browOffset,
-                      mainCol, deepCol, glowCol, false, browStyle);
+  float leftScaleMul  = 1.0f + kCrazyAmt * 0.22f;
+  float rightScaleMul = 1.0f - kCrazyAmt * 0.22f;
 
-  if (curFace.blush > 0.05f) {
-    uint16_t blushCol = kRgb565((uint8_t)(245 * curFace.blush), (uint8_t)(65 * curFace.blush), (uint8_t)(130 * curFace.blush));
-    display.fillEllipse(34,  eyeY + 60, 24, 10, blushCol);
-    display.fillEllipse(206, eyeY + 60, 24, 10, blushCol);
-    if (curFace.blush > 0.75f) {
-      display.drawLine(26, eyeY + 56, 32, eyeY + 64, glowCol);
-      display.drawLine(38, eyeY + 56, 44, eyeY + 64, glowCol);
-      display.drawLine(196, eyeY + 56, 202, eyeY + 64, glowCol);
-      display.drawLine(208, eyeY + 56, 214, eyeY + 64, glowCol);
+  float leftExtraX  = kCrossAmt * 22.0f + kCrazyAmt * sinf(now / 150.0f) * 14.0f;
+  float rightExtraX = -kCrossAmt * 22.0f - kCrazyAmt * cosf(now / 140.0f) * 12.0f;
+  float leftExtraY  = kCrossAmt * sinf(now / 240.0f) * 8.0f + kCrazyAmt * cosf(now / 130.0f) * 10.0f;
+  float rightExtraY = -kCrossAmt * sinf(now / 240.0f) * 8.0f - kCrazyAmt * sinf(now / 160.0f) * 10.0f;
+
+  drawKawaiiSingleEye(58 + (int)shiverX,  eyeY, curFace.eyeW, leftH,  curFace.eyeR, curFace.pupilR,
+                      curFace.topLid, curFace.botLid, curFace.browAngle, curFace.browOffset,
+                      mainCol, deepCol, glowCol, true, browStyle, leftScaleMul, leftExtraX, leftExtraY);
+  drawKawaiiSingleEye(182 + (int)shiverX, eyeY, curFace.eyeW, rightH, curFace.eyeR, curFace.pupilR,
+                      curFace.topLid, curFace.botLid, curFace.browAngle, curFace.browOffset,
+                      mainCol, deepCol, glowCol, false, browStyle, rightScaleMul, rightExtraX, rightExtraY);
+
+  // Капелька пота на лбу при болезни / ознобе
+  if (kSickAmt > 0.25f) {
+    int dropY = 34 + ((now / 55) % 24);
+    int dx = 212 + (int)shiverX;
+    display.fillCircle(dx, dropY, 5, C_CYAN);
+    display.fillTriangle(dx - 5, dropY, dx + 5, dropY, dx, dropY - 10, C_CYAN);
+  }
+
+  // Бегущие слёзы из уголков глаз при плаче
+  if (kCryAmt > 0.20f) {
+    for (int side = 0; side < 2; side++) {
+      int tx = (side == 0 ? 32 : 208) + (int)shiverX;
+      for (int d = 0; d < 2; d++) {
+        int ty = eyeY + 26 + (((now / 18) + d * 36 + side * 18) % 72);
+        display.fillCircle(tx, ty, 4, C_CYAN);
+        display.fillTriangle(tx - 4, ty, tx + 4, ty, tx, ty - 7, C_CYAN);
+      }
     }
   }
 
-  int mx = 120 + (int)(kLookX * 0.45f);
-  int my = 182 + (int)breathY;
-  display.fillTriangle(mx - 4, my - 16, mx + 4, my - 16, mx, my - 12, glowCol);
+  // Румянец на щёчках
+  if (curFace.blush > 0.05f) {
+    uint16_t blushCol = kRgb565((uint8_t)(245 * curFace.blush), (uint8_t)(65 * curFace.blush), (uint8_t)(130 * curFace.blush));
+    display.fillEllipse(34 + (int)shiverX,  eyeY + 60, 24, 10, blushCol);
+    display.fillEllipse(206 + (int)shiverX, eyeY + 60, 24, 10, blushCol);
+    if (curFace.blush > 0.75f) {
+      display.drawLine(26 + (int)shiverX, eyeY + 56, 32 + (int)shiverX, eyeY + 64, glowCol);
+      display.drawLine(38 + (int)shiverX, eyeY + 56, 44 + (int)shiverX, eyeY + 64, glowCol);
+      display.drawLine(196 + (int)shiverX, eyeY + 56, 202 + (int)shiverX, eyeY + 64, glowCol);
+      display.drawLine(208 + (int)shiverX, eyeY + 56, 214 + (int)shiverX, eyeY + 64, glowCol);
+    }
+  }
 
+  // Маленький носик-пуговка (краснеет при болезни)
+  int mx = 120 + (int)(kLookX * 0.45f * (1.0f - anySleep)) + (int)shiverX;
+  int my = 182 + (int)breathY;
+  uint16_t noseCol = (kSickAmt > 0.3f) ? C_RED : glowCol;
+  display.fillTriangle(mx - 4, my - 16, mx + 4, my - 16, mx, my - 12, noseCol);
+
+  // Живой ротик: синхронизация с ЛЮБОЙ мелодией + смех + храп + озноб
   int mw = (int)(curFace.mouthWidth * 1.52f);
   int curve = (int)(curFace.mouthCurve * 15.0f);
-  float talkAnim = (sqHead != sqTail || sqNoteEndTime > now) ? (0.45f + 0.45f * sinf(now / 45.0f)) : 0.0f;
-  float totalOpen = max(curFace.mouthOpen, talkAnim);
-  int openH = (int)(totalOpen * 24.0f);
+
+  float musicSing = 0.0f;
+  if (sqCurrentFreq > 0) {
+    float pitchNorm = constrain((float)(sqCurrentFreq - 120) / 1400.0f, 0.25f, 1.0f);
+    musicSing = 0.42f + 0.55f * pitchNorm * (0.7f + 0.3f * sinf(now / 38.0f));
+  } else if (sqHead != sqTail || sqNoteEndTime > now) {
+    musicSing = 0.22f;
+  }
+
+  float laughOpen = kLaughAmt * (0.35f + 0.55f * fabsf(sinf(now / 95.0f)));
+  float snoreOpen = kSnoreSleepAmt * (0.28f + 0.28f * sinf(now / 620.0f));
+  float totalOpen = max(max(curFace.mouthOpen, musicSing), max(laughOpen, snoreOpen));
+  int openH = (int)(totalOpen * 25.0f);
 
   if (openH > 4) {
     int rw = max(18, (mw * 2) / 3);
+    if (sqCurrentFreq > 900) rw = max(16, rw - 5);
     display.fillRoundRect(mx - rw / 2, my - openH / 2 + 2, rw, openH, openH / 2, C_RED);
     display.drawRoundRect(mx - rw / 2, my - openH / 2 + 2, rw, openH, openH / 2, glowCol);
     if (openH >= 9 && rw >= 16) {
@@ -2779,9 +2883,52 @@ void drawKawaiiMorphPage() {
     for (int dx = -mw / 2; dx <= mw / 2; dx++) {
       float norm = (float)dx / (float)max(1, mw / 2);
       float wShape = (curFace.mouthCurve > 0.35f) ? (1.0f - fabsf(norm)) * fabsf(norm) * 2.4f : (1.0f - norm * norm);
-      int dy = (int)(wShape * curve);
+      int dy = (int)(wShape * curve) + (int)(kSickAmt * sinf(dx * 0.28f + now / 90.0f) * 3.0f);
       display.fillCircle(mx + dx, my + dy, 3, glowCol);
     }
+  }
+
+  // Высунутый озорной язычок на смешных рожицах (28 и 36)
+  if (kTongueAmt > 0.25f) {
+    int tLen = (int)(kTongueAmt * 15.0f);
+    int tx = mx + 5;
+    int ty = my + max(2, openH / 2);
+    display.fillRoundRect(tx - 8, ty, 16, tLen, 7, 0xF8B2);
+    display.drawRoundRect(tx - 8, ty, 16, tLen, 7, C_RED);
+    display.drawFastVLine(tx, ty + 2, max(2, tLen - 5), C_RED);
+  }
+
+  // Пузырь из носа при богатырском храпе (5) + летающие «z Z z» для обоих видов сна
+  if (kSnoreSleepAmt > 0.12f) {
+    float breatheCycle = 0.5f + 0.5f * sinf(now / 620.0f);
+    int bubR = (int)(kSnoreSleepAmt * (12.0f + breatheCycle * 18.0f));
+    if (bubR >= 4) {
+      int bx = mx + 6 + bubR / 2;
+      int by = my - 13 + bubR / 3;
+      display.fillCircle(bx, by, bubR, 0x0339);
+      display.drawCircle(bx, by, bubR, C_CYAN);
+      display.drawCircle(bx, by, max(1, bubR - 1), C_WHITE);
+      if (bubR >= 10) {
+        display.fillCircle(bx - bubR / 3, by - bubR / 3, max(2, bubR / 5), C_WHITE);
+      }
+    }
+  }
+
+  if (anySleep > 0.15f) {
+    display.setFont(NULL);
+    for (int z = 0; z < 3; z++) {
+      unsigned long phase = (now + z * 850UL) % 2550UL;
+      float prog = (float)phase / 2550.0f;
+      int zx = 192 + (int)(sinf(prog * PI * 2.0f + z) * 7.0f) + z * 8;
+      int zy = 54 - (int)(prog * 44.0f * anySleep);
+      if (zy >= 4 && zy <= 56) {
+        display.setTextSize(z == 1 ? 3 : 2);
+        display.setTextColor(z == 0 ? C_LIGHT : (z == 1 ? C_CYAN : C_YELLOW));
+        display.setCursor(zx, zy);
+        display.print(z == 1 ? "Z" : "z");
+      }
+    }
+    display.setTextSize(1);
   }
 }
 // =========================================================================
@@ -5557,6 +5704,9 @@ bool pipeInit = false;
 uint8_t matrixCols[24];
 bool matrixInit = false;
 
+int spiroPrevX = -1, spiroPrevY = -1;
+unsigned long spiroStartTime = 0;
+
 void resetSaverBuffers(int sType) {
   display.fillScreen(C_BG);
   if (sType == 0) {
@@ -5567,18 +5717,22 @@ void resetSaverBuffers(int sType) {
   } else if (sType == 1) {
     for (int i = 0; i < 4; i++) {
       mystPts[i] = { (float)random(20, 220), (float)random(20, 220),
-                     (random(0, 2) ? 1.8f : -1.8f), (random(0, 2) ? 1.5f : -1.5f) };
+                     (random(0, 2) ? 2.5f : -2.5f), (random(0, 2) ? 2.1f : -2.1f) };
     }
     mystInit = true;
   } else if (sType == 2) {
     uint16_t bCols[4] = { C_CYAN, C_PINK, C_YELLOW, C_GREEN };
     for (int i = 0; i < 12; i++) {
       bubbles[i] = { (float)random(25, 215), (float)random(25, 215), (float)random(10, 24),
-                     (random(-15, 16)) / 10.0f, (random(-15, 16)) / 10.0f, bCols[i % 4] };
-      if (fabs(bubbles[i].vx) < 0.3f) bubbles[i].vx = 0.6f;
-      if (fabs(bubbles[i].vy) < 0.3f) bubbles[i].vy = -0.6f;
+                     (random(-22, 23)) / 10.0f, (random(-22, 23)) / 10.0f, bCols[i % 4] };
+      if (fabs(bubbles[i].vx) < 0.5f) bubbles[i].vx = 0.9f;
+      if (fabs(bubbles[i].vy) < 0.5f) bubbles[i].vy = -0.9f;
     }
     bubblesInit = true;
+  } else if (sType == 3) {
+    spiroPrevX = -1;
+    spiroPrevY = -1;
+    spiroStartTime = millis();
   } else if (sType == 4) {
     pipeW = { 120, 120, random(0, 4), C_CYAN, 0 };
     pipeInit = true;
@@ -5601,7 +5755,7 @@ void drawClassicScreenSaver() {
     if (!starsInit) resetSaverBuffers(0);
     display.fillScreen(C_BG);
     for (int i = 0; i < 28; i++) {
-      stars[i].z -= 4.5f;
+      stars[i].z -= 6.5f;
       if (stars[i].z <= 2.0f) {
         stars[i] = { (float)random(-110, 111), (float)random(-110, 111), 235.0f };
       }
@@ -5626,7 +5780,7 @@ void drawClassicScreenSaver() {
     }
     uint16_t cols[3] = { C_CYAN, C_PINK, C_YELLOW };
     for (int echo = 0; echo < 3; echo++) {
-      float off = echo * 4.5f;
+      float off = echo * 4.2f;
       for (int i = 0; i < 4; i++) {
         int j = (i + 1) % 4;
         display.drawLine((int)(mystPts[i].x - mystPts[i].vx * off), (int)(mystPts[i].y - mystPts[i].vy * off),
@@ -5648,31 +5802,44 @@ void drawClassicScreenSaver() {
       display.fillCircle(bx - br / 3, by - br / 3, max(2, br / 5), C_WHITE);
     }
   }
-  // 3: АВТОРИСОВАНИЕ: СПИРОГРАФ
+  // 3: АВТОРИСОВАНИЕ: ТОНКИЙ АЖУРНЫЙ СПИРОГРАФ (1 ПИКСЕЛЬ)
   else if (screenSaverType == 3) {
-    float t = now / 340.0f;
-    int x = 120 + (int)(56.0f * cosf(t) + 38.0f * cosf(t * 2.6f));
-    int y = 120 + (int)(56.0f * sinf(t) - 38.0f * sinf(t * 2.6f));
-    uint16_t c = themePalette[(now / 1500) % 9];
-    display.fillCircle(x, y, 2, c);
+    if (now - spiroStartTime > 11000UL) {
+      display.fillScreen(C_BG);
+      spiroPrevX = -1;
+      spiroStartTime = now;
+    }
+    float t = now / 210.0f;
+    int x = 120 + (int)(62.0f * cosf(t) + 42.0f * cosf(t * 2.35f));
+    int y = 120 + (int)(62.0f * sinf(t) - 42.0f * sinf(t * 2.35f));
+    uint16_t c = themePalette[(now / 1100) % 9];
+    if (spiroPrevX >= 0 && abs(x - spiroPrevX) < 35 && abs(y - spiroPrevY) < 35) {
+      display.drawLine(spiroPrevX, spiroPrevY, x, y, c);
+    } else {
+      display.drawPixel(x, y, c);
+    }
+    spiroPrevX = x;
+    spiroPrevY = y;
   }
   // 4: 3D-ТРУБОПРОВОД (PIPES)
   else if (screenSaverType == 4) {
     if (!pipeInit) resetSaverBuffers(4);
     const int dx[4] = { 10, -10, 0, 0 };
     const int dy[4] = { 0, 0, 10, -10 };
-    if (random(0, 5) == 0) pipeW.dir = random(0, 4);
-    int nx = pipeW.x + dx[pipeW.dir];
-    int ny = pipeW.y + dy[pipeW.dir];
-    if (nx < 12 || nx > 228 || ny < 12 || ny > 228 || pipeW.steps > 55) {
-      pipeW.x = random(3, 21) * 10;
-      pipeW.y = random(3, 21) * 10;
-      pipeW.col = themePalette[random(0, 9)];
-      pipeW.steps = 0;
-    } else {
-      display.fillCircle(nx, ny, 4, pipeW.col);
-      display.fillCircle(nx - 1, ny - 1, 1, C_WHITE);
-      pipeW.x = nx; pipeW.y = ny; pipeW.steps++;
+    for (int step = 0; step < 2; step++) {
+      if (random(0, 5) == 0) pipeW.dir = random(0, 4);
+      int nx = pipeW.x + dx[pipeW.dir];
+      int ny = pipeW.y + dy[pipeW.dir];
+      if (nx < 12 || nx > 228 || ny < 12 || ny > 228 || pipeW.steps > 55) {
+        pipeW.x = random(3, 21) * 10;
+        pipeW.y = random(3, 21) * 10;
+        pipeW.col = themePalette[random(0, 9)];
+        pipeW.steps = 0;
+      } else {
+        display.fillCircle(nx, ny, 4, pipeW.col);
+        display.fillCircle(nx - 1, ny - 1, 1, C_WHITE);
+        pipeW.x = nx; pipeW.y = ny; pipeW.steps++;
+      }
     }
   }
   // 5: МАТРИЦА (ЦИФРОВОЙ ДОЖДЬ)
@@ -5689,31 +5856,63 @@ void drawClassicScreenSaver() {
         if (y >= 0 && y < 232) {
           display.setTextColor(k == 0 ? C_WHITE : (k < 3 ? C_GREEN : 0x0320));
           display.setCursor(x, y);
-          display.print((char)('0' + ((i + k + now / 120) % 10)));
+          display.print((char)('0' + ((i + k + now / 90) % 10)));
         }
       }
-      matrixCols[i] += 5;
+      matrixCols[i] += 7;
       if (matrixCols[i] > 320) matrixCols[i] = 0;
     }
   }
-  // 6: АВТОРИСОВАНИЕ: КАЛЕЙДОСКОП
+  // 6: ДЕТСКИЙ КАЛЕЙДОСКОП (12-ЛУЧЕВАЯ ЗЕРКАЛЬНАЯ СИММЕТРИЯ И ЦВЕТНЫЕ СТЁКЛЫШКИ)
   else if (screenSaverType == 6) {
-    float t = now / 420.0f;
-    float r = 20.0f + 78.0f * fabs(sinf(t * 0.37f));
-    float a = t * 1.15f;
-    uint16_t c = themePalette[(now / 1200) % 9];
-    for (int k = 0; k < 6; k++) {
-      float ak = a + k * 1.0472f;
-      int x = 120 + (int)(cosf(ak) * r);
-      int y = 120 + (int)(sinf(ak) * r);
-      display.fillCircle(x, y, 2, c);
+    display.fillScreen(C_BG);
+    float t = now / 950.0f;
+    const uint16_t glassCols[7] = { C_CYAN, C_PINK, C_YELLOW, C_GREEN, C_ORANGE, C_PURPLE, C_RED };
+
+    // 5 групп пересыпающихся цветных «стёклышек»
+    for (int p = 0; p < 5; p++) {
+      float r = 18.0f + 78.0f * (0.5f + 0.5f * sinf(t * (0.65f + p * 0.17f) + p * 1.3f));
+      float baseA = t * (0.55f - p * 0.12f) + p * 0.9f;
+      int sz = 5 + (p % 3) * 3;
+      uint16_t col1 = glassCols[(p + (now / 2600)) % 7];
+      uint16_t col2 = glassCols[(p + 3 + (now / 2600)) % 7];
+
+      // 6 секторов × 2 зеркальных отражения = 12 лучей настоящей трубки-калейдоскопа
+      for (int k = 0; k < 6; k++) {
+        float sec = k * 1.047197f;
+        for (int mir = 0; mir < 2; mir++) {
+          float ang = sec + (mir == 0 ? baseA : -baseA);
+          int x = 120 + (int)(cosf(ang) * r);
+          int y = 120 + (int)(sinf(ang) * r);
+
+          if (p == 0) {
+            display.drawCircle(x, y, sz, col1);
+            display.drawPixel(x, y, C_WHITE);
+          } else if (p == 1) {
+            display.drawLine(x - sz, y, x, y - sz, col1);
+            display.drawLine(x, y - sz, x + sz, y, col2);
+            display.drawLine(x + sz, y, x, y + sz, col1);
+            display.drawLine(x, y + sz, x - sz, y, col2);
+          } else if (p == 2) {
+            display.drawTriangle(x, y - sz, x - sz, y + sz, x + sz, y + sz, col1);
+          } else if (p == 3) {
+            display.drawLine(120 + (int)(cosf(ang) * (r * 0.45f)), 120 + (int)(sinf(ang) * (r * 0.45f)), x, y, col2);
+            display.fillCircle(x, y, 2, col1);
+          } else {
+            display.drawCircle(x, y, sz - 2, col2);
+            display.drawCircle(x, y, sz + 2, col1);
+          }
+        }
+      }
     }
+    display.drawCircle(120, 120, 114, C_GRAY);
+    display.drawCircle(120, 120, 6, C_YELLOW);
   }
   // 7: НОЧНЫЕ СВЕТЛЯЧКИ
   else {
     display.fillScreen(C_BG);
     for (int i = 0; i < 14; i++) {
-      float t = now / (600.0f + i * 55.0f) + i * 1.7f;
+      float t = now / (420.0f + i * 40.0f) + i * 1.7f;
       int x = 120 + (int)(sinf(t) * 96.0f);
       int y = 120 + (int)(cosf(t * 0.83f + i) * 96.0f);
       uint16_t c = (i % 2 == 0) ? C_YELLOW : C_GREEN;
@@ -5725,6 +5924,7 @@ void drawClassicScreenSaver() {
 // =========================================================================
 // КОНЕЦ БЛОКА 33 ИЗ 36
 // =========================================================================
+
 // =========================================================================
 // НАЧАЛО БЛОКА 34 ИЗ 39: API-ОБРАБОТЧИКИ ЭТАЛОННОГО ВЕБ-ПУЛЬТА V7.5 PRO
 // =========================================================================
@@ -6330,7 +6530,6 @@ void refillMoodBag(int excludeMood) {
 void startUniqueCharacterCycle(int forcedChar) {
   autoMoodEnabled = true;
   int startChar = constrain(forcedChar, 0, TOTAL_CHARS - 1);
-  // Заполняем мешок из оставшихся 9 характеров, чтобы стартовый характер не повторился в этом круге
   refillCharBag(startChar);
   for (int i = 0; i < TOTAL_CHARS; i++) {
     if (charOrderBag[i] == startChar) {
@@ -6339,7 +6538,7 @@ void startUniqueCharacterCycle(int forcedChar) {
     }
   }
   currentPersonality = charOrderBag[0];
-  charOrderPos = 1; // Следующим после 10 глаз возьмётся charOrderBag[1]
+  charOrderPos = 1;
   lastShownChar = currentPersonality;
 
   refillMoodBag(lastShownMood);
@@ -6354,7 +6553,6 @@ void startUniqueCharacterCycle(int forcedChar) {
 }
 
 void triggerNextUniqueMoodAndChar() {
-  // Если все 10 глазок текущего характера уже показаны — переходим к следующему характеру без повтора
   if (moodOrderPos >= 10) {
     if (charOrderPos >= TOTAL_CHARS) {
       refillCharBag(lastShownChar);
@@ -6370,14 +6568,13 @@ void triggerNextUniqueMoodAndChar() {
   applyMood(currentPersonality, currentSubMood);
   nextMoodChangeTime = millis() + random(5500, 8000);
 }
-
 void handleSingleTapAction() {
   if (currentPage == 0) {
     triggerNextUniqueMoodAndChar();
     playTapSound();
   } else if (currentPage == 1) {
-    const int happyPool[6] = { 6, 7, 8, 9, 10, 11 };
-    setNextEmotion(happyPool[random(0, 6)], true, 1200UL);
+    const int happyPool[8] = { 6, 7, 8, 9, 10, 11, 30, 31 };
+    setNextEmotion(happyPool[random(0, 8)], true, 1200UL);
   } else if (currentPage == 2) {
     clockSubMode = (clockSubMode + 1) % 2;
     playTapSound();
@@ -6422,8 +6619,8 @@ void handleDoubleTapAction() {
     savePreferences();
     playTapSound();
   } else if (currentPage == 1) {
-    const int curiousPool[6] = { 12, 13, 14, 15, 16, 17 };
-    setNextEmotion(curiousPool[random(0, 6)], true, 1200UL);
+    const int funnyPool[10] = { 12, 13, 14, 15, 16, 17, 28, 29, 36, 37 };
+    setNextEmotion(funnyPool[random(0, 10)], true, 1200UL);
   } else if (currentPage == 3) {
     pendingWebAction = 2;
     playHappySound();
@@ -6448,8 +6645,8 @@ void handleTripleTapAction() {
     startUniqueCharacterCycle(nextChar);
     playHappySound();
   } else if (currentPage == 1) {
-    const int grumpyPool[5] = { 23, 24, 25, 26, 27 };
-    setNextEmotion(grumpyPool[random(0, 5)], true, 1200UL);
+    const int dramaPool[8] = { 23, 24, 25, 26, 27, 32, 33, 34 };
+    setNextEmotion(dramaPool[random(0, 8)], true, 1200UL);
   } else if (currentPage == 4) {
     toggleSleepTamagotchiCat();
   } else {
@@ -6461,6 +6658,7 @@ void handleTripleTapAction() {
 // =========================================================================
 // КОНЕЦ БЛОКА 37 ИЗ 39
 // =========================================================================
+
 
 // =========================================================================
 // НАЧАЛО БЛОКА 38 ИЗ 39: СЕНСОР С АНТИДРЕБЕЗГОМ, ФИЗИКА ГЛАЗ И SETUP()
@@ -6493,6 +6691,8 @@ void handleTouchSensor() {
     touchPressStartTime = now;
     longPressHandled = false;
     isSuperLongHandled = false;
+    playTapSound();
+    updateSoundPlayer();
   }
 
   // Сверхдолгое удержание (4 сек) — показать IP-адрес веб-пульта
@@ -6664,6 +6864,8 @@ void setup() {
 // =========================================================================
 // КОНЕЦ БЛОКА 38 ИЗ 39
 // =========================================================================
+
+
 
 // =========================================================================
 // НАЧАЛО БЛОКА 39 ИЗ 39: ГЛАВНЫЙ ЦИКЛ LOOP() (С ЗАЩИТОЙ БУЗЕРА И СЕНСОРА)
