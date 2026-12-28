@@ -1,14 +1,15 @@
 /*
- 
  * =========================================================================
  * ПРОЕКТ: Умный настольный робот-помощник «KotoBot» (V8.4 OLED Family)
  * =========================================================================
  * ПЛАТА:      ESP32-C3 SuperMini + плата расширения (с разъёмом АКБ)
- * ЭКРАН:      OLED 0.96" 128x64, драйвер SSD1306 (I2C, 400 кГц)
+ * ЭКРАН:      OLED 0.96" 128x64, драйвер SSD1306 (I2C, 200 кГц)
  *             Пины I2C: SDA = GPIO 8, SCL = GPIO 9, VCC = 3.3V, GND = GND (0x3C)
- * ЗВУК:       Пьезоизлучатель / бузер (ШИМ ledcWriteTone, канал 0, 15 мелодий)
- *             Пины: (+) = GPIO 4, (-) = GND
+ * ЗВУК:       Пьезоизлучатель / бузер (ШИМ ledcWriteTone, канал 0, 18 мелодий)
+ *             Пины: (+) = GPIO 4, (-) = GND (ночной тихий режим: 21:30–06:30)
  * УПРАВЛЕНИЕ: Сенсорная кнопка TTP223 (GPIO 7) + Веб-пульт (kotobot.local)
+ * ЭКРАНЫ:     20 рабочих экранов (0..19) + 8 умных заставок (вкл. Спутник на орбите)
+ *             Кавайное существо (Экран 1): 36 эмоций с морфингом и пением под музыку
  * БИБЛИОТЕКИ: Adafruit_GFX, Adafruit_SSD1306, U8g2_for_Adafruit_GFX, Arduino_JSON
  * =========================================================================
  */
@@ -89,7 +90,6 @@ void exitLivePostcardCleanup();
 void initRuneTarot();
 void initBinaryTelepath();
 void initAlchemistGame();
-void initCountryAnimalGame();
 // === КОНЕЦ БЛОКА 1 ===
 
 // =========================================================================
@@ -159,7 +159,7 @@ const unsigned char bmp_butterfly[] PROGMEM = { 0x00,0x00,0x24,0x24,0x72,0x4e,0x
 // === КОНЕЦ БЛОКА 2 ===
 
 // =========================================================================
-// БЛОК 3 ИЗ 20: НЕБЛОКИРУЮЩИЙ БУЗЕР (КАНАЛ 0) И 19 МЕЛОДИЙ БЕЗ ПОВТОРОВ
+// БЛОК 3 ИЗ 20: НЕБЛОКИРУЮЩИЙ БУЗЕР (КАНАЛ 0) И 18 МЕЛОДИЙ БЕЗ ПОВТОРОВ
 // =========================================================================
 bool soundMuted = false;
 
@@ -173,6 +173,8 @@ SoundNote soundQueue[MAX_SOUND_QUEUE];
 int sqHead = 0, sqTail = 0;
 unsigned long sqNoteEndTime = 0;
 bool sqIsPause = false;
+uint16_t sqCurrentFreq = 0;
+bool sqIsLongMelody = false;
 
 bool isSilentNightTime() {
   struct tm t;
@@ -191,6 +193,8 @@ void clearSoundQueue() {
   sqTail = 0;
   sqNoteEndTime = 0;
   sqIsPause = false;
+  sqCurrentFreq = 0;
+  sqIsLongMelody = false;
   ledcWriteTone(0, 0);
 }
 
@@ -216,6 +220,7 @@ void updateSoundPlayer() {
 
   if (!sqIsPause && sqNoteEndTime != 0) {
     ledcWriteTone(0, 0);
+    sqCurrentFreq = 0;
     sqIsPause = true;
     sqNoteEndTime = now + 18;
     return;
@@ -224,18 +229,22 @@ void updateSoundPlayer() {
   sqIsPause = false;
   if (sqHead == sqTail) {
     sqNoteEndTime = 0;
+    sqCurrentFreq = 0;
+    sqIsLongMelody = false;
     ledcWriteTone(0, 0);
     return;
   }
 
   SoundNote n = soundQueue[sqHead];
   sqHead = (sqHead + 1) % MAX_SOUND_QUEUE;
+  sqCurrentFreq = n.freq;
   ledcWriteTone(0, n.freq);
   sqNoteEndTime = now + n.dur;
 }
 
 void playMelodyArr(const int* freqs, const int* durs, int count, int defaultDur = 110) {
   clearSoundQueue();
+  sqIsLongMelody = (count >= 10);
   for (int i = 0; i < count; i++) {
     playNote(freqs[i], durs ? durs[i] : defaultDur);
   }
@@ -250,120 +259,141 @@ void playSecretMelody()  { const int n[] = { 1568, 1480, 1245, 880, 831, 1319, 1
 void playMusicMelody()   { const int n[] = { 523, 659, 784, 1047, 784, 1047 }; playMelodyArr(n, nullptr, 6, 90); }
 void playR2D2Sound()     { const int n[] = { 1800, 2400, 1400, 2900, 1600, 2200, 3100 }; playMelodyArr(n, nullptr, 7, 60); }
 
-// 1. Тема из к/ф «Бумер» (Мобильник)
+// 1. Тема из к/ф «Бумер» (Мобильник — оригинал)
 void playBumerMelody() {
   const int n[] = { 659, 988, 0, 988, 1047, 988, 784, 880, 0, 880, 988, 880, 698, 784, 0, 784, 880, 784, 659, 659 };
-  const int d[] = { 150, 600, 240, 150, 150, 150, 150, 540, 200, 150, 150, 150, 150, 540, 200, 150, 150, 150, 180, 620 };
+  const int d[] = { 160, 620, 240, 150, 150, 150, 150, 560, 200, 150, 150, 150, 150, 560, 200, 150, 150, 150, 180, 650 };
   playMelodyArr(n, d, 20);
 }
 
-// 2. Super Mario Bros
+// 2. Танчики Dendy / Battle City (All My Loving)
+void playBattleCityMelody() {
+  const int n[] = { 494, 440, 392, 440, 494, 523, 587, 659, 587, 494, 392, 0, 440, 494, 523, 523, 494, 440, 494, 392 };
+  const int d[] = { 145, 145, 290, 145, 145, 145, 145, 290, 145, 145, 360, 90, 145, 145, 290, 145, 145, 145, 145, 420 };
+  playMelodyArr(n, d, 20);
+}
+
+// 3. Super Mario Bros
 void playMarioMelody() {
   const int n[] = { 659, 659, 0, 659, 0, 523, 659, 0, 784, 0, 392, 0, 523, 0, 392, 0, 330, 0, 440, 494, 466, 440, 392, 659, 784, 880, 698, 784, 0, 659, 523, 587, 494 };
   const int d[] = { 115, 115, 95, 115, 95, 115, 135, 95, 210, 210, 210, 210, 170, 95, 170, 95, 170, 95, 140, 140, 105, 170, 135, 135, 135, 170, 115, 145, 85, 155, 115, 115, 250 };
   playMelodyArr(n, d, 33);
 }
 
-// 3. Тетрис (Коробейники)
-void playTetrisMelody() {
-  const int n[] = { 659, 494, 523, 587, 523, 494, 440, 440, 523, 659, 587, 523, 494, 494, 523, 587, 659, 523, 440, 440, 0, 587, 698, 880, 784, 698, 659, 523, 659, 587, 523, 494, 523, 587, 659, 523, 440, 440 };
-  const int d[] = { 230, 115, 115, 230, 115, 115, 230, 115, 115, 230, 115, 115, 270, 115, 115, 230, 230, 230, 230, 290, 110, 230, 115, 230, 115, 115, 270, 115, 230, 115, 115, 230, 115, 230, 230, 230, 230, 320 };
-  playMelodyArr(n, d, 38);
-}
-
-// 4. Имперский марш (Звёздные войны)
-void playImperialMarch() {
-  const int n[] = { 440, 440, 440, 349, 523, 440, 349, 523, 440, 0, 659, 659, 659, 698, 523, 415, 349, 523, 440, 0, 880, 440, 440, 880, 831, 784, 740, 698, 740, 0, 466, 622, 587, 554, 523, 494, 523 };
-  const int d[] = { 270, 270, 270, 195, 85, 270, 195, 85, 420, 110, 270, 270, 270, 195, 85, 270, 195, 85, 420, 110, 270, 195, 85, 270, 195, 85, 85, 85, 195, 95, 135, 270, 195, 85, 85, 85, 360 };
-  playMelodyArr(n, d, 37);
-}
-
-// 5. Гарри Поттер (Тема Хедвиг)
-void playHarryPotter() {
-  const int n[] = { 494, 659, 784, 740, 659, 988, 880, 740, 659, 784, 740, 622, 698, 494, 0, 494, 659, 784, 740, 659, 988, 1175, 1109, 1047, 831, 1047, 988, 932, 622, 740, 659 };
-  const int d[] = { 170, 260, 100, 170, 340, 170, 480, 480, 260, 100, 170, 340, 170, 500, 110, 170, 260, 100, 170, 340, 170, 340, 170, 340, 170, 260, 100, 170, 340, 170, 520 };
-  playMelodyArr(n, d, 31);
-}
-
-// 6. Пираты Карибского моря
-void playPiratesMelody() {
-  const int n[] = { 440, 523, 587, 587, 587, 659, 698, 698, 698, 784, 659, 659, 587, 523, 523, 587, 0, 440, 523, 587, 587, 587, 659, 698, 698, 698, 784, 659, 659, 587, 523, 587 };
-  const int d[] = { 110, 110, 220, 220, 110, 110, 220, 220, 110, 110, 220, 220, 110, 110, 110, 300, 80, 110, 110, 220, 220, 110, 110, 220, 220, 110, 110, 220, 220, 110, 110, 380 };
-  playMelodyArr(n, d, 32);
-}
-
-// 7. Тема из к/ф «Джентльмены удачи»
-void playBatmanMelody() {
-  const int n[] = { 659, 698, 784, 880, 784, 698, 659, 587, 659, 0, 587, 659, 698, 784, 698, 659, 587, 523, 587, 0, 523, 587, 659, 698, 659, 587, 523, 494, 523, 659, 880 };
-  const int d[] = { 140, 140, 280, 140, 140, 140, 140, 140, 380, 100, 140, 140, 280, 140, 140, 140, 140, 140, 380, 100, 140, 140, 280, 140, 140, 140, 140, 140, 220, 220, 520 };
-  playMelodyArr(n, d, 31);
-}
-// 8. Пакман (Pac-Man)
+// 4. Пакман (Pac-Man)
 void playPacmanMelody() {
   const int n[] = { 494, 988, 740, 622, 988, 740, 622, 0, 523, 1047, 784, 659, 1047, 784, 659, 0, 494, 988, 740, 622, 988, 740, 622, 0, 622, 659, 698, 698, 740, 784, 784, 831, 880, 988 };
   const int d[] = { 105, 105, 105, 105, 75, 135, 210, 55, 105, 105, 105, 105, 75, 135, 210, 55, 105, 105, 105, 105, 75, 135, 210, 55, 75, 75, 115, 75, 75, 115, 75, 75, 115, 270 };
   playMelodyArr(n, d, 34);
 }
 
-// 9. Nokia Tune
+// 5. Mortal Kombat
+void playMortalKombatMelody() {
+  const int n[] = { 440, 440, 523, 440, 587, 440, 659, 587, 523, 523, 659, 523, 784, 523, 659, 523, 392, 392, 494, 392, 523, 392, 587, 523, 349, 349, 440, 349, 523, 349, 523, 494 };
+  const int d[] = { 120, 120, 120, 120, 120, 120, 120, 120, 120, 120, 120, 120, 120, 120, 120, 120, 120, 120, 120, 120, 120, 120, 120, 120, 120, 120, 120, 120, 120, 120, 120, 240 };
+  playMelodyArr(n, d, 32);
+}
+
+// 6. Doom (E1M1 — At Doom's Gate)
+void playDoomMelody() {
+  const int n[] = { 330, 330, 659, 330, 330, 587, 330, 330, 523, 330, 330, 466, 330, 330, 494, 523, 330, 330, 659, 330, 330, 587, 330, 330, 523, 330, 330, 466 };
+  const int d[] = { 105, 105, 105, 105, 105, 105, 105, 105, 105, 105, 105, 105, 105, 105, 105, 105, 105, 105, 105, 105, 105, 105, 105, 105, 105, 105, 105, 380 };
+  playMelodyArr(n, d, 28);
+}
+
+// 7. The Legend of Zelda (Тема сокровища / колыбельная)
+void playZeldaMelody() {
+  const int n[] = { 494, 587, 440, 0, 392, 440, 494, 587, 440, 0, 494, 587, 880, 784, 587, 523, 494, 440 };
+  const int d[] = { 340, 170, 340, 80, 110, 110, 340, 170, 440, 90, 340, 170, 340, 170, 340, 110, 110, 480 };
+  playMelodyArr(n, d, 18);
+}
+
+// 8. Nokia Tune
 void playNokiaTune() {
   const int n[] = { 1319, 1175, 740, 831, 1109, 988, 587, 659, 988, 880, 554, 659, 880 };
   const int d[] = { 125, 125, 250, 250, 125, 125, 250, 250, 125, 125, 250, 250, 550 };
   playMelodyArr(n, d, 13);
 }
 
-// 10. В траве сидел кузнечик
-void playKuznechik() {
-  const int n[] = { 440, 330, 440, 330, 440, 415, 415, 0, 415, 330, 415, 330, 415, 440, 440, 0, 440, 330, 440, 330, 440, 415, 415, 0, 415, 330, 415, 330, 415, 440, 0, 440, 494, 494, 494, 494, 494, 0, 494, 523, 523, 523, 523, 523, 0, 523, 494, 440, 415, 440 };
-  const int d[] = { 145, 145, 145, 145, 145, 145, 270, 65, 145, 145, 145, 145, 145, 145, 270, 65, 145, 145, 145, 145, 145, 145, 270, 65, 145, 145, 145, 145, 145, 290, 85, 145, 135, 135, 135, 135, 270, 55, 145, 135, 135, 135, 135, 270, 55, 145, 145, 145, 145, 400 };
-  playMelodyArr(n, d, 50);
+// 9. Имперский марш (Звёздные войны)
+void playImperialMarch() {
+  const int n[] = { 440, 440, 440, 349, 523, 440, 349, 523, 440, 0, 659, 659, 659, 698, 523, 415, 349, 523, 440, 0, 880, 440, 440, 880, 831, 784, 740, 698, 740, 0, 466, 622, 587, 554, 523, 494, 523 };
+  const int d[] = { 270, 270, 270, 195, 85, 270, 195, 85, 420, 110, 270, 270, 270, 195, 85, 270, 195, 85, 420, 110, 270, 195, 85, 270, 195, 85, 85, 85, 195, 95, 135, 270, 195, 85, 85, 85, 360 };
+  playMelodyArr(n, d, 37);
+}
+// 10. Гарри Поттер (Тема Хедвиг)
+void playHarryPotter() {
+  const int n[] = { 494, 659, 784, 740, 659, 988, 880, 740, 659, 784, 740, 622, 698, 494, 0, 494, 659, 784, 740, 659, 988, 1175, 1109, 1047, 831, 1047, 988, 932, 622, 740, 659 };
+  const int d[] = { 170, 260, 100, 170, 340, 170, 480, 480, 260, 100, 170, 340, 170, 500, 110, 170, 260, 100, 170, 340, 170, 340, 170, 340, 170, 260, 100, 170, 340, 170, 520 };
+  playMelodyArr(n, d, 31);
 }
 
-// 11. В лесу родилась ёлочка
-void playYolochka() {
-  const int n[] = { 392, 659, 659, 587, 659, 523, 392, 392, 392, 659, 659, 698, 880, 784, 0, 784, 587, 587, 698, 698, 659, 587, 523, 392, 659, 659, 587, 659, 523 };
-  const int d[] = { 170, 320, 170, 170, 170, 320, 170, 240, 170, 320, 170, 170, 170, 440, 90, 170, 320, 170, 170, 170, 170, 170, 320, 170, 320, 170, 170, 170, 480 };
-  playMelodyArr(n, d, 29);
+// 11. Пираты Карибского моря
+void playPiratesMelody() {
+  const int n[] = { 440, 523, 587, 587, 587, 659, 698, 698, 698, 784, 659, 659, 587, 523, 523, 587, 0, 440, 523, 587, 587, 587, 659, 698, 698, 698, 784, 659, 659, 587, 523, 587 };
+  const int d[] = { 110, 110, 220, 220, 110, 110, 220, 220, 110, 110, 220, 220, 110, 110, 110, 300, 80, 110, 110, 220, 220, 110, 110, 220, 220, 110, 110, 220, 220, 110, 110, 380 };
+  playMelodyArr(n, d, 32);
 }
 
-// 12. Главная тема из сериала «Бригада»
-void playBrigadaMelody() {
-  const int n[] = { 440, 523, 659, 880, 831, 659, 587, 659, 0, 440, 523, 659, 988, 880, 784, 659, 0, 587, 698, 880, 1047, 988, 880, 784, 880 };
-  const int d[] = { 170, 170, 170, 420, 170, 170, 170, 460, 110, 170, 170, 170, 420, 170, 170, 460, 110, 170, 170, 170, 380, 170, 170, 170, 540 };
-  playMelodyArr(n, d, 25);
-}
-
-// 13. Катюша
-void playKatyushaMelody() {
-  const int n[] = { 440, 494, 523, 440, 523, 523, 494, 440, 494, 330, 0, 494, 523, 587, 494, 587, 587, 523, 494, 440, 0, 659, 880, 784, 880, 784, 698, 698, 659, 587, 659, 440, 0, 698, 587, 659, 523, 494, 330, 523, 494, 440 };
-  const int d[] = { 250, 125, 250, 125, 125, 125, 125, 125, 250, 250, 65, 250, 125, 250, 125, 125, 125, 125, 125, 360, 75, 250, 250, 250, 125, 125, 125, 125, 125, 250, 250, 250, 65, 250, 125, 250, 125, 125, 125, 125, 125, 440 };
-  playMelodyArr(n, d, 42);
-}
-
-// 14. Миссия невыполнима (Mission: Impossible)
+// 12. Миссия невыполнима (Mission: Impossible)
 void playMissionImpossible() {
   const int n[] = { 784, 0, 784, 0, 932, 1047, 784, 0, 784, 0, 698, 740, 784, 0, 784, 0, 932, 1047, 784, 0, 784, 0, 698, 740, 932, 784, 587, 0, 932, 784, 554, 0, 932, 784, 523, 466, 523 };
   const int d[] = { 165, 45, 165, 45, 145, 145, 165, 45, 165, 45, 145, 145, 165, 45, 165, 45, 145, 145, 165, 45, 165, 45, 145, 145, 115, 115, 350, 65, 115, 115, 350, 65, 115, 115, 330, 125, 350 };
   playMelodyArr(n, d, 37);
 }
 
-// 15. Happy Birthday to You
+// 13. Терминатор 2 (Главная тема)
+void playTerminatorMelody() {
+  const int n[] = { 392, 440, 466, 440, 349, 262, 0, 392, 440, 466, 440, 349, 587, 0, 392, 440, 466, 440, 349, 262, 466, 440, 349, 392 };
+  const int d[] = { 165, 165, 330, 165, 330, 520, 120, 165, 165, 330, 165, 330, 540, 120, 165, 165, 330, 165, 330, 420, 165, 165, 240, 580 };
+  playMelodyArr(n, d, 24);
+}
+
+// 14. Полицейский из Беверли-Хиллз (Axel F)
+void playAxelFMelody() {
+  const int n[] = { 349, 0, 415, 349, 349, 466, 349, 311, 349, 0, 523, 349, 349, 554, 523, 415, 349, 523, 698, 349, 311, 311, 262, 392, 349 };
+  const int d[] = { 210, 60, 180, 115, 105, 180, 140, 140, 210, 60, 180, 115, 105, 180, 140, 140, 140, 140, 140, 105, 140, 105, 140, 140, 440 };
+  playMelodyArr(n, d, 25);
+}
+
+// 15. Охотники за привидениями (Ghostbusters)
+void playGhostbustersMelody() {
+  const int n[] = { 494, 494, 622, 494, 554, 440, 0, 494, 494, 494, 494, 440, 494, 0, 494, 494, 622, 494, 554, 440, 0, 494, 494, 494, 494, 440, 554, 494 };
+  const int d[] = { 120, 120, 220, 220, 220, 320, 140, 120, 120, 120, 120, 220, 340, 140, 120, 120, 220, 220, 220, 320, 140, 120, 120, 120, 120, 180, 180, 420 };
+  playMelodyArr(n, d, 28);
+}
+
+// 16. Розовая пантера (Главная тема)
+void playPinkPantherMelody() {
+  const int n[] = { 311, 330, 0, 370, 392, 0, 311, 330, 0, 370, 392, 0, 523, 494, 0, 330, 392, 0, 494, 466, 0, 440, 392, 330, 294, 330 };
+  const int d[] = { 120, 280, 120, 120, 280, 120, 120, 140, 40, 120, 140, 40, 140, 280, 40, 120, 140, 40, 280, 520, 80, 110, 110, 110, 110, 460 };
+  playMelodyArr(n, d, 26);
+}
+
+// 17. Happy Birthday to You
 void playHappyBirthday() {
   const int n[] = { 523, 523, 587, 523, 698, 659, 0, 523, 523, 587, 523, 784, 698, 0, 523, 523, 1047, 880, 698, 659, 587, 0, 932, 932, 880, 698, 784, 698 };
   const int d[] = { 160, 110, 280, 280, 280, 480, 80, 160, 110, 280, 280, 280, 480, 80, 160, 110, 280, 280, 280, 280, 440, 80, 160, 110, 280, 280, 280, 540 };
   playMelodyArr(n, d, 28);
 }
 
+// 18. В лесу родилась ёлочка
+void playYolochka() {
+  const int n[] = { 392, 659, 659, 587, 659, 523, 392, 392, 392, 659, 659, 698, 880, 784, 0, 784, 587, 587, 698, 698, 659, 587, 523, 392, 659, 659, 587, 659, 523 };
+  const int d[] = { 170, 320, 170, 170, 170, 320, 170, 240, 170, 320, 170, 170, 170, 440, 90, 170, 320, 170, 170, 170, 170, 170, 320, 170, 320, 170, 170, 170, 480 };
+  playMelodyArr(n, d, 29);
+}
+
 void playRandomMelody() {
-  static int melBag[19], melPos = 99, lastMel = -1;
-  if (melPos >= 19) {
-    for (int i = 0; i < 19; i++) melBag[i] = i;
-    for (int i = 18; i > 0; i--) {
+  static int melBag[18], melPos = 99, lastMel = -1;
+  if (melPos >= 18) {
+    for (int i = 0; i < 18; i++) melBag[i] = i;
+    for (int i = 17; i > 0; i--) {
       int j = random(0, i + 1);
       int tmp = melBag[i]; melBag[i] = melBag[j]; melBag[j] = tmp;
     }
     if (melBag[0] == lastMel) {
-      int tmp = melBag[0]; melBag[0] = melBag[18]; melBag[18] = tmp;
+      int tmp = melBag[0]; melBag[0] = melBag[17]; melBag[17] = tmp;
     }
     melPos = 0;
   }
@@ -371,46 +401,46 @@ void playRandomMelody() {
   lastMel = r;
 
   if (r == 0) playBumerMelody();
-  else if (r == 1) playMarioMelody();
-  else if (r == 2) playTetrisMelody();
-  else if (r == 3) playImperialMarch();
-  else if (r == 4) playHarryPotter();
-  else if (r == 5) playPiratesMelody();
-  else if (r == 6) playBatmanMelody();
-  else if (r == 7) playPacmanMelody();
-  else if (r == 8) playNokiaTune();
-  else if (r == 9) playKuznechik();
-  else if (r == 10) playYolochka();
-  else if (r == 11) playBrigadaMelody();
-  else if (r == 12) playKatyushaMelody();
-  else if (r == 13) playMissionImpossible();
-  else if (r == 14) playHappyBirthday();
-  else if (r == 15) playLevelUpMelody();
-  else if (r == 16) playSecretMelody();
-  else if (r == 17) playMusicMelody();
-  else playR2D2Sound();
+  else if (r == 1) playBattleCityMelody();
+  else if (r == 2) playMarioMelody();
+  else if (r == 3) playPacmanMelody();
+  else if (r == 4) playMortalKombatMelody();
+  else if (r == 5) playDoomMelody();
+  else if (r == 6) playZeldaMelody();
+  else if (r == 7) playNokiaTune();
+  else if (r == 8) playImperialMarch();
+  else if (r == 9) playHarryPotter();
+  else if (r == 10) playPiratesMelody();
+  else if (r == 11) playMissionImpossible();
+  else if (r == 12) playTerminatorMelody();
+  else if (r == 13) playAxelFMelody();
+  else if (r == 14) playGhostbustersMelody();
+  else if (r == 15) playPinkPantherMelody();
+  else if (r == 16) playHappyBirthday();
+  else playYolochka();
 }
 // === КОНЕЦ БЛОКА 3 ===
 
 
+
 // =========================================================================
-// БЛОК 4 ИЗ 20: 10 ХАРАКТЕРОВ (100 МОРДОЧЕК) И НАВИГАЦИЯ ПО 21 ЭКРАНУ
+// БЛОК 4 ИЗ 20: 10 ХАРАКТЕРОВ (100 МОРДОЧЕК) И НАВИГАЦИЯ ПО 20 ЭКРАНАМ
 // =========================================================================
 /*
- * ПОРЯДОК ЭКРАНОВ (TOTAL_PAGES = 21):
- *  0: Глаза / Эмоции KotoBot      11: Кубик D6 (3D)
- *  1: Кавайное существо (морфинг) 12: Монетка (3D)
- *  2: Часы и дата                 13: Многогранники D12 / D20
- *  3: Погода (5 подэкранов)      14: Фазы Луны
- *  4: Живые открытки (12 сцен)   15: Солнце и фоточас
- *  5: Тамагочи-Кот KotoBot       16: Системный монитор
- *  6: Курсы валют ЦБ РФ          17: Гадание «Руны / Таро»
- *  7: Календарь                  18: Фокус «Двоичный телепат»
- *  8: Какой сегодня день         19: Фокус «Алхимик чисел»
- *  9: Шутки и анекдоты от ИИ     20: Фокус «Страна и Зверь»
- * 10: Игра «Камень-Ножницы-Бумага»
+ * ПОРЯДОК ЭКРАНОВ (TOTAL_PAGES = 20):
+ *  0: Глаза / Эмоции KotoBot      10: Игра «Камень-Ножницы-Бумага»
+ *  1: Кавайное существо (морфинг) 11: Кубик D6 (3D)
+ *  2: Часы и дата                 12: Монетка (3D)
+ *  3: Погода (5 подэкранов)      13: Многогранники D12 / D20
+ *  4: Живые открытки (12 сцен)   14: Фазы Луны
+ *  5: Тамагочи-Кот KotoBot       15: Солнце и фоточас
+ *  6: Курсы валют ЦБ РФ          16: Системный монитор
+ *  7: Календарь                  17: Гадание «Руны / Таро»
+ *  8: Какой сегодня день         18: Фокус «Двоичный телепат»
+ *  9: Шутки и анекдоты от ИИ     19: Фокус «Алхимик чисел»
  */
-#define TOTAL_PAGES 21
+#define TOTAL_PAGES 20
+
 
 int currentPage = 0, clockSubPage = 0, weatherSubPage = 0, sunSubPage = 0;
 int tapCounter = 0, lastChimeHour = -1;
@@ -865,7 +895,8 @@ void handleConfigOffline() {
   inConfigMode = false;
   isOfflineMode = true;
   WiFi.softAPdisconnect(true);
-  WiFi.mode(WIFI_OFF);
+  WiFi.mode(WIFI_STA);
+  WiFi.setTxPower(WIFI_POWER_8_5dBm);
 }
 
 void startConfigPortal(int netCount) {
@@ -877,11 +908,11 @@ void startConfigPortal(int netCount) {
       scannedNetworksHtml += "<option value='" + htmlEscape(s) + "'>" + htmlEscape(s) + " (" + String(WiFi.RSSI(i)) + " dBm)</option>";
     }
   }
-  WiFi.disconnect(true);
+  WiFi.disconnect(false);
   delay(100);
   WiFi.mode(WIFI_AP);
-  WiFi.setTxPower(WIFI_POWER_8_5dBm);
   WiFi.softAP(CONFIG_AP_SSID, CONFIG_AP_PASS);
+  WiFi.setTxPower(WIFI_POWER_8_5dBm);
 
   server.on("/", handleConfigRoot);
   server.on("/save", HTTP_POST, handleConfigSave);
@@ -894,7 +925,9 @@ void startConfigPortal(int netCount) {
 }
 
 bool smartConnectWiFi(bool silentBackground) {
+  WiFi.persistent(false);
   WiFi.mode(WIFI_STA);
+  WiFi.setAutoReconnect(true);
   WiFi.setSleep(false);
   WiFi.setTxPower(WIFI_POWER_8_5dBm);
 
@@ -909,18 +942,21 @@ bool smartConnectWiFi(bool silentBackground) {
       pushFrame();
     }
     WiFi.begin(wifiSsid.c_str(), wifiPass.c_str());
+    WiFi.setTxPower(WIFI_POWER_8_5dBm);
+
     unsigned long st = millis();
-    unsigned long waitLimit = silentBackground ? 4000UL : 8500UL;
+    unsigned long waitLimit = silentBackground ? 9000UL : 12000UL;
     while (WiFi.status() != WL_CONNECTED && millis() - st < waitLimit) delay(150);
-    if (WiFi.status() == WL_CONNECTED) return true;
-    WiFi.disconnect(true);
+    if (WiFi.status() == WL_CONNECTED) {
+      WiFi.setTxPower(WIFI_POWER_8_5dBm);
+      return true;
+    }
+    WiFi.disconnect(false);
     delay(100);
   }
 
-  // В фоновом режиме не запускаем тяжёлое сканирование всех сетей, чтобы интерфейс не подвисал
   if (silentBackground) {
     isOfflineMode = true;
-    WiFi.mode(WIFI_OFF);
     return false;
   }
 
@@ -936,7 +972,6 @@ bool smartConnectWiFi(bool silentBackground) {
 
   if (n <= 0) {
     isOfflineMode = true;
-    WiFi.mode(WIFI_OFF);
     display.clearDisplay();
     u8g2_for_adafruit_gfx.setCursor(24, 36);
     u8g2_for_adafruit_gfx.print("Офлайн-режим");
@@ -959,17 +994,20 @@ bool smartConnectWiFi(bool silentBackground) {
     tested[bestOpenIdx] = true;
 
     WiFi.begin(WiFi.SSID(bestOpenIdx).c_str());
+    WiFi.setTxPower(WIFI_POWER_8_5dBm);
     unsigned long st = millis();
     while (WiFi.status() != WL_CONNECTED && millis() - st < 7000) delay(200);
 
-    if (WiFi.status() == WL_CONNECTED && hasRealInternetAccess()) return true;
-    WiFi.disconnect(true);
+    if (WiFi.status() == WL_CONNECTED && hasRealInternetAccess()) {
+      WiFi.setTxPower(WIFI_POWER_8_5dBm);
+      return true;
+    }
+    WiFi.disconnect(false);
     delay(150);
   }
 
   if (!wifiSsid.isEmpty()) {
     isOfflineMode = true;
-    WiFi.mode(WIFI_OFF);
     display.clearDisplay();
     u8g2_for_adafruit_gfx.setFont(u8g2_font_6x12_t_cyrillic);
     u8g2_for_adafruit_gfx.setFontMode(1);
@@ -1013,6 +1051,7 @@ void showWebAppAddressScreen() {
   delay(3500);
 }
 // === КОНЕЦ БЛОКА 6 ===
+
 // =========================================================================
 // БЛОК 7 ИЗ 20: ПОГОДА, ВОЗДУХ, МАГНИТНЫЕ БУРИ И КУРСЫ ЦБ РФ (ПО ЗАПРОСУ)
 // =========================================================================
@@ -1573,7 +1612,7 @@ int getNextUniqueThoughtIdx() {
 void fetchAiJoke() {
   stopBuzzerTone();
   lastAiError = "";
-  if (currentPage == 8) {
+  if (currentPage == 9) {
     aiThought = "Подбираю свежий анекдот...";
     display.clearDisplay();
     drawAiJokePage();
@@ -1607,9 +1646,10 @@ void fetchAiJoke() {
     aiThought = getOfflineThoughtByIdx(getNextUniqueThoughtIdx());
   }
   aiResponseShownAt = millis();
-  if (currentPage == 8) playHappySound();
+  if (currentPage == 9) playHappySound();
 }
 // === КОНЕЦ БЛОКА 8Б ===
+
 
 // =========================================================================
 // БЛОК 9 ИЗ 20: ТАМАГОЧИ-КОТ KOTOBOT (ЭКРАН 4 — МОРДОЧКА И МИНИ-ШКАЛЫ)
@@ -2954,72 +2994,7 @@ void drawEmoPage() {
 }
 // === КОНЕЦ БЛОКА 11Б ===
 
-// =========================================================================
-// БЛОК 11В ИЗ 20: ЭКРАН 1 — КАВАЙНОЕ СУЩЕСТВО (МОРФИНГ ДЛЯ ЖЁЛТО-ГОЛУБОГО OLED)
-// =========================================================================
-const int TOTAL_EMOTIONS = 30;
-const FaceParams emotions[TOTAL_EMOTIONS] PROGMEM = {
-  // 0..5: Спокойствие, нежность, дремота и глубокий сон с пузырём (5)
-  { 32, 24, 10, 7, 0.00f, 0.05f,   2, -1,  0.40f, 16, 0.00f, 0.20f,  0.00f, 0 }, // 0: Базовый дружелюбный
-  { 34, 25, 11, 8, 0.00f, 0.14f,   6, -2,  0.65f, 18, 0.00f, 0.50f,  0.04f, 0 }, // 1: Мягкая улыбка
-  { 30, 22,  9, 6, 0.18f, 0.04f,  -5,  1,  0.18f, 14, 0.00f, 0.10f,  0.10f, 3 }, // 2: Задумчивый прищур
-  { 32, 23, 10, 7, 0.08f, 0.10f,   8, -2,  0.30f, 14, 0.00f, 0.25f, -0.08f, 0 }, // 3: Мечтательный взгляд
-  { 32, 18,  8, 5, 0.46f, 0.16f,   8,  2,  0.08f, 12, 0.00f, 0.00f,  0.00f, 7 }, // 4: Сонливость
-  { 34, 15,  7, 0, 0.84f, 0.22f,  10,  3,  0.05f, 12, 0.35f, 0.10f,  0.02f, 7 }, // 5: Глубокий сон с пузырём и храпом zZ
-
-  // 6..11: Радость, восторг, влюблённость, смех со слезами (9)
-  { 34, 24, 11, 8, 0.00f, 0.34f,   5, -2,  0.88f, 20, 0.05f, 0.75f,  0.00f, 1 }, // 6: Тёплая радость
-  { 36, 18,  9, 6, 0.12f, 0.56f,   6, -2,  0.96f, 22, 0.25f, 0.90f,  0.04f, 1 }, // 7: Счастливый прищур
-  { 38, 26, 12, 9, 0.00f, 0.20f,   9, -3,  1.00f, 24, 0.55f, 0.95f,  0.00f, 2 }, // 8: Сияющий восторг
-  { 36, 15,  7, 0, 0.18f, 0.78f,   7, -2,  1.00f, 24, 0.65f, 1.00f,  0.00f, 1 }, // 9: Смех до слёз (^ ^)
-  { 34, 25, 11, 8, 0.04f, 0.28f,   9, -2,  0.78f, 18, 0.00f, 1.00f,  0.03f, 1 }, // 10: Нежное умиление
-  { 36, 26, 12, 9, 0.00f, 0.22f,  10, -3,  0.92f, 22, 0.20f, 1.00f,  0.00f, 2 }, // 11: Влюблённость
-
-  // 12..17: Любопытство, хитрость и удивление (2 тапа)
-  { 35, 25, 11, 7, 0.00f, 0.00f,  11, -3,  0.12f, 12, 0.20f, 0.15f,  0.22f, 3 }, // 12: Асимметричное любопытство
-  { 38, 27, 13, 5, 0.00f, 0.00f,  14, -4, -0.08f, 12, 0.65f, 0.25f,  0.00f, 4 }, // 13: Удивление «О!»
-  { 39, 28, 13, 4, 0.00f, 0.00f,  16, -4, -0.26f, 14, 0.85f, 0.00f,  0.04f, 4 }, // 14: Шок и широко раскрытые глаза
-  { 34, 24, 10, 7, 0.08f, 0.12f,  -8, -1,  0.35f, 16, 0.00f, 0.10f, -0.20f, 3 }, // 15: Хитрый прищур с ухмылкой
-  { 36, 26, 12, 8, 0.00f, 0.16f,  10, -3,  0.84f, 20, 0.40f, 0.60f,  0.06f, 2 }, // 16: Озарение «Эврика!»
-  { 32, 23, 10, 6, 0.12f, 0.08f,  14, -2, -0.18f, 14, 0.28f, 0.40f, -0.22f, 3 }, // 17: Озадаченность
-
-  // 18..22: Грусть, плач ручьём (19) и зевок
-  { 30, 22,  9, 7, 0.22f, 0.08f,  17,  1, -0.52f, 16, 0.00f, 0.00f,  0.00f, 5 }, // 18: Печаль
-  { 32, 16,  7, 0, 0.24f, 0.65f,  22,  2, -0.78f, 18, 0.45f, 0.40f,  0.00f, 5 }, // 19: Плач ручьём (слёзы из глаз)
-  { 32, 23, 10, 7, 0.24f, 0.10f,  18,  2, -0.60f, 14, 0.00f, 0.00f, -0.04f, 5 }, // 20: Вздох сожаления
-  { 34, 18,  8, 5, 0.60f, 0.20f,  12,  2,  0.00f, 16, 0.95f, 0.25f,  0.03f, 7 }, // 21: Широкий сонный зевок
-  { 36, 25, 11, 9, 0.16f, 0.14f,  22,  1, -0.54f, 14, 0.10f, 0.55f,  0.00f, 5 }, // 22: Щенячьи глазки
-
-  // 23..27: Недовольство, дерзость и озорство (3 тапа)
-  { 34, 15,  6, 5, 0.42f, 0.30f, -16,  2, -0.22f, 16, 0.00f, 0.00f,  0.10f, 6 }, // 23: Подозрительный прищур
-  { 32, 22,  9, 6, 0.18f, 0.12f, -12,  0,  0.14f, 16, 0.00f, 0.00f,  0.24f, 3 }, // 24: Скептическая бровь
-  { 32, 19,  8, 5, 0.32f, 0.20f, -20,  2, -0.56f, 18, 0.00f, 0.00f,  0.00f, 6 }, // 25: Ворчливое недовольство
-  { 34, 18,  8, 5, 0.40f, 0.26f, -25,  3, -0.75f, 18, 0.22f, 0.00f,  0.04f, 6 }, // 26: Сердитый рык
-  { 34, 22,  9, 7, 0.16f, 0.26f, -14,  1,  0.72f, 20, 0.00f, 0.40f, -0.20f, 1 }, // 27: Озорная ухмылка
-
-  // 28..29: Косые глаза в кучку и безумные глаза разного размера
-  { 34, 24, 10, 6, 0.00f, 0.12f,  10, -1,  0.65f, 18, 0.20f, 0.85f,  0.06f, 3 }, // 28: Косые глаза в кучку
-  { 35, 25, 11, 4, 0.00f, 0.00f,  14, -3,  0.55f, 20, 0.45f, 0.40f,  0.30f, 2 }  // 29: Безумные глаза разного размера
-};
-
-FaceParams curFace, startFace, targetFace;
-int curEmotionIdx = 0;
-bool kawaiiFaceInit = false;
-float morphProgress = 1.0f;
-unsigned long morphStartTime = 0;
-unsigned long morphDurationMs = 1500UL;
-unsigned long nextKawaiiEmotionTime = 0;
-
-float kLookX = 0.0f, kLookY = 0.0f, kTargetLookX = 0.0f, kTargetLookY = 0.0f;
-unsigned long kNextLookTime = 0;
-float kBlinkVal = 0.0f;
-bool kIsBlinking = false, kBlinkClosing = true;
-unsigned long kNextBlinkTime = 0;
-
-float kSleepAmt = 0.0f, kLaughTearAmt = 0.0f, kCryAmt = 0.0f, kCrossAmt = 0.0f, kCrazyAmt = 0.0f;
-
-int kEmotionBag[TOTAL_EMOTIONS], kEmotionBagPos = 99, kLastEmotion = -1;
-
+ 
 FaceParams readEmotionProgmem(int idx) {
   FaceParams p;
   memcpy_P(&p, &emotions[constrain(idx, 0, TOTAL_EMOTIONS - 1)], sizeof(FaceParams));
@@ -3028,9 +3003,9 @@ FaceParams readEmotionProgmem(int idx) {
 
 int getNextKawaiiEmotion(bool nightOnly) {
   if (nightOnly) {
-    const int nightPool[4] = { 0, 3, 4, 5 };
-    int pick = nightPool[random(0, 4)];
-    if (pick == kLastEmotion) pick = nightPool[(random(1, 4)) % 4];
+    const int nightPool[5] = { 0, 3, 4, 5, 31 };
+    int pick = nightPool[random(0, 5)];
+    if (pick == kLastEmotion) pick = nightPool[(random(1, 5)) % 5];
     kLastEmotion = pick;
     return pick;
   }
@@ -3072,19 +3047,21 @@ void setNextEmotion(int idx, bool withVoice, unsigned long durationMs) {
   startFace = curFace;
   targetFace = readEmotionProgmem(curEmotionIdx);
   morphStartTime = millis();
-  morphDurationMs = max(500UL, durationMs);
+  morphDurationMs = max(450UL, durationMs);
   morphProgress = 0.0f;
-  nextKawaiiEmotionTime = millis() + random(10000, 15000);
+  nextKawaiiEmotionTime = millis() + random(4500, 7500);
   if (withVoice) playKawaiiVoiceGroup(targetFace.voiceGrp);
 }
+
 float kSmoothstep(float t) { t = constrain(t, 0.0f, 1.0f); return t * t * (3.0f - 2.0f * t); }
 float kLerp(float a, float b, float t) { return a + (b - a) * t; }
 
 void drawKawaiiOledEye(int cx, int cy, float w, float h, float r, float pupilR,
                        float topLid, float botLid, float browAng, float browOff,
                        bool isLeft, int browStyle, float scaleMul, float extraPX, float extraPY) {
+  unsigned long now = millis();
   int iw = (int)(w * scaleMul);
-  int ih = (int)max(4.0f, (h * scaleMul) * (1.0f - kBlinkVal * 0.90f));
+  int ih = (int)max(4.0f, (h * scaleMul) * (1.0f - kBlinkVal * 0.92f));
   int ir = min((int)(r * scaleMul), min(iw / 2, ih / 2));
 
   int x0 = cx - iw / 2;
@@ -3095,15 +3072,17 @@ void drawKawaiiOledEye(int cx, int cy, float w, float h, float r, float pupilR,
   if (pupilR > 1.8f && ih > 10) {
     int maxOffX = max(2, iw / 2 - (int)(pupilR * scaleMul) - 2);
     int maxOffY = max(2, ih / 2 - (int)(pupilR * scaleMul) - 2);
-    int px = cx + constrain((int)(kLookX * 0.85f + extraPX), -maxOffX, maxOffX);
-    int py = cy + constrain((int)(kLookY * 0.85f + extraPY), -maxOffY, maxOffY);
-    int pr = (int)min(pupilR * scaleMul, (float)(min(iw, ih) / 2 - 2));
+    int px = cx + constrain((int)(kLookX * 0.95f + extraPX), -maxOffX, maxOffX);
+    int py = cy + constrain((int)(kLookY * 0.95f + extraPY), -maxOffY, maxOffY);
+    float pulseP = 1.0f + sinf(now / 420.0f) * 0.08f;
+    int pr = (int)min(pupilR * scaleMul * pulseP, (float)(min(iw, ih) / 2 - 2));
 
     display.fillCircle(px, py, pr, C_BG);
     int b1 = max(2, pr / 3);
-    display.fillCircle(px - pr / 3 - 1, py - pr / 3 - 1, b1, C_WHITE);
+    int glintShift = (int)(sinf(now / 360.0f) * 1.2f);
+    display.fillCircle(px - pr / 3 - 1 + glintShift, py - pr / 3 - 1, b1, C_WHITE);
     if (pr >= 6) {
-      display.fillCircle(px + pr / 3 + 1, py + pr / 3 + 1, 1, C_WHITE);
+      display.fillCircle(px + pr / 3 + 1, py + pr / 3 + 1 - glintShift, 1, C_WHITE);
     }
   }
 
@@ -3131,8 +3110,8 @@ void drawKawaiiOledEye(int cx, int cy, float w, float h, float r, float pupilR,
     }
   }
 
-  // БРОВИ СТРОГО В ЖЁЛТОЙ ВЕРХНЕЙ ЗОНЕ (Y = 3..14)
-  int by = constrain(8 + (int)browOff, 4, 12);
+  int browBob = (int)(sinf(now / 480.0f + (isLeft ? 0.0f : 0.6f)) * 1.2f) + (int)(kLookY * 0.25f);
+  int by = constrain(8 + (int)browOff + browBob, 3, 12);
   int bxStart = x0 + 2;
   int bxEnd   = x0 + iw - 2;
   int bw      = bxEnd - bxStart;
@@ -3169,13 +3148,22 @@ void drawKawaiiMorphPage() {
     curFace = readEmotionProgmem(0);
     startFace = curFace;
     targetFace = curFace;
-    nextKawaiiEmotionTime = now + 11000UL;
+    nextKawaiiEmotionTime = now + 4500UL;
     kawaiiFaceInit = true;
   }
 
-  if (now > nextKawaiiEmotionTime) {
-    setNextEmotion(getNextKawaiiEmotion(isSilentNightTime()), false, 1500UL);
-    nextKawaiiEmotionTime = now + random(10000, 15000);
+  extern uint16_t sqCurrentFreq;
+  extern bool sqIsLongMelody;
+  bool isSinging = (sqIsLongMelody && sqCurrentFreq > 0);
+  float targetSing = 0.0f;
+  if (isSinging) {
+    targetSing = constrain(0.35f + ((float)sqCurrentFreq - 300.0f) / 1100.0f, 0.35f, 1.0f);
+  }
+  kSingMouth += (targetSing - kSingMouth) * 0.38f;
+
+  if (!sqIsLongMelody && now > nextKawaiiEmotionTime) {
+    setNextEmotion(getNextKawaiiEmotion(isSilentNightTime()), false, 950UL);
+    nextKawaiiEmotionTime = now + random(4500, 7500);
   }
 
   if (morphProgress < 1.0f) {
@@ -3202,49 +3190,71 @@ void drawKawaiiMorphPage() {
     }
   }
 
-  kSleepAmt     += (((curEmotionIdx == 5)  ? 1.0f : 0.0f) - kSleepAmt)     * 0.09f;
-  kLaughTearAmt += (((curEmotionIdx == 9)  ? 1.0f : 0.0f) - kLaughTearAmt) * 0.10f;
-  kCryAmt       += (((curEmotionIdx == 19) ? 1.0f : 0.0f) - kCryAmt)       * 0.10f;
-  kCrossAmt     += (((curEmotionIdx == 28) ? 1.0f : 0.0f) - kCrossAmt)     * 0.10f;
-  kCrazyAmt     += (((curEmotionIdx == 29) ? 1.0f : 0.0f) - kCrazyAmt)     * 0.10f;
+  kSleepAmt     += (((curEmotionIdx == 5)  ? 1.0f : 0.0f) - kSleepAmt)     * 0.12f;
+  kLaughTearAmt += (((curEmotionIdx == 9)  ? 1.0f : 0.0f) - kLaughTearAmt) * 0.12f;
+  kCryAmt       += (((curEmotionIdx == 19) ? 1.0f : 0.0f) - kCryAmt)       * 0.12f;
+  kCrossAmt     += (((curEmotionIdx == 28) ? 1.0f : 0.0f) - kCrossAmt)     * 0.12f;
+  kCrazyAmt     += (((curEmotionIdx == 29) ? 1.0f : 0.0f) - kCrazyAmt)     * 0.12f;
+  kSickAmt      += (((curEmotionIdx == 30) ? 1.0f : 0.0f) - kSickAmt)      * 0.12f;
+  kBoredAmt     += (((curEmotionIdx == 31) ? 1.0f : 0.0f) - kBoredAmt)     * 0.12f;
+  kGreedAmt     += (((curEmotionIdx == 32) ? 1.0f : 0.0f) - kGreedAmt)     * 0.12f;
+  kSneezeAmt    += (((curEmotionIdx == 33) ? 1.0f : 0.0f) - kSneezeAmt)    * 0.14f;
+  kTongueAmt    += (((curEmotionIdx == 34) ? 1.0f : 0.0f) - kTongueAmt)    * 0.14f;
+  kDuckAmt      += (((curEmotionIdx == 35) ? 1.0f : 0.0f) - kDuckAmt)      * 0.14f;
 
-  float breathSpeed = (kSleepAmt > 0.3f) ? 650.0f : 1200.0f;
-  float breathY = sinf(now / breathSpeed) * (1.2f + kSleepAmt * 1.0f);
+  float breathSpeed = sqIsLongMelody ? 220.0f : ((kSleepAmt > 0.3f) ? 550.0f : 650.0f);
+  float breathY = sinf(now / breathSpeed) * (2.2f + kSleepAmt * 1.2f + (sqIsLongMelody ? 1.2f : 0.0f));
+  float headSwayX = sinf(now / 1100.0f) * (2.5f * (1.0f - kSleepAmt)) + kLookX * 0.35f;
+  int sickShakeX = (kSickAmt > 0.35f) ? (((now / 90) % 2 == 0) ? -1 : 1) : 0;
 
   if (now > kNextLookTime) {
-    kTargetLookX = random(-6, 7);
-    kTargetLookY = random(-4, 5);
-    kNextLookTime = now + random(2400, 5200);
+    if (kBoredAmt > 0.4f) {
+      kTargetLookX = (random(0, 2) == 0) ? -8.0f : 8.0f;
+      kTargetLookY = -3.0f;
+    } else {
+      kTargetLookX = random(-10, 11);
+      kTargetLookY = random(-6, 7);
+    }
+    kNextLookTime = now + random(1100, 2400);
   }
-  kLookX += (kTargetLookX - kLookX) * 0.10f;
-  kLookY += (kTargetLookY - kLookY) * 0.10f;
+  kLookX += (kTargetLookX - kLookX) * 0.18f;
+  kLookY += (kTargetLookY - kLookY) * 0.18f;
 
   if (!kIsBlinking && kSleepAmt < 0.4f && now > kNextBlinkTime) {
     kIsBlinking = true;
     kBlinkClosing = true;
+    kBlinkRepeats = (random(0, 4) == 0) ? 1 : 0;
   }
   if (kIsBlinking) {
     if (kBlinkClosing) {
-      kBlinkVal += 0.24f;
+      kBlinkVal += 0.28f;
       if (kBlinkVal >= 1.0f) { kBlinkVal = 1.0f; kBlinkClosing = false; }
     } else {
-      kBlinkVal -= 0.20f;
+      kBlinkVal -= 0.24f;
       if (kBlinkVal <= 0.0f) {
         kBlinkVal = 0.0f;
-        kIsBlinking = false;
-        kNextBlinkTime = now + random(3000, 6500);
+        if (kBlinkRepeats > 0) {
+          kBlinkRepeats--;
+          kBlinkClosing = true;
+        } else {
+          kIsBlinking = false;
+          kNextBlinkTime = now + random(1600, 3400);
+        }
       }
     }
   }
-
   int browStyle = 0;
   uint8_t vg = targetFace.voiceGrp;
-  if (vg == 1 || vg == 2)      browStyle = 1;
+  if (sqIsLongMelody)          browStyle = 1;
+  else if (vg == 1 || vg == 2) browStyle = 1;
   else if (vg == 3 || vg == 4) browStyle = 2;
   else if (vg == 5 || vg == 7) browStyle = 3;
   else if (vg == 6)            browStyle = 4;
 
   int eyeY = 33 + (int)breathY;
+  int leftEyeX  = 32 + (int)headSwayX + sickShakeX;
+  int rightEyeX = 96 + (int)headSwayX + sickShakeX;
+
   float leftH  = curFace.eyeH * (1.0f + curFace.asym);
   float rightH = curFace.eyeH * (1.0f - curFace.asym);
 
@@ -3255,27 +3265,67 @@ void drawKawaiiMorphPage() {
   float leftPY  =  kCrossAmt * sinf(now / 230.0f) * 3.0f + kCrazyAmt * cosf(now / 130.0f) * 4.0f;
   float rightPY = -kCrossAmt * sinf(now / 230.0f) * 3.0f - kCrazyAmt * sinf(now / 160.0f) * 4.0f;
 
-  drawKawaiiOledEye(32, eyeY, curFace.eyeW, leftH,  curFace.eyeR, curFace.pupilR,
-                    curFace.topLid, curFace.botLid, curFace.browAngle, curFace.browOffset,
-                    true, browStyle, leftScale, leftPX, leftPY);
-  drawKawaiiOledEye(96, eyeY, curFace.eyeW, rightH, curFace.eyeR, curFace.pupilR,
+  if (kTongueAmt > 0.45f) {
+    for (int t = 0; t < 3; t++) {
+      display.drawLine(leftEyeX - 14, eyeY - 7 + t, leftEyeX + 10, eyeY + t, C_WHITE);
+      display.drawLine(leftEyeX + 10, eyeY + t, leftEyeX - 14, eyeY + 7 + t, C_WHITE);
+    }
+  } else {
+    drawKawaiiOledEye(leftEyeX, eyeY, curFace.eyeW, leftH, curFace.eyeR, curFace.pupilR,
+                      curFace.topLid, curFace.botLid, curFace.browAngle, curFace.browOffset,
+                      true, browStyle, leftScale, leftPX, leftPY);
+  }
+
+  drawKawaiiOledEye(rightEyeX, eyeY, curFace.eyeW, rightH, curFace.eyeR, curFace.pupilR,
                     curFace.topLid, curFace.botLid, curFace.browAngle, curFace.browOffset,
                     false, browStyle, rightScale, rightPX, rightPY);
 
-  // Кавайный румянец-штрихи по краям
-  if (curFace.blush > 0.35f) {
-    for (int s = 0; s < 3; s++) {
-      display.drawLine(6 + s * 4, 50, 9 + s * 4, 47, C_WHITE);
-      display.drawLine(112 + s * 4, 50, 115 + s * 4, 47, C_WHITE);
+  if (kGreedAmt > 0.35f) {
+    int hop = abs((int)(sinf(now / 150.0f) * 2.0f));
+    for (int i = 0; i < 2; i++) {
+      int gx = (i == 0) ? leftEyeX : rightEyeX;
+      int gy = eyeY - hop;
+      display.drawFastVLine(gx, gy - 7, 15, C_BG);
+      display.drawFastHLine(gx - 3, gy - 5, 7, C_BG);
+      display.drawFastVLine(gx - 3, gy - 5, 5, C_BG);
+      display.drawFastHLine(gx - 3, gy, 7, C_BG);
+      display.drawFastVLine(gx + 3, gy, 5, C_BG);
+      display.drawFastHLine(gx - 3, gy + 5, 7, C_BG);
     }
   }
 
-  // Слёзы при плаче (kCryAmt) и брызги смеха (kLaughTearAmt)
+  if (kSickAmt > 0.35f) {
+    int puff = (int)(sinf(now / 210.0f) * 2.0f);
+    display.drawCircle(11 + (int)headSwayX + sickShakeX, 49, 5 + puff, C_WHITE);
+    display.drawCircle(117 + (int)headSwayX + sickShakeX, 49, 5 - puff, C_WHITE);
+    int sp = (now / 180) % 4;
+    display.drawPixel(58 + sp, 6, C_WHITE);
+    display.drawPixel(68 - sp, 8, C_WHITE);
+    display.drawPixel(63, 4 + (sp % 2), C_WHITE);
+  }
+
+  if (kSneezeAmt > 0.35f) {
+    int sp = (now / 90) % 10;
+    display.fillCircle(44 - sp, 52 + sp / 3, 1, C_WHITE);
+    display.fillCircle(84 + sp, 52 + sp / 3, 1, C_WHITE);
+    display.drawPixel(48 - sp, 47, C_WHITE);
+    display.drawPixel(80 + sp, 47, C_WHITE);
+  }
+
+  if (curFace.blush > 0.35f && kSickAmt < 0.35f) {
+    int blushShift = (int)(headSwayX * 0.8f);
+    int blushY = 50 + (int)(breathY * 0.4f);
+    for (int s = 0; s < 3; s++) {
+      display.drawLine(6 + s * 4 + blushShift, blushY, 9 + s * 4 + blushShift, blushY - 3, C_WHITE);
+      display.drawLine(112 + s * 4 + blushShift, blushY, 115 + s * 4 + blushShift, blushY - 3, C_WHITE);
+    }
+  }
+
   if (kCryAmt > 0.25f) {
     int dropOff = (now / 95) % 8;
     for (int y = 40 + dropOff; y < 61; y += 8) {
-      display.fillRect(22, y, 2, 4, C_WHITE);
-      display.fillRect(104, y, 2, 4, C_WHITE);
+      display.fillRect(leftEyeX - 10, y, 2, 4, C_WHITE);
+      display.fillRect(rightEyeX + 8, y, 2, 4, C_WHITE);
     }
   }
   if (kLaughTearAmt > 0.25f) {
@@ -3284,29 +3334,63 @@ void drawKawaiiMorphPage() {
     display.fillCircle(118 + sp, 36 + sp / 2, 1, C_WHITE);
   }
 
-  // Плавный ротик (приоткрывается при храпе и смехе)
-  int mx = 64 + (int)(kLookX * 0.4f * (1.0f - kSleepAmt));
-  int my = 55 + (int)(breathY * 0.5f);
-  int mw = (int)curFace.mouthWidth;
+  int mx = 64 + (int)headSwayX + sickShakeX + (int)(kLookX * 0.35f * (1.0f - kSleepAmt));
+  int my = 55 + (int)(breathY * 0.6f);
+  int mw = (int)(curFace.mouthWidth + sinf(now / 520.0f) * 1.5f);
   int curve = (int)(curFace.mouthCurve * 5.0f);
-  float snoreOpen = kSleepAmt * (0.35f + 0.35f * sinf(now / 650.0f));
-  int openH = (int)(max(curFace.mouthOpen, snoreOpen) * 9.0f);
+  float snoreOpen = kSleepAmt * (0.35f + 0.35f * sinf(now / 550.0f));
+  float idleMurmur = (kSleepAmt < 0.2f && curFace.mouthOpen < 0.1f) ? max(0.0f, sinf(now / 380.0f) * 0.18f) : 0.0f;
+  float effectiveOpen = max(curFace.mouthOpen, max(snoreOpen, max(kSingMouth, idleMurmur)));
+  int openH = (int)(effectiveOpen * 10.0f);
 
-  if (openH > 2) {
+  if (kDuckAmt > 0.45f && kSingMouth < 0.2f) {
+    display.drawCircle(mx, my - 3, 3, C_WHITE);
+    display.drawCircle(mx, my + 2, 3, C_WHITE);
+    display.fillRect(mx - 4, my - 6, 4, 12, C_BG);
+    int hx = mx + 10 + ((now / 110) % 16);
+    int hy = my - 2 - (int)(sinf(now / 180.0f) * 2.0f);
+    display.fillCircle(hx - 1, hy, 1, C_WHITE);
+    display.fillCircle(hx + 1, hy, 1, C_WHITE);
+    display.drawPixel(hx, hy + 1, C_WHITE);
+  } else if (kTongueAmt > 0.45f && kSingMouth < 0.2f) {
+    int wag = (int)(sinf(now / 160.0f) * 2.5f);
+    display.drawFastHLine(mx - 10, my - 3, 20, C_WHITE);
+    display.fillRoundRect(mx - 5 + wag, my - 3, 10, 10, 4, C_WHITE);
+    display.drawFastVLine(mx + wag, my - 1, 5, C_BG);
+  } else if (openH > 2) {
     int rw = max(8, (mw * 2) / 3);
+    if (kSingMouth > 0.25f) {
+      rw = 8 + (int)(kSingMouth * 8.0f);
+    }
     display.drawRoundRect(mx - rw / 2, my - openH / 2, rw, openH, openH / 2, C_WHITE);
   } else {
     for (int dx = -mw / 2; dx <= mw / 2; dx++) {
       float norm = (float)dx / (float)max(1, mw / 2);
       float wShape = (curFace.mouthCurve > 0.35f) ? (1.0f - fabsf(norm)) * fabsf(norm) * 2.4f : (1.0f - norm * norm);
       int dy = (int)(wShape * curve);
+      if (kSickAmt > 0.35f) {
+        dy += (int)(sinf(norm * 6.0f + now / 120.0f) * 2.0f);
+      }
       display.fillRect(mx + dx, my + dy, 1, 2, C_WHITE);
     }
   }
 
-  // Пузырь из носа и храп «z Z» в верхней жёлтой полосе при сне (kSleepAmt)
-  if (kSleepAmt > 0.15f) {
-    float bCycle = 0.5f + 0.5f * sinf(now / 650.0f);
+  if (sqIsLongMelody) {
+    int nStep = (now / 140) % 8;
+    int nx1 = 58 + (int)(sinf(now / 220.0f) * 3.0f);
+    int ny1 = 11 - nStep;
+    display.fillCircle(nx1, ny1, 2, C_WHITE);
+    display.drawFastVLine(nx1 + 2, ny1 - 5, 5, C_WHITE);
+    display.drawLine(nx1 + 2, ny1 - 5, nx1 + 4, ny1 - 3, C_WHITE);
+
+    int nx2 = 70 - (int)(cosf(now / 250.0f) * 3.0f);
+    int ny2 = 11 - ((nStep + 4) % 8);
+    display.fillCircle(nx2, ny2, 1, C_WHITE);
+    display.drawFastVLine(nx2 + 1, ny2 - 4, 4, C_WHITE);
+  }
+
+  if (kSleepAmt > 0.15f && !sqIsLongMelody) {
+    float bCycle = 0.5f + 0.5f * sinf(now / 550.0f);
     int bubR = (int)(kSleepAmt * (4.0f + bCycle * 6.0f));
     if (bubR >= 2) {
       int bx = mx + 5 + bubR / 2;
@@ -3324,6 +3408,8 @@ void drawKawaiiMorphPage() {
   }
 }
 // === КОНЕЦ БЛОКА 11В ===
+
+
 
 // =========================================================================
 // БЛОК 12А ИЗ 20: ЧАСЫ И МИРОВОЕ ВРЕМЯ (ЭКРАН 1, OLED 128x64)
@@ -4549,7 +4635,7 @@ void drawTodayInfoPage() {
 // === КОНЕЦ БЛОКА 15Б ===
 
 // =========================================================================
-// БЛОК 16 ИЗ 20: ШУТКИ И АНЕКДОТЫ ИИ (ЭКРАН 8) И К-Н-Б (ЭКРАН 9)
+// БЛОК 16 ИЗ 20: ШУТКИ И АНЕКДОТЫ ИИ (ЭКРАН 9) И К-Н-Б (ЭКРАН 10)
 // =========================================================================
 int aiScrollX = 128;
 int cachedScrollWidth = 120;
@@ -4604,7 +4690,7 @@ bool rpsSpinning = false;
 unsigned long rpsSpinStart = 0;
 
 void startRpsGame() {
-  currentPage = 9;
+  currentPage = 10;
   rpsSpinning = true;
   rpsSpinStart = millis();
   int nextRps = random(0, 3);
@@ -4652,11 +4738,12 @@ void drawRpsPage() {
   u8g2_for_adafruit_gfx.print("1 тап: играть ещё");
 }
 // === КОНЕЦ БЛОКА 16 ===
+
 // =========================================================================
-// БЛОК 17 ИЗ 20: 3D-КУБИК D6 (ЭКРАН 10), МОНЕТКА (11) И D12/D20 (12)
+// БЛОК 17 ИЗ 20: 3D-КУБИК D6 (ЭКРАН 11), МОНЕТКА (12) И D12/D20 (13)
 // =========================================================================
 int diceD6Val = 6; bool diceD6Spin = false; unsigned long diceD6Start = 0;
-void rollDiceD6() { currentPage = 10; diceD6Spin = true; diceD6Start = millis(); diceD6Val = random(1, 7); lastUserInteraction = millis(); }
+void rollDiceD6() { currentPage = 11; diceD6Spin = true; diceD6Start = millis(); diceD6Val = random(1, 7); lastUserInteraction = millis(); }
 
 void drawDiceD6Page() {
   unsigned long now = millis();
@@ -4720,7 +4807,7 @@ void drawDiceD6Page() {
 }
 
 int coinVal = 0; bool coinSpin = false; unsigned long coinStart = 0;
-void flipCoin() { currentPage = 11; coinSpin = true; coinStart = millis(); coinVal = random(0, 2); lastUserInteraction = millis(); }
+void flipCoin() { currentPage = 12; coinSpin = true; coinStart = millis(); coinVal = random(0, 2); lastUserInteraction = millis(); }
 
 void drawCoinPage() {
   unsigned long now = millis();
@@ -4776,7 +4863,7 @@ void drawCoinPage() {
 
 bool isDiceD20 = false; int dicePolyVal = 20; bool dicePolySpin = false; unsigned long dicePolyStart = 0;
 void rollDicePoly(bool toggleType) {
-  currentPage = 12;
+  currentPage = 13;
   if (toggleType) isDiceD20 = !isDiceD20;
   dicePolySpin = true; dicePolyStart = millis();
   dicePolyVal = isDiceD20 ? random(1, 21) : random(1, 13);
@@ -4846,6 +4933,7 @@ void drawDicePolyPage() {
   u8g2_for_adafruit_gfx.print("1:Бросок  2:D12/D20");
 }
 // === КОНЕЦ БЛОКА 17 ===
+
 // =========================================================================
 // БЛОК 18 (ЧАСТЬ 1) ИЗ 20: ЛУНА (ЭКРАН 13) И РАСЧЁТ СОЛНЦА
 // =========================================================================
@@ -5452,9 +5540,8 @@ void drawBinaryTelepathPage() {
   }
 }
 // =========================================================================
-// БЛОК 18Б (ЧАСТЬ 2) ИЗ 20: ФОКУСЫ — АЛХИМИК (18) И СТРАНА/ЗВЕРЬ (19)
+// БЛОК 18Б (ЧАСТЬ 2) ИЗ 20: ФОКУС — АЛХИМИК ЧИСЕЛ (19)
 // =========================================================================
-// --- ЭКРАН 18: АЛХИМИК ЧИСЕЛ (ДИНАМИЧЕСКИЙ ФОКУС-РАСЧЁТ) ---
 int alchStep = 0; // 0..5: шаги расчёта, 6: ответ
 int alchK = 5;    // случайное число от 3 до 11 (итог всегда alchK - 2)
 
@@ -5523,133 +5610,8 @@ void drawAlchemistPage() {
     u8g2_for_adafruit_gfx.print("1 тап: ещё раз");
   }
 }
-
-// --- ЭКРАН 19: ТЕЛЕПАТ «СТРАНА И ЗВЕРЬ» (8 СЦЕНАРИЕВ БЕЗ ПОВТОРОВ) ---
-struct CountryAnimalScenario {
-  int targetNum;
-  const char* letterHint;
-  const char* countryStep;
-  const char* animalStep;
-  const char* resAnimal;
-  const char* resCountry;
-};
-
-const CountryAnimalScenario caScenarios[8] = {
-  { 1,  "1-я буква (А)",      "Загадай страну на А", "6-я буква страны (К)", "КРОКОДИЛ", "В АМЕРИКЕ!" },
-  { 12, "Буква №12 (К)",      "Загадай страну на К", "3-я буква страны (Т)", "ТИГР",     "В КИТАЕ!" },
-  { 18, "Буква №18 (Р)",      "Загадай страну на Р", "2-я буква страны (О)", "ОБЕЗЬЯНА", "В РОССИИ!" },
-  { 33, "Последняя буква (Я)","Загадай страну на Я", "2-я буква страны (П)", "ПАНДА",    "В ЯПОНИИ!" },
-  { 22, "Буква №22 (Ф)",      "Загадай страну на Ф", "2-я буква страны (Р)", "РЫСЬ",     "ВО ФРАНЦИИ!" },
-  { 4,  "4-я буква (Г)",      "Загадай страну на Г", "3-я буква страны (Р)", "РЫСЬ",     "В ГЕРМАНИИ!" },
-  { 5,  "5-я буква (Д)",      "Загадай страну на Д", "3-я буква страны (Н)", "НОСОРОГ",  "В ДАНИИ!" },
-  { 10, "Буква №10 (И)",      "Загадай страну на И", "2-я буква страны (Т)", "ТИГР",     "В ИТАЛИИ!" }
-};
-
-int caStep = 0; // 0..6: шаги фокуса, 7: ответ
-int caIdx = 0;
-int caLastIdx = -1;
-int caBag[8], caBagPos = 99;
-
-void initCountryAnimalGame() {
-  caStep = 0;
-  if (caBagPos >= 8) {
-    for (int i = 0; i < 8; i++) caBag[i] = i;
-    for (int i = 7; i > 0; i--) {
-      int j = random(0, i + 1);
-      int tmp = caBag[i]; caBag[i] = caBag[j]; caBag[j] = tmp;
-    }
-    if (caBag[0] == caLastIdx) {
-      int tmp = caBag[0]; caBag[0] = caBag[7]; caBag[7] = tmp;
-    }
-    caBagPos = 0;
-  }
-  caIdx = caBag[caBagPos++];
-  caLastIdx = caIdx;
-}
-
-void drawCountryAnimalPage() {
-  const CountryAnimalScenario& sc = caScenarios[caIdx];
-  display.fillRect(0, 0, 128, 11, C_WHITE);
-  u8g2_for_adafruit_gfx.setFont(u8g2_font_6x12_t_cyrillic);
-  u8g2_for_adafruit_gfx.setFontMode(1);
-  u8g2_for_adafruit_gfx.setForegroundColor(C_BG);
-  u8g2_for_adafruit_gfx.setCursor(16, 9);
-  u8g2_for_adafruit_gfx.print("СТРАНА И ЗВЕРЬ");
-
-  u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
-  if (caStep == 0) {
-    u8g2_for_adafruit_gfx.setCursor(12, 25);
-    u8g2_for_adafruit_gfx.print("Загадай любое");
-    u8g2_for_adafruit_gfx.setCursor(12, 38);
-    u8g2_for_adafruit_gfx.print("число от 1 до 10");
-    display.drawFastHLine(2, 51, 124, C_WHITE);
-    u8g2_for_adafruit_gfx.setCursor(20, 62);
-    u8g2_for_adafruit_gfx.print("1 тап: дальше");
-  } else if (caStep >= 1 && caStep <= 3) {
-    String topTxt = "", bigFormula = "";
-    if (caStep == 1)      { topTxt = "Умножь на 2";        bigFormula = "x 2"; }
-    else if (caStep == 2) { topTxt = "Прибавь число";      bigFormula = "+ " + String(sc.targetNum * 2); }
-    else                  { topTxt = "Раздели на 2 и";     bigFormula = "- СВОЁ"; }
-
-    int tw = u8g2_for_adafruit_gfx.getUTF8Width(topTxt.c_str());
-    u8g2_for_adafruit_gfx.setCursor((128 - tw) / 2, 23);
-    u8g2_for_adafruit_gfx.print(topTxt);
-
-    u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
-    int bw = u8g2_for_adafruit_gfx.getUTF8Width(bigFormula.c_str());
-    u8g2_for_adafruit_gfx.setCursor((128 - bw) / 2, 42);
-    u8g2_for_adafruit_gfx.print(bigFormula);
-
-    display.drawFastHLine(2, 51, 124, C_WHITE);
-    u8g2_for_adafruit_gfx.setFont(u8g2_font_6x12_t_cyrillic);
-    u8g2_for_adafruit_gfx.setCursor(16, 62);
-    u8g2_for_adafruit_gfx.print("1 тап: посчитал");
-  } else if (caStep == 4) {
-    u8g2_for_adafruit_gfx.setCursor(8, 23);
-    u8g2_for_adafruit_gfx.print("Переведи итог в");
-    u8g2_for_adafruit_gfx.setCursor(8, 35);
-    u8g2_for_adafruit_gfx.print("букву алфавита:");
-    int hw = u8g2_for_adafruit_gfx.getUTF8Width(sc.letterHint);
-    u8g2_for_adafruit_gfx.setCursor((128 - hw) / 2, 48);
-    u8g2_for_adafruit_gfx.print(sc.letterHint);
-    display.drawFastHLine(2, 51, 124, C_WHITE);
-    u8g2_for_adafruit_gfx.setCursor(20, 62);
-    u8g2_for_adafruit_gfx.print("1 тап: дальше");
-  } else if (caStep == 5) {
-    int cw = u8g2_for_adafruit_gfx.getUTF8Width(sc.countryStep);
-    u8g2_for_adafruit_gfx.setCursor((128 - cw) / 2, 26);
-    u8g2_for_adafruit_gfx.print(sc.countryStep);
-    u8g2_for_adafruit_gfx.setCursor(14, 40);
-    u8g2_for_adafruit_gfx.print("(известную всем)");
-    display.drawFastHLine(2, 51, 124, C_WHITE);
-    u8g2_for_adafruit_gfx.setCursor(20, 62);
-    u8g2_for_adafruit_gfx.print("1 тап: дальше");
-  } else if (caStep == 6) {
-    int aw = u8g2_for_adafruit_gfx.getUTF8Width(sc.animalStep);
-    u8g2_for_adafruit_gfx.setCursor((128 - aw) / 2, 26);
-    u8g2_for_adafruit_gfx.print(sc.animalStep);
-    u8g2_for_adafruit_gfx.setCursor(12, 40);
-    u8g2_for_adafruit_gfx.print("Загадай животное!");
-    display.drawFastHLine(2, 51, 124, C_WHITE);
-    u8g2_for_adafruit_gfx.setCursor(18, 62);
-    u8g2_for_adafruit_gfx.print("1 тап: угадай!");
-  } else {
-    u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
-    int w1 = u8g2_for_adafruit_gfx.getUTF8Width(sc.resAnimal);
-    u8g2_for_adafruit_gfx.setCursor((128 - w1) / 2, 27);
-    u8g2_for_adafruit_gfx.print(sc.resAnimal);
-
-    int w2 = u8g2_for_adafruit_gfx.getUTF8Width(sc.resCountry);
-    u8g2_for_adafruit_gfx.setCursor((128 - w2) / 2, 45);
-    u8g2_for_adafruit_gfx.print(sc.resCountry);
-
-    display.drawFastHLine(2, 51, 124, C_WHITE);
-    u8g2_for_adafruit_gfx.setFont(u8g2_font_6x12_t_cyrillic);
-    u8g2_for_adafruit_gfx.setCursor(18, 62);
-    u8g2_for_adafruit_gfx.print("1 тап: ещё раз");
-  }
-}
 // === КОНЕЦ БЛОКА 18Б ===
+
 // =========================================================================
 // БЛОК 19А (ЧАСТЬ 1) ИЗ 20: УМНЫЕ СКРИНСЕЙВЕРЫ (АРКАНОИД И SPACE INVADERS)
 // =========================================================================
@@ -6332,8 +6294,8 @@ const uint16_t TETRO_SHAPES[TETRO_TYPES][TETRO_ROTS] PROGMEM = {
 };
 
 bool tetroCellSet(int type, int rot, int r, int c) {
-  uint16_t mask = TETRO_SHAPES[type][rot & 3];
-
+  const uint16_t* ptr = &TETRO_SHAPES[type][rot & 3];
+  uint16_t mask = *ptr;
   return (mask & (0x8000 >> (r * 4 + c))) != 0;
 }
 
@@ -6554,145 +6516,100 @@ void runSaverTetris() {
   }
 }
 
+
 // =========================================================================
-// БЛОК 19В (ЧАСТЬ 2) ИЗ 20: УМНЫЙ ПАКМАН, 3D-КУБ И ДИСПЕТЧЕР СКРИНСЕЙВЕРОВ
+// БЛОК 19В (ЧАСТЬ 2) ИЗ 20: СПУТНИК НА ОРБИТЕ, 3D-КУБ И ДИСПЕТЧЕР СКРИНСЕЙВЕРОВ
 // =========================================================================
-// 6. Умный Пакман (собирает точки и вишенку в лабиринте, убегает от привидения)
+// 6. Неспешный спутник на орбите Земли
 void runSaverPong() {
-  const int P_ROWS = 5;
-  const int P_COLS = 15;
-  static uint8_t grid[P_ROWS][P_COLS];
-  static int px = 1, py = 1, pDir = 0;
-  static int gx = 13, gy = 3, gDir = 1;
-  static int dotsLeft = 0, powerTimer = 0;
-  static unsigned long lastStep = 0;
-  static unsigned long lastDotEatTime = 0;
-  static bool init = false;
-  if (saverForceReset) { init = false; saverForceReset = false; }
-
-  const uint8_t mapTemplate[P_ROWS][P_COLS] = {
-    {2,2,2,2,2,2,2,3,2,2,2,2,2,2,2},
-    {2,1,1,2,1,2,1,1,1,2,1,2,1,1,2},
-    {2,2,2,2,2,2,2,2,2,2,2,2,2,2,2},
-    {2,1,1,2,1,2,1,1,1,2,1,2,1,1,2},
-    {3,2,2,2,2,2,2,2,2,2,2,2,2,2,3}
-  };
-
-  if (!init) {
-    dotsLeft = 0;
-    for (int r = 0; r < P_ROWS; r++) {
-      for (int c = 0; c < P_COLS; c++) {
-        grid[r][c] = mapTemplate[r][c];
-        if (grid[r][c] >= 2) dotsLeft++;
-      }
-    }
-    px = 1; py = 2; pDir = 0;
-    gx = 13; gy = 2; gDir = 1;
-    powerTimer = 0;
-    grid[py][px] = 0; dotsLeft--;
-    lastDotEatTime = millis();
-    init = true;
-  }
-
   unsigned long now = millis();
-  if (now - lastStep > 145UL) {
-    lastStep = now;
+  unsigned long el = now - saverSceneStartTime;
+  if (saverForceReset) {
+    saverForceReset = false;
+    el = 0;
+  }
 
-    if (now - lastDotEatTime > 15000UL) {
-      init = false;
-      saverRoundFinished = true;
-      return;
-    }
+  // 1. Мерцающие звёзды в верхней части неба
+  const uint8_t starX[12] = { 10, 24, 38, 52, 68, 82, 96, 114, 18, 46, 88, 120 };
+  const uint8_t starY[12] = { 16, 28, 14, 24, 15, 29, 17, 22,  36, 33, 35, 38 };
+  for (int i = 0; i < 12; i++) {
+    bool bright = (((now / 450) + i * 3) % 5 != 0);
+    if (bright) display.drawPixel(starX[i], starY[i], C_WHITE);
+  }
 
-    if (powerTimer > 0) powerTimer--;
+  // 2. Изогнутый горизонт планеты Земля внизу экрана (центр дуги X=64, Y=128, R=82)
+  const int earthCx = 64;
+  const int earthCy = 128;
+  const int earthR  = 82;
+  display.drawCircle(earthCx, earthCy, earthR, C_WHITE);
+  display.drawCircle(earthCx, earthCy, earthR - 1, C_WHITE);
 
-    const int dx[4] = { 1, -1, 0, 0 };
-    const int dy[4] = { 0, 0, 1, -1 };
-
-    int bestDir = pDir, bestScore = -99999;
-    for (int d = 0; d < 4; d++) {
-      int nx = px + dx[d], ny = py + dy[d];
-      if (nx < 0 || nx >= P_COLS || ny < 0 || ny >= P_ROWS || grid[ny][nx] == 1) continue;
-
-      int distGhost = abs(nx - gx) + abs(ny - gy);
-      int minDotDist = 99;
-      for (int r = 0; r < P_ROWS; r++) {
-        for (int c = 0; c < P_COLS; c++) {
-          if (grid[r][c] >= 2) {
-            int dd = abs(nx - c) + abs(ny - r);
-            if (dd < minDotDist) minDotDist = dd;
-          }
-        }
-      }
-      int score = -minDotDist * 15 + ((grid[ny][nx] >= 2) ? 25 : 0) + random(0, 7);
-      if (powerTimer > 0) score -= distGhost * 8;
-      else if (distGhost <= 2) score -= (4 - distGhost) * 120;
-      if (score > bestScore) { bestScore = score; bestDir = d; }
-    }
-
-    pDir = bestDir;
-    px += dx[pDir]; py += dy[pDir];
-    if (grid[py][px] == 3) { powerTimer = 28; grid[py][px] = 0; dotsLeft--; lastDotEatTime = now; }
-    else if (grid[py][px] == 2) { grid[py][px] = 0; dotsLeft--; lastDotEatTime = now; }
-
-    int bestGDir = gDir, bestGScore = -99999;
-    for (int d = 0; d < 4; d++) {
-      int nx = gx + dx[d], ny = gy + dy[d];
-      if (nx < 0 || nx >= P_COLS || ny < 0 || ny >= P_ROWS || grid[ny][nx] == 1) continue;
-      int dist = abs(nx - px) + abs(ny - py);
-      int gScore = (powerTimer > 0) ? dist : -dist;
-      if (d == (gDir ^ 1)) gScore -= 2;
-      if (gScore > bestGScore) { bestGScore = gScore; bestGDir = d; }
-    }
-    gDir = bestGDir;
-    gx += dx[gDir]; gy += dy[gDir];
-
-    if (px == gx && py == gy && powerTimer > 0) {
-      gx = 7; gy = 2; powerTimer = 0;
-    }
-
-    if (dotsLeft <= 0) {
-      init = false;
-      saverRoundFinished = true;
-      return;
+  // Атмосферное свечение над горизонтом (пунктирная дуга)
+  for (int a = -42; a <= 42; a += 6) {
+    float rad = (a - 90.0f) * PI / 180.0f;
+    int ax = earthCx + (int)(cosf(rad) * (earthR + 3));
+    int ay = earthCy + (int)(sinf(rad) * (earthR + 3));
+    if (ax >= 2 && ax <= 125 && ay >= 12 && ay <= 63) {
+      display.drawPixel(ax, ay, C_WHITE);
     }
   }
 
-  const int ox = 4, oy = 13, cw = 8, ch = 10;
-  display.drawRect(ox - 2, oy - 2, P_COLS * cw + 4, P_ROWS * ch + 4, C_WHITE);
-
-  for (int r = 0; r < P_ROWS; r++) {
-    for (int c = 0; c < P_COLS; c++) {
-      int cx = ox + c * cw + 4;
-      int cy = oy + r * ch + 5;
-      if (grid[r][c] == 1) {
-        display.drawRoundRect(ox + c * cw + 1, oy + r * ch + 1, cw - 2, ch - 2, 2, C_WHITE);
-      } else if (grid[r][c] == 2) {
-        display.drawPixel(cx, cy, C_WHITE);
-      } else if (grid[r][c] == 3) {
-        if ((now / 180) % 2 == 0) display.fillCircle(cx, cy, 2, C_WHITE);
+  // Медленно плывущие облака и контуры материков на поверхности Земли
+  int shift = (int)(now / 260UL);
+  for (int k = 0; k < 4; k++) {
+    int cx = ((k * 36 + shift) % 140) - 6;
+    if (cx >= 8 && cx <= 120) {
+      int dx = cx - earthCx;
+      int surfY = earthCy - (int)sqrtf((float)max(0, earthR * earthR - dx * dx));
+      int yPos = surfY + 4 + (k % 2) * 3;
+      if (yPos < 62) {
+        display.drawFastHLine(cx - 5, yPos, 11, C_WHITE);
+        display.drawFastHLine(cx - 3, yPos - 1, 7, C_WHITE);
       }
     }
   }
 
-  int pcx = ox + px * cw + 4, pcy = oy + py * ch + 5;
-  display.fillCircle(pcx, pcy, 4, C_WHITE);
-  if ((now / 110) % 2 == 0) {
-    if (pDir == 0)      display.fillTriangle(pcx, pcy, pcx + 5, pcy - 3, pcx + 5, pcy + 3, C_BG);
-    else if (pDir == 1) display.fillTriangle(pcx, pcy, pcx - 5, pcy - 3, pcx - 5, pcy + 3, C_BG);
-    else if (pDir == 2) display.fillTriangle(pcx, pcy, pcx - 3, pcy + 5, pcx + 3, pcy + 5, C_BG);
-    else                display.fillTriangle(pcx, pcy, pcx - 3, pcy - 5, pcx + 3, pcy - 5, C_BG);
+  // 3. Неспешный пролёт спутника по высокой орбите (полный проход ~28 секунд)
+  float progress = fmod((float)el / 28000.0f, 1.0f);
+  int sx = -16 + (int)(progress * 160.0f);
+  float arcNorm = ((float)sx - 64.0f) / 64.0f;
+  int sy = 24 + (int)(arcNorm * arcNorm * 10.0f);
+
+  // Корпус спутника
+  display.fillRoundRect(sx - 4, sy - 3, 9, 7, 1, C_WHITE);
+  display.drawPixel(sx - 1, sy - 1, C_BG);
+  display.drawPixel(sx + 1, sy - 1, C_BG);
+
+  // Левая и правая солнечные батареи с перемычками
+  display.drawFastHLine(sx - 6, sy, 2, C_WHITE);
+  display.drawRect(sx - 17, sy - 3, 11, 7, C_WHITE);
+  display.drawFastVLine(sx - 13, sy - 3, 7, C_WHITE);
+  display.drawFastVLine(sx - 10, sy - 3, 7, C_WHITE);
+  display.drawFastHLine(sx - 17, sy, 11, C_WHITE);
+
+  display.drawFastHLine(sx + 5, sy, 2, C_WHITE);
+  display.drawRect(sx + 7, sy - 3, 11, 7, C_WHITE);
+  display.drawFastVLine(sx + 11, sy - 3, 7, C_WHITE);
+  display.drawFastVLine(sx + 14, sy - 3, 7, C_WHITE);
+  display.drawFastHLine(sx + 7, sy, 11, C_WHITE);
+
+  // Антенна снизу и мигающий маячок
+  display.drawFastVLine(sx, sy + 4, 3, C_WHITE);
+  display.drawFastHLine(sx - 2, sy + 7, 5, C_WHITE);
+  if ((now / 350) % 2 == 0) {
+    display.fillCircle(sx, sy - 5, 1, C_WHITE);
   }
 
-  int gcx = ox + gx * cw + 4, gcy = oy + gy * ch + 5;
-  if (powerTimer == 0 || (now / 120) % 2 == 0) {
-    display.fillCircle(gcx, gcy - 1, 3, C_WHITE);
-    display.fillRect(gcx - 3, gcy - 1, 7, 4, C_WHITE);
-    display.drawPixel(gcx - 1, gcy - 1, C_BG);
-    display.drawPixel(gcx + 2, gcy - 1, C_BG);
-    display.drawPixel(gcx - 2, gcy + 3, C_BG);
-    display.drawPixel(gcx, gcy + 3, C_BG);
-    display.drawPixel(gcx + 2, gcy + 3, C_BG);
+  // Радиоволны от антенны к Земле
+  int wavePhase = (now / 260) % 3;
+  for (int w = 0; w < 2; w++) {
+    int rWave = 4 + ((wavePhase + w * 2) % 3) * 3;
+    display.drawCircleHelper(sx, sy + 7, rWave, 4, C_WHITE);
+    display.drawCircleHelper(sx, sy + 7, rWave, 8, C_WHITE);
+  }
+
+  if (el > 28000UL) {
+    saverRoundFinished = true;
   }
 }
 
@@ -6797,6 +6714,7 @@ void drawScreensaverMode() {
 }
 // === КОНЕЦ БЛОКА 19В ===
 
+
 // =========================================================================
 // БЛОК 20А ИЗ 20: ВЕБ-ПУЛЬТ KOTOBOT V8.4 В PROGMEM (С МОРФИНГОМ И OTA)
 // =========================================================================
@@ -6837,36 +6755,34 @@ input,select{flex:1;padding:9px;border-radius:8px;border:1px solid #475569;backg
 </div></div>
 <div class='card'><div class='title'>Быстрое управление</div><div class='grid'>
 <button class='accent' onclick="cmd('mood=1')">Сменить глаза</button>
-<button class='accent' onclick="cmd('sound=1')">Мелодия (19)</button>
+<button class='accent' onclick="cmd('sound=1')">Мелодия (18)</button>
 <button class='accent' onclick="cmd('bright=1')">Яркость OLED</button>
 <button id='muteBtn' class='tama' onclick='tMute()'>Звук: ВКЛ</button>
 <button id='touchBtn' class='tama' style='grid-column:span 2' onclick='tTouch()'>Тач-кнопка: ВКЛ</button>
 </div></div>
-<div class='card'><div class='title'>Все 21 экран и заставки</div><div class='grid3'>
+<div class='card'><div class='title'>Все 20 экранов и заставки</div><div class='grid3'>
 <button onclick="cmd('page=0')">0. Глаза</button>
 <button class='purp' onclick="cmd('page=1')">1. Морфинг</button>
 <button onclick="cmd('page=2')">2. Часы</button>
-<button onclick="cmd('page=3')">3. Погода (5)</button>
+<button class='accent' onclick="cmd('page=3')">3. Погода (5)</button>
 <button class='accent' onclick="cmd('page=4')">4. Открытки</button>
 <button class='tama' onclick="cmd('page=5')">5. Тамагочи</button>
 <button class='accent' onclick="cmd('page=6')">6. Валюты</button>
-<button onclick="cmd('page=7')">7. Календарь</button>
+<button class='accent' onclick="cmd('page=7')">7. Календарь</button>
 <button class='accent' onclick="cmd('page=8')">8. Событие</button>
 <button class='accent' onclick="cmd('joke=1')">9. Анекдот</button>
 <button class='accent' onclick="cmd('rps=1')">10. К-Н-Б</button>
-<button onclick="cmd('d6=1')">11. Кубик D6</button>
-<button onclick="cmd('coin=1')">12. Монетка</button>
-<button onclick="cmd('dpoly=1')">13. D12 / D20</button>
+<button class='accent' onclick="cmd('d6=1')">11. Кубик D6</button>
+<button class='accent' onclick="cmd('coin=1')">12. Монетка</button>
+<button class='accent' onclick="cmd('dpoly=1')">13. D12 / D20</button>
 <button class='accent' onclick="cmd('page=14')">14. Луна</button>
 <button class='accent' onclick="cmd('page=15')">15. Солнце</button>
 <button class='tama' onclick="cmd('page=16')">16. Система</button>
 <button class='accent' onclick="cmd('page=17')">17. Руны/Таро</button>
 <button class='accent' onclick="cmd('page=18')">18. Телепат</button>
 <button class='accent' onclick="cmd('page=19')">19. Алхимик</button>
-<button class='accent' onclick="cmd('page=20')">20. Страна</button>
 <button class='tama' style='grid-column:span 3' onclick="cmd('saver=1')">Умная заставка (8 режимов)</button>
 </div></div></div>)rawliteral";
-
 const char WEB_TAIL[] PROGMEM = R"rawliteral(<div id='p1' class='pane'>
 <div class='card'><div class='title'>Характер KotoBot (10 режимов)</div><div class='grid'>
 <button class='tama' onclick="cmd('char=0')">Дружелюбный</button>
@@ -6938,7 +6854,6 @@ async function syncSt(){try{let d=await(await fetch('/status?t='+Date.now(),{cac
 async function loadKey(){let p=$('prov').value;$('keySt').innerText='Загружаю...';let k=await(await fetch('/getkey?prov='+p,{cache:'no-store'})).text();$('apikey').value=k;$('keySt').innerText=k?'Ключ загружен':'Ключ не задан';}
 async function saveKey(){let k=$('apikey').value.trim(),p=$('prov').value;$('keySt').innerText='Сохраняю...';let r=await fetch('/savekey?prov='+p+'&key='+encodeURIComponent(k),{cache:'no-store'});$('keySt').innerText=await r.text();}
 function pickPre(){let v=$('cPre').value;if(!v)return;let p=v.split('|');$('cityIn').value=p[0];$('tzIn').value=p[1];}
-
 async function saveCity(){let c=$('cityIn').value.trim(),z=$('tzIn').value.trim();if(!c)return;$('citySt').innerText='Обновляю...';let r=await fetch('/savecity?city='+encodeURIComponent(c)+'&tz='+encodeURIComponent(z),{cache:'no-store'});$('citySt').innerText=await r.text();}
 async function scanWifi(){$('wSt').innerText='Сканирую...';try{let r=await(await fetch('/scanwifi?t='+Date.now(),{cache:'no-store'})).json();let s=$('wList');s.innerHTML='<option value="">-- Сети ('+r.length+') --</option>';r.forEach(n=>{let o=document.createElement('option');o.value=n.s;o.text=n.s+' ('+n.r+' dBm)';s.appendChild(o);});s.style.display='block';$('wSt').innerText='Найдено: '+r.length;}catch(e){$('wSt').innerText='Ошибка поиска';}}
 function pickW(){let v=$('wList').value;if(v)$('wSsid').value=v;}
@@ -6986,8 +6901,8 @@ void handleWebCmd() {
     if (p >= 0 && p < TOTAL_PAGES) {
       if (currentPage == 4 && p != 4) exitLivePostcardCleanup();
       if (currentPage == 1 && p == 1) {
-        const int happyPool[6] = { 6, 7, 8, 9, 10, 11 };
-        setNextEmotion(happyPool[random(0, 6)], true, 1200UL);
+        const int happyPool[7] = { 6, 7, 8, 9, 10, 11, 35 };
+        setNextEmotion(happyPool[random(0, 7)], true, 1200UL);
       } else if (currentPage == 2 && p == 2) clockSubPage = (clockSubPage + 1) % 2;
       else if (currentPage == 3 && p == 3) weatherSubPage = (weatherSubPage + 1) % 5;
       else if (currentPage == 6 && p == 6) pendingRatesUpdate = true;
@@ -7003,7 +6918,6 @@ void handleWebCmd() {
         else if (currentPage == 17) initRuneTarot();
         else if (currentPage == 18) initBinaryTelepath();
         else if (currentPage == 19) initAlchemistGame();
-        else if (currentPage == 20) initCountryAnimalGame();
       }
       if (p != 1) playTapSound();
     }
@@ -7013,14 +6927,14 @@ void handleWebCmd() {
     if (currentPage == 4) exitLivePostcardCleanup();
     currentPage = 1;
     if (kAct == 1) {
-      const int happyPool[6] = { 6, 7, 8, 9, 10, 11 };
-      setNextEmotion(happyPool[random(0, 6)], true, 1200UL);
+      const int happyPool[7] = { 6, 7, 8, 9, 10, 11, 35 };
+      setNextEmotion(happyPool[random(0, 7)], true, 1200UL);
     } else if (kAct == 2) {
-      const int curiousPool[6] = { 12, 13, 14, 15, 16, 17 };
-      setNextEmotion(curiousPool[random(0, 6)], true, 1200UL);
+      const int curiousPool[8] = { 12, 13, 14, 15, 16, 17, 32, 33 };
+      setNextEmotion(curiousPool[random(0, 8)], true, 1200UL);
     } else if (kAct == 3) {
-      const int grumpyPool[5] = { 23, 24, 25, 26, 27 };
-      setNextEmotion(grumpyPool[random(0, 5)], true, 1200UL);
+      const int grumpyPool[8] = { 23, 24, 25, 26, 27, 30, 31, 34 };
+      setNextEmotion(grumpyPool[random(0, 8)], true, 1200UL);
     } else {
       setNextEmotion(0, true, 1200UL);
     }
@@ -7320,8 +7234,8 @@ void handleSingleTapAction() {
     saveAffection();
     playTapSound();
   } else if (currentPage == 1) {
-    const int happyPool[6] = { 6, 7, 8, 9, 10, 11 };
-    setNextEmotion(happyPool[random(0, 6)], true, 1200UL);
+    const int happyPool[7] = { 6, 7, 8, 9, 10, 11, 35 };
+    setNextEmotion(happyPool[random(0, 7)], true, 1200UL);
   } else if (currentPage == 2)  { clockSubPage = (clockSubPage + 1) % 2; playTapSound(); }
   else if (currentPage == 3)    { weatherSubPage = (weatherSubPage + 1) % 5; playTapSound(); }
   else if (currentPage == 4)    { startLivePostcard(0, true); playTapSound(); }
@@ -7360,17 +7274,13 @@ void handleSingleTapAction() {
     if (alchStep < 5)       { alchStep++; playTapSound(); }
     else if (alchStep == 5) { alchStep = 6; playSecretMelody(); }
     else                    { initAlchemistGame(); playTapSound(); }
-  } else if (currentPage == 20) {
-    if (caStep < 6)       { caStep++; playTapSound(); }
-    else if (caStep == 6) { caStep = 7; playSecretMelody(); }
-    else                  { initCountryAnimalGame(); playTapSound(); }
   } else playTapSound();
 }
 
 void handleDoubleTapAction() {
   if (currentPage == 1) {
-    const int curiousPool[6] = { 12, 13, 14, 15, 16, 17 };
-    setNextEmotion(curiousPool[random(0, 6)], true, 1200UL);
+    const int curiousPool[8] = { 12, 13, 14, 15, 16, 17, 32, 33 };
+    setNextEmotion(curiousPool[random(0, 8)], true, 1200UL);
   } else if (currentPage == 3) {
     pendingWeatherUpdate = true;
     playTapSound();
@@ -7403,8 +7313,8 @@ void handleDoubleTapAction() {
 
 void handleTripleTapAction() {
   if (currentPage == 1) {
-    const int grumpyPool[5] = { 23, 24, 25, 26, 27 };
-    setNextEmotion(grumpyPool[random(0, 5)], true, 1200UL);
+    const int grumpyPool[8] = { 23, 24, 25, 26, 27, 30, 31, 34 };
+    setNextEmotion(grumpyPool[random(0, 8)], true, 1200UL);
   } else if (currentPage == 4) {
     startLivePostcard(postcardSeason + 1, false);
     playHappySound();
@@ -7419,9 +7329,6 @@ void handleTripleTapAction() {
     playHappySound();
   } else if (currentPage == 19) {
     initAlchemistGame();
-    playHappySound();
-  } else if (currentPage == 20) {
-    initCountryAnimalGame();
     playHappySound();
   } else {
     currentPage = (currentPage - 1 + TOTAL_PAGES) % TOTAL_PAGES;
@@ -7501,7 +7408,6 @@ void processTouchSensor() {
     else if (currentPage == 17)   initRuneTarot();
     else if (currentPage == 18)   initBinaryTelepath();
     else if (currentPage == 19)   initAlchemistGame();
-    else if (currentPage == 20)   initCountryAnimalGame();
 
     playTapSound();
     lastUserInteraction = millis();
@@ -7536,6 +7442,7 @@ void processTouchSensor() {
   }
   prevStableState = pinState;
 }
+
 // =========================================================================
 // БЛОК 20В (ЧАСТЬ 2) ИЗ 20: SETUP() И LOOP() (КОНЕЦ ПРОШИВКИ V8.4)
 // =========================================================================
@@ -7592,17 +7499,34 @@ void loop() {
   unsigned long now = millis();
 
   static unsigned long lastWifiRetry = 0;
-  if (!inConfigMode && isOfflineMode && !wifiSsid.isEmpty() && (now - lastWifiRetry > 600000UL)) {
-    lastWifiRetry = now;
-    clearSoundQueue();
-    if (smartConnectWiFi(true)) {
-      isOfflineMode = false;
-      configTime(0, 0, ntpServer1, ntpServer2, ntpServer3);
-      setenv("TZ", tzString.isEmpty() ? "YEKT-5" : tzString.c_str(), 1);
-      tzset();
-      MDNS.begin("kotobot");
-      setupWebServerRoutes();
-      getWeatherAndForecast();
+  static unsigned long wifiLostSince = 0;
+
+  if (!inConfigMode && !wifiSsid.isEmpty()) {
+    if (WiFi.status() == WL_CONNECTED) {
+      wifiLostSince = 0;
+      if (isOfflineMode) {
+        isOfflineMode = false;
+        WiFi.setTxPower(WIFI_POWER_8_5dBm);
+        configTime(0, 0, ntpServer1, ntpServer2, ntpServer3);
+        setenv("TZ", tzString.isEmpty() ? "YEKT-5" : tzString.c_str(), 1);
+        tzset();
+        MDNS.end();
+        MDNS.begin("kotobot");
+        setupWebServerRoutes();
+        getWeatherAndForecast();
+      }
+    } else {
+      if (wifiLostSince == 0) wifiLostSince = now;
+      if (now - wifiLostSince > 15000UL) {
+        isOfflineMode = true;
+        if (now - lastWifiRetry > 20000UL) {
+          lastWifiRetry = now;
+          clearSoundQueue();
+          WiFi.disconnect(false);
+          WiFi.begin(wifiSsid.c_str(), wifiPass.c_str());
+          WiFi.setTxPower(WIFI_POWER_8_5dBm);
+        }
+      }
     }
   }
 
@@ -7612,6 +7536,15 @@ void loop() {
   if (inConfigMode) {
     static int lastSecShown = -1;
     static int lastClientCount = -1;
+    static bool cfgTouchInit = false;
+    static int cfgTouchIdle = LOW;
+    static unsigned long cfgTouchSince = 0;
+
+    if (!cfgTouchInit) {
+      cfgTouchIdle = digitalRead(TOUCH_PIN);
+      cfgTouchInit = true;
+    }
+
     unsigned long elapsed = millis() - configPortalStartTime;
     int clients = WiFi.softAPgetStationNum();
     int secLeft = (elapsed < CONFIG_PORTAL_TIMEOUT_MS) ? ((CONFIG_PORTAL_TIMEOUT_MS - elapsed) / 1000) : 0;
@@ -7622,11 +7555,22 @@ void loop() {
       drawConfigPortalScreen(secLeft);
     }
 
-    if ((clients == 0 && elapsed >= CONFIG_PORTAL_TIMEOUT_MS) || digitalRead(TOUCH_PIN) == HIGH) {
+    bool cfgTouched = false;
+    if (digitalRead(TOUCH_PIN) != cfgTouchIdle) {
+      if (cfgTouchSince == 0) cfgTouchSince = millis();
+      else if (millis() - cfgTouchSince >= 80UL) cfgTouched = true;
+    } else {
+      cfgTouchSince = 0;
+    }
+
+    if ((clients == 0 && elapsed >= CONFIG_PORTAL_TIMEOUT_MS) || cfgTouched) {
+      cfgTouchInit = false;
+      cfgTouchSince = 0;
       inConfigMode = false;
       isOfflineMode = true;
       WiFi.softAPdisconnect(true);
-      WiFi.mode(WIFI_OFF);
+      WiFi.mode(WIFI_STA);
+      WiFi.setTxPower(WIFI_POWER_8_5dBm);
       aiThought = getOfflineThoughtByIdx(getNextUniqueThoughtIdx());
       lastUserInteraction = millis();
       lastRandomMood = millis();
@@ -7671,18 +7615,18 @@ void loop() {
     lastUserInteraction = millis();
   }
 
-  // Короткий ежечасный перезвон в начале каждого часа
+  // Ежечасная случайная мелодия без повторов (ночью с 21:30 до 06:30 тишина)
   struct tm tNow;
   if (getFastLocalTime(&tNow)) {
     if (tNow.tm_min == 0 && tNow.tm_sec < 3 && tNow.tm_hour != lastChimeHour) {
       lastChimeHour = tNow.tm_hour;
       int hCode = getHolidayScreenCode();
       if (hCode == 1) playYolochka();
-      else playHourlyMelody();
+      else playRandomMelody();
     }
   }
 
-  // Редкий музыкальный сюрприз (1 из 19 мелодий без повторов раз в 40-55 минут днём)
+  // Редкий музыкальный сюрприз (1 из 18 мелодий без повторов раз в 40-55 минут днём)
   static unsigned long nextSurpriseMelodyTime = 2700000UL;
   if (!soundMuted && !isSilentNightTime() && !autoScreensaverActive && (currentPage == 0 || currentPage == 1) && (now >= nextSurpriseMelodyTime)) {
     nextSurpriseMelodyTime = now + (unsigned long)random(2400, 3301) * 1000UL;
@@ -7697,7 +7641,7 @@ void loop() {
 
   now = millis();
   unsigned long idleElapsed = (now >= lastUserInteraction) ? (now - lastUserInteraction) : 0;
-  bool isMagicTrickPage = (currentPage >= 17 && currentPage <= 20);
+  bool isMagicTrickPage = (currentPage >= 17 && currentPage <= 19);
 
   if (!autoScreensaverActive && currentPage != 1 && currentPage != 4 && !isMagicTrickPage) {
     if (currentPage == 9) {
@@ -7758,7 +7702,6 @@ void loop() {
       case 17: drawRuneTarotPage(); break;
       case 18: drawBinaryTelepathPage(); break;
       case 19: drawAlchemistPage(); break;
-      case 20: drawCountryAnimalPage(); break;
       default: currentPage = 0; drawEmoPage(); break;
     }
   }
