@@ -290,93 +290,117 @@ void playSecretMelody()  { const int n[] = { 1568, 1480, 1245, 880, 831, 1319, 1
 void playMusicMelody()   { const int n[] = { 523, 659, 784, 1047, 784, 1047 }; playMelodyArr(n, nullptr, 6, 90); }
 void playR2D2Sound()     { const int n[] = { 1800, 2400, 1400, 2900, 1600, 2200, 3100 }; playMelodyArr(n, nullptr, 7, 60); }
 
+// 1. Ленинград — «Мобильник» (точно по нотному листу: такты 1-4 x2)
 void playBumerMelody() {
-  const int n[] = { 659, 988, 0, 988, 1047, 988, 784, 880, 0, 880, 988, 880, 698, 784, 0, 784, 880, 784, 659, 659 };
-  const int d[] = { 160, 620, 240, 150, 150, 150, 150, 560, 200, 150, 150, 150, 150, 560, 200, 150, 150, 150, 180, 650 };
-  playMelodyArr(n, d, 20);
+  const int n[] = {
+    659, 880, 0,   988, 784, 0,   880, 1047, 988, 784, 880, 659, 784, 659,   880, 988, 0,
+    659, 880, 0,   988, 784, 0,   880, 1047, 988, 784, 880, 659, 784, 659,   880, 988
+  };
+  const int d[] = {
+    170, 510, 340, 170, 510, 340, 170, 170,  170, 170, 170, 170, 170, 170,   170, 510, 340,
+    170, 510, 340, 170, 510, 340, 170, 170,  170, 170, 170, 170, 170, 170,   170, 620
+  };
+  playMelodyArr(n, d, 33);
 }
+// 2. Battle City (Танчики NES)
 void playBattleCityMelody() {
-  const int n[] = { 494, 440, 392, 440, 494, 523, 587, 659, 587, 494, 392, 0, 440, 494, 523, 523, 494, 440, 494, 392 };
-  const int d[] = { 145, 145, 290, 145, 145, 145, 145, 290, 145, 145, 360, 90, 145, 145, 290, 145, 145, 145, 145, 420 };
-  playMelodyArr(n, d, 20);
+  const int n[] = { 523, 587, 659, 0, 523, 587, 659, 0, 523, 587, 659, 523, 659, 784, 0, 698, 659, 587, 523 };
+  const int d[] = { 125, 125, 250, 60, 125, 125, 250, 60, 125, 125, 125, 125, 125, 260, 50, 125, 125, 125, 380 };
+  playMelodyArr(n, d, 19);
 }
+// 3. Super Mario Bros
 void playMarioMelody() {
   const int n[] = { 659, 659, 0, 659, 0, 523, 659, 0, 784, 0, 392, 0, 523, 0, 392, 0, 330, 0, 440, 494, 466, 440, 392, 659, 784, 880, 698, 784, 0, 659, 523, 587, 494 };
   const int d[] = { 115, 115, 95, 115, 95, 115, 135, 95, 210, 210, 210, 210, 170, 95, 170, 95, 170, 95, 140, 140, 105, 170, 135, 135, 135, 170, 115, 145, 85, 155, 115, 115, 250 };
   playMelodyArr(n, d, 33);
 }
+// 4. Pac-Man
 void playPacmanMelody() {
   const int n[] = { 494, 988, 740, 622, 988, 740, 622, 0, 523, 1047, 784, 659, 1047, 784, 659, 0, 494, 988, 740, 622, 988, 740, 622, 0, 622, 659, 698, 698, 740, 784, 784, 831, 880, 988 };
   const int d[] = { 105, 105, 105, 105, 75, 135, 210, 55, 105, 105, 105, 105, 75, 135, 210, 55, 105, 105, 105, 105, 75, 135, 210, 55, 75, 75, 115, 75, 75, 115, 75, 75, 115, 270 };
   playMelodyArr(n, d, 34);
 }
+// 5. Mortal Kombat
 void playMortalKombatMelody() {
   const int n[] = { 440, 440, 523, 440, 587, 440, 659, 587, 523, 523, 659, 523, 784, 523, 659, 523, 392, 392, 494, 392, 523, 392, 587, 523, 349, 349, 440, 349, 523, 349, 523, 494 };
-  const int d[] = { 120, 120, 120, 120, 120, 120, 120, 120, 120, 120, 120, 120, 120, 120, 120, 120, 120, 120, 120, 120, 120, 120, 120, 120, 120, 120, 120, 120, 120, 120, 120, 240 };
+  const int d[] = { 125, 125, 125, 125, 125, 125, 185, 125, 125, 125, 125, 125, 125, 125, 185, 125, 125, 125, 125, 125, 125, 125, 185, 125, 125, 125, 125, 125, 125, 125, 185, 240 };
   playMelodyArr(n, d, 32);
 }
+// 6. Doom E1M1
 void playDoomMelody() {
   const int n[] = { 330, 330, 659, 330, 330, 587, 330, 330, 523, 330, 330, 466, 330, 330, 494, 523, 330, 330, 659, 330, 330, 587, 330, 330, 523, 330, 330, 466 };
-  const int d[] = { 105, 105, 105, 105, 105, 105, 105, 105, 105, 105, 105, 105, 105, 105, 105, 105, 105, 105, 105, 105, 105, 105, 105, 105, 105, 105, 105, 380 };
+  const int d[] = { 90, 90, 175, 90, 90, 175, 90, 90, 175, 90, 90, 175, 90, 90, 175, 175, 90, 90, 175, 90, 90, 175, 90, 90, 175, 90, 90, 420 };
   playMelodyArr(n, d, 28);
 }
+// 7. The Legend of Zelda (Overworld Theme)
 void playZeldaMelody() {
-  const int n[] = { 494, 587, 440, 0, 392, 440, 494, 587, 440, 0, 494, 587, 880, 784, 587, 523, 494, 440 };
-  const int d[] = { 340, 170, 340, 80, 110, 110, 340, 170, 440, 90, 340, 170, 340, 170, 340, 110, 110, 480 };
-  playMelodyArr(n, d, 18);
+  const int n[] = { 466, 349, 466, 466, 523, 587, 622, 698, 0, 698, 698, 740, 831, 932, 0, 932, 932, 831, 740, 831, 740, 698 };
+  const int d[] = { 320, 480, 160, 110, 110, 110, 110, 520, 90, 160, 120, 120, 120, 520, 90, 160, 120, 120, 120, 220, 140, 540 };
+  playMelodyArr(n, d, 22);
 }
+// 8. Nokia Tune
 void playNokiaTune() {
   const int n[] = { 1319, 1175, 740, 831, 1109, 988, 587, 659, 988, 880, 554, 659, 880 };
   const int d[] = { 125, 125, 250, 250, 125, 125, 250, 250, 125, 125, 250, 250, 550 };
   playMelodyArr(n, d, 13);
 }
+// 9. Имперский марш (Star Wars)
 void playImperialMarch() {
   const int n[] = { 440, 440, 440, 349, 523, 440, 349, 523, 440, 0, 659, 659, 659, 698, 523, 415, 349, 523, 440, 0, 880, 440, 440, 880, 831, 784, 740, 698, 740, 0, 466, 622, 587, 554, 523, 494, 523 };
   const int d[] = { 270, 270, 270, 195, 85, 270, 195, 85, 420, 110, 270, 270, 270, 195, 85, 270, 195, 85, 420, 110, 270, 195, 85, 270, 195, 85, 85, 85, 195, 95, 135, 270, 195, 85, 85, 85, 360 };
   playMelodyArr(n, d, 37);
 }
+// 10. Гарри Поттер (Hedwig's Theme)
 void playHarryPotter() {
   const int n[] = { 494, 659, 784, 740, 659, 988, 880, 740, 659, 784, 740, 622, 698, 494, 0, 494, 659, 784, 740, 659, 988, 1175, 1109, 1047, 831, 1047, 988, 932, 622, 740, 659 };
   const int d[] = { 170, 260, 100, 170, 340, 170, 480, 480, 260, 100, 170, 340, 170, 500, 110, 170, 260, 100, 170, 340, 170, 340, 170, 340, 170, 260, 100, 170, 340, 170, 520 };
   playMelodyArr(n, d, 31);
 }
+// 11. Пираты Карибского моря
 void playPiratesMelody() {
   const int n[] = { 440, 523, 587, 587, 587, 659, 698, 698, 698, 784, 659, 659, 587, 523, 523, 587, 0, 440, 523, 587, 587, 587, 659, 698, 698, 698, 784, 659, 659, 587, 523, 587 };
   const int d[] = { 110, 110, 220, 220, 110, 110, 220, 220, 110, 110, 220, 220, 110, 110, 110, 300, 80, 110, 110, 220, 220, 110, 110, 220, 220, 110, 110, 220, 220, 110, 110, 380 };
   playMelodyArr(n, d, 32);
 }
+// 12. Миссия невыполнима
 void playMissionImpossible() {
   const int n[] = { 784, 0, 784, 0, 932, 1047, 784, 0, 784, 0, 698, 740, 784, 0, 784, 0, 932, 1047, 784, 0, 784, 0, 698, 740, 932, 784, 587, 0, 932, 784, 554, 0, 932, 784, 523, 466, 523 };
   const int d[] = { 165, 45, 165, 45, 145, 145, 165, 45, 165, 45, 145, 145, 165, 45, 165, 45, 145, 145, 165, 45, 165, 45, 145, 145, 115, 115, 350, 65, 115, 115, 350, 65, 115, 115, 330, 125, 350 };
   playMelodyArr(n, d, 37);
 }
+// 13. Терминатор
 void playTerminatorMelody() {
   const int n[] = { 392, 440, 466, 440, 349, 262, 0, 392, 440, 466, 440, 349, 587, 0, 392, 440, 466, 440, 349, 262, 0, 466, 440, 349, 392 };
   const int d[] = { 160, 160, 320, 160, 320, 520, 140, 160, 160, 320, 160, 320, 540, 140, 160, 160, 320, 160, 320, 440, 100, 160, 160, 240, 580 };
   playMelodyArr(n, d, 25);
 }
+// 14. Axel F (Полицейский из Беверли-Хиллз — точные интервалы в фа-миноре)
 void playAxelFMelody() {
-  const int n[] = { 349, 0, 415, 349, 349, 466, 349, 311, 349, 0, 523, 349, 349, 554, 523, 415, 349, 523, 698, 349, 311, 311, 262, 392, 349 };
-  const int d[] = { 210, 50, 175, 110, 105, 175, 135, 135, 210, 50, 175, 110, 105, 175, 135, 135, 135, 135, 135, 105, 135, 105, 135, 135, 450 };
-  playMelodyArr(n, d, 25);
+  const int n[] = { 349, 415, 349, 349, 466, 349, 311, 349, 523, 349, 349, 554, 523, 415, 349, 523, 698, 349, 311, 311, 262, 392, 349 };
+  const int d[] = { 230, 180, 120, 115, 175, 130, 140, 230, 180, 120, 115, 175, 150, 150, 140, 140, 140, 115, 140, 115, 140, 150, 480 };
+  playMelodyArr(n, d, 23);
 }
+// 15. Ghostbusters (Охотники за привидениями)
 void playGhostbustersMelody() {
-  const int n[] = { 247, 247, 311, 247, 277, 220, 0, 247, 247, 247, 247, 220, 247, 0, 247, 247, 311, 247, 277, 220, 0, 247, 247, 247, 247, 220, 277, 247 };
-  const int d[] = { 125, 125, 220, 220, 220, 320, 140, 125, 125, 125, 125, 220, 340, 140, 125, 125, 220, 220, 220, 320, 140, 125, 125, 125, 125, 180, 180, 420 };
-  playMelodyArr(n, d, 28);
+  const int n[] = { 494, 494, 622, 494, 554, 440, 0, 494, 494, 494, 494, 440, 554, 494, 0, 494, 494, 622, 494, 554, 440, 0, 494, 494, 494, 494, 440, 554, 494 };
+  const int d[] = { 120, 120, 220, 220, 220, 340, 140, 120, 120, 120, 120, 220, 220, 340, 140, 120, 120, 220, 220, 220, 340, 140, 120, 120, 120, 120, 220, 220, 440 };
+  playMelodyArr(n, d, 29);
 }
+// 16. Розовая пантера
 void playPinkPantherMelody() {
   const int n[] = { 311, 330, 0, 370, 392, 0, 311, 330, 0, 370, 392, 0, 523, 494, 0, 330, 392, 0, 494, 466, 0, 440, 392, 330, 294, 330 };
   const int d[] = { 120, 290, 110, 120, 290, 110, 120, 140, 35, 120, 140, 35, 140, 290, 35, 120, 140, 35, 290, 520, 70, 110, 110, 110, 110, 480 };
   playMelodyArr(n, d, 26);
 }
+// 17. Happy Birthday
 void playHappyBirthday() {
   const int n[] = { 523, 523, 587, 523, 698, 659, 0, 523, 523, 587, 523, 784, 698, 0, 523, 523, 1047, 880, 698, 659, 587, 0, 932, 932, 880, 698, 784, 698 };
   const int d[] = { 160, 110, 280, 280, 280, 480, 80, 160, 110, 280, 280, 280, 480, 80, 160, 110, 280, 280, 280, 280, 440, 80, 160, 110, 280, 280, 280, 540 };
   playMelodyArr(n, d, 28);
 }
+// 18. В лесу родилась ёлочка (настоящая мелодия)
 void playYolochka() {
-  const int n[] = { 392, 659, 659, 587, 659, 523, 392, 392, 0, 392, 659, 659, 698, 880, 784, 0, 784, 587, 587, 698, 698, 659, 587, 523, 392, 659, 659, 587, 659, 523 };
+  const int n[] = { 523, 880, 880, 784, 880, 698, 523, 523, 0, 523, 880, 880, 932, 1175, 1047, 0, 1047, 587, 587, 932, 932, 880, 784, 698, 523, 880, 880, 784, 880, 698 };
   const int d[] = { 180, 320, 180, 180, 180, 320, 180, 300, 80, 180, 320, 180, 180, 180, 460, 90, 180, 320, 180, 180, 180, 180, 180, 320, 180, 320, 180, 180, 180, 480 };
   playMelodyArr(n, d, 30);
 }
@@ -6800,12 +6824,14 @@ h2{text-align:center;color:#38bdf8;margin:4px 0 10px;font-size:20px}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:7px}
 .grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:7px}
 button{background:#334155;color:#fff;border:none;padding:10px 5px;border-radius:8px;font-size:12.5px;font-weight:bold;cursor:pointer}
-button:active{opacity:.85}.accent{background:#0284c7}.tama{background:#059669}.mute{background:#b45309}.danger{background:#be123c}.purp{background:#7c3aed}
+button:active{opacity:.85}button:disabled{opacity:.5;cursor:not-allowed}.accent{background:#0284c7}.tama{background:#059669}.mute{background:#b45309}.danger{background:#be123c}.purp{background:#7c3aed}
 .row{display:flex;gap:7px;margin-bottom:7px}
 input,select{flex:1;padding:9px;border-radius:8px;border:1px solid #475569;background:#0f172a;color:#fff;font-size:13.5px;width:100%}
 #reply,#diaryBox{margin-top:8px;padding:10px;border-radius:8px;background:#0f172a;border:1px solid #334155;font-size:13.5px;color:#e0f2fe;min-height:42px;white-space:pre-wrap;word-wrap:break-word;line-height:1.45}
 .err{margin-top:7px;padding:8px;border-radius:8px;background:#450a0a;border:1px solid #ef4444;color:#fecaca;font-size:12.5px;display:none}
 .st{margin-top:6px;font-size:12.5px;color:#38bdf8}
+.pbar{width:100%;height:10px;background:#0f172a;border:1px solid #334155;border-radius:6px;overflow:hidden;margin-top:7px;display:none}
+.pfill{height:100%;width:0%;background:#10b981;transition:width .15s}
 </style></head><body><h2>KotoBot V8.5</h2>
 <div class='tabs'>
 <button id='t0' class='tab act' onclick='sw(0)'>Пульт</button>
@@ -6904,7 +6930,7 @@ const char WEB_TAIL[] PROGMEM = R"rawliteral(<div id='p1' class='pane'>
 <div class='row'><input id='cityIn' placeholder='Город'><input id='tzIn' style='max-width:95px' placeholder='TZ'></div>
 <button class='tama' style='width:100%' onclick='saveCity()'>Применить город</button>
 <div id='citySt' class='st'></div></div>
-<div class='card'><div class='title'>Настройка Wi-Fi и обновление OTA</div>
+<div class='card'><div class='title'>Настройка Wi-Fi и прошивка с телефона</div>
 <div class='row'><button class='tama' style='width:100%' onclick='scanWifi()'>Найти сети Wi-Fi</button></div>
 <div class='row'><select id='wList' onchange='pickW()' style='display:none'></select></div>
 <div class='row'><input id='wSsid' placeholder='Имя сети Wi-Fi'></div>
@@ -6912,19 +6938,21 @@ const char WEB_TAIL[] PROGMEM = R"rawliteral(<div id='p1' class='pane'>
 <button class='accent' style='width:100%' onclick='saveWifi()'>Сохранить Wi-Fi и перезагрузить</button>
 <div id='wSt' class='st'></div>
 <button class='danger' style='width:100%;margin-top:8px' onclick='resetWifi()'>Сбросить Wi-Fi</button>
-<form method='POST' action='/update' enctype='multipart/form-data' style='margin-top:10px'>
-<input type='file' name='update' accept='.bin' style='margin-bottom:7px'>
-<button type='submit' class='mute' style='width:100%;padding:11px'>Обновить прошивку (.bin)</button>
-</form></div></div>
+<div style='margin-top:12px;border-top:1px solid #334155;padding-top:10px'>
+<input type='file' id='otaFile' accept='.bin' style='margin-bottom:7px'>
+<button id='otaBtn' class='mute' style='width:100%;padding:11px' onclick='uploadBin()'>Прошить выбранный .bin с телефона</button>
+<div id='otaBar' class='pbar'><div id='otaFill' class='pfill'></div></div>
+<div id='otaSt' class='st'></div></div></div></div>
 <script>
 const $=id=>document.getElementById(id);
+let otaBusy=false;
 function sw(n){for(let i=0;i<4;i++){$('t'+i).className='tab'+(i===n?' act':'');$('p'+i).className='pane'+(i===n?' act':'');}}
-function cmd(q){if(q==='joke=1')$('reply').innerText='Подбираю свежий анекдот...';if(q==='diary=1')$('diaryBox').innerText='KotoBot задумался и пишет запись...';fetch('/cmd?'+q+'&t='+Date.now(),{cache:'no-store'}).catch(()=>{});}
+function cmd(q){if(otaBusy)return;if(q==='joke=1')$('reply').innerText='Подбираю свежий анекдот...';if(q==='diary=1')$('diaryBox').innerText='KotoBot задумался и пишет запись...';fetch('/cmd?'+q+'&t='+Date.now(),{cache:'no-store'}).catch(()=>{});}
 function applyBtns(m,l){let mb=$('muteBtn'),tb=$('touchBtn');mb.innerText=m?'Звук: ВЫКЛ':'Звук: ВКЛ';mb.className=m?'mute':'tama';tb.innerText=l?'Тач-кнопка: ВЫКЛ (Блок)':'Тач-кнопка: ВКЛ';tb.className=l?'mute':'tama';}
 async function tMute(){let r=await(await fetch('/cmd?mute=1&t='+Date.now(),{cache:'no-store'})).text();applyBtns(r==='MUTED',$('touchBtn').className==='mute');}
 async function tTouch(){let r=await(await fetch('/cmd?touch=1&t='+Date.now(),{cache:'no-store'})).text();applyBtns($('muteBtn').className==='mute',r==='LOCKED');}
 function updUi(d){if(d.text&&$('reply').innerText!==d.text)$('reply').innerText=d.text;if(d.diary&&$('diaryBox').innerText!==d.diary)$('diaryBox').innerText=d.diary;if(d.dstat)$('diaryStat').innerText=d.dstat;let eb=$('aiErr');if(d.error&&d.error.length>0){eb.style.display='block';eb.innerText='Ошибка ИИ: '+d.error;}else{eb.style.display='none';}if(typeof d.muted==='boolean')applyBtns(d.muted,d.locked);}
-async function syncSt(){try{let d=await(await fetch('/status?t='+Date.now(),{cache:'no-store'})).json();if(!d.busy)updUi(d);return d;}catch(e){return null;}}
+async function syncSt(){if(otaBusy)return null;try{let d=await(await fetch('/status?t='+Date.now(),{cache:'no-store'})).json();if(!d.busy)updUi(d);return d;}catch(e){return null;}}
 async function loadKey(){let p=$('prov').value;$('keySt').innerText='Загружаю...';let k=await(await fetch('/getkey?prov='+p,{cache:'no-store'})).text();$('apikey').value=k;$('keySt').innerText=k?'Ключ загружен':'Ключ не задан';}
 async function saveKey(){let k=$('apikey').value.trim(),p=$('prov').value;$('keySt').innerText='Сохраняю...';let r=await fetch('/savekey?prov='+p+'&key='+encodeURIComponent(k),{cache:'no-store'});$('keySt').innerText=await r.text();}
 function pickPre(){let v=$('cPre').value;if(!v)return;let p=v.split('|');$('cityIn').value=p[0];$('tzIn').value=p[1];}
@@ -6933,6 +6961,7 @@ async function scanWifi(){$('wSt').innerText='Сканирую...';try{let r=awa
 function pickW(){let v=$('wList').value;if(v)$('wSsid').value=v;}
 async function saveWifi(){let s=$('wSsid').value.trim(),p=$('wPass').value;if(!s)return;$('wSt').innerText='Перезагрузка...';try{await fetch('/savewifi?ssid='+encodeURIComponent(s)+'&pass='+encodeURIComponent(p),{cache:'no-store'});}catch(e){}}
 function resetWifi(){if(confirm('Сбросить Wi-Fi?'))fetch('/cmd?resetwifi=1',{cache:'no-store'});}
+function uploadBin(){let f=$('otaFile').files[0];if(!f){$('otaSt').innerText='Сначала выберите .bin файл!';return;}if(!f.name.toLowerCase().endsWith('.bin')){$('otaSt').innerText='Ошибка: нужен файл с расширением .bin';return;}otaBusy=true;$('otaBtn').disabled=true;$('otaBar').style.display='block';$('otaFill').style.width='0%';$('otaSt').innerText='Подготовка к прошивке...';let fd=new FormData();fd.append('update',f,f.name);let xhr=new XMLHttpRequest();xhr.upload.onprogress=e=>{if(e.lengthComputable){let pct=Math.round((e.loaded*100)/e.total);$('otaFill').style.width=pct+'%';$('otaSt').innerText='Загрузка: '+pct+'% ('+Math.round(e.loaded/1024)+' КБ)';}};xhr.onload=()=>{otaBusy=false;$('otaBtn').disabled=false;if(xhr.status===200){$('otaFill').style.width='100%';$('otaSt').innerText=xhr.responseText||'Готово! Перезагрузка...';}else{$('otaSt').innerText='Ошибка: '+(xhr.responseText||xhr.status);}};xhr.onerror=()=>{otaBusy=false;$('otaBtn').disabled=false;$('otaSt').innerText='Файл передан, робот перезагружается...';};xhr.open('POST','/update?sz='+f.size,true);xhr.send(fd);}
 window.onload=async()=>{let d=await syncSt();if(d&&typeof d.prov==='number')$('prov').value=d.prov;loadKey();};
 setInterval(syncSt,3500);
 </script></body></html>)rawliteral";
@@ -7210,7 +7239,47 @@ void handleSaveWifi() {
   }
 }
 
+void drawOtaOledProgress(size_t written, size_t totalSize) {
+  static unsigned long lastOtaDraw = 0;
+  unsigned long now = millis();
+  if (written > 0 && totalSize > 0 && written < totalSize && (now - lastOtaDraw < 140UL)) return;
+  lastOtaDraw = now;
+
+  display.clearDisplay();
+  display.fillRect(0, 0, 128, 12, C_WHITE);
+  u8g2_for_adafruit_gfx.setFont(u8g2_font_6x12_t_cyrillic);
+  u8g2_for_adafruit_gfx.setFontMode(1);
+  u8g2_for_adafruit_gfx.setForegroundColor(C_BG);
+  u8g2_for_adafruit_gfx.setCursor(18, 10);
+  u8g2_for_adafruit_gfx.print("ПРОШИВКА OTA...");
+
+  u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
+  if (totalSize > 0) {
+    int pct = constrain((int)((written * 100ULL) / totalSize), 0, 100);
+    String pStr = String(pct) + "% (" + String(written / 1024) + " КБ)";
+    int pw = u8g2_for_adafruit_gfx.getUTF8Width(pStr.c_str());
+    u8g2_for_adafruit_gfx.setCursor(max(2, (128 - pw) / 2), 29);
+    u8g2_for_adafruit_gfx.print(pStr);
+
+    display.drawRoundRect(8, 36, 112, 12, 3, C_WHITE);
+    int fillW = (pct * 108) / 100;
+    if (fillW > 0) display.fillRect(10, 38, fillW, 8, C_WHITE);
+  } else {
+    String kbStr = "Принято: " + String(written / 1024) + " КБ";
+    int kw = u8g2_for_adafruit_gfx.getUTF8Width(kbStr.c_str());
+    u8g2_for_adafruit_gfx.setCursor(max(2, (128 - kw) / 2), 34);
+    u8g2_for_adafruit_gfx.print(kbStr);
+  }
+
+  u8g2_for_adafruit_gfx.setCursor(10, 60);
+  u8g2_for_adafruit_gfx.print("Не отключайте питание");
+  pushFrame();
+}
+
 void setupWebServerRoutes() {
+  static size_t otaExpectedSize = 0;
+  static size_t otaWrittenBytes = 0;
+
   server.on("/", HTTP_GET, handleAppPage);
   server.on("/cmd", HTTP_GET, handleWebCmd);
   server.on("/status", HTTP_GET, handleWebStatus);
@@ -7221,31 +7290,40 @@ void setupWebServerRoutes() {
   server.on("/savewifi", HTTP_GET, handleSaveWifi);
   server.on("/update", HTTP_POST, []() {
     server.sendHeader("Connection", "close");
-    bool ok = !Update.hasError();
-    server.send(200, "text/plain; charset=utf-8", ok ? "Успешно! Перезагрузка..." : "Ошибка OTA");
-    delay(600);
+    bool ok = !Update.hasError() && (otaWrittenBytes > 0);
+    if (ok) {
+      drawOtaOledProgress(otaWrittenBytes, otaWrittenBytes);
+      playHappySound();
+    }
+    server.send(ok ? 200 : 500, "text/plain; charset=utf-8", ok ? "Успешно! Перезагрузка..." : "Ошибка записи .bin");
+    delay(700);
     if (ok) ESP.restart();
   }, []() {
     HTTPUpload& upload = server.upload();
     if (upload.status == UPLOAD_FILE_START) {
       stopBuzzerTone();
-      display.clearDisplay();
-      u8g2_for_adafruit_gfx.setFont(u8g2_font_6x12_t_cyrillic);
-      u8g2_for_adafruit_gfx.setFontMode(1);
-      u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
-      u8g2_for_adafruit_gfx.setCursor(16, 36);
-      u8g2_for_adafruit_gfx.print("ОБНОВЛЕНИЕ OTA...");
-      pushFrame();
-      Update.begin(UPDATE_SIZE_UNKNOWN);
+      display.invertDisplay(false);
+      setOledContrast(true);
+      otaWrittenBytes = 0;
+      otaExpectedSize = server.hasArg("sz") ? (size_t)server.arg("sz").toInt() : 0;
+      drawOtaOledProgress(0, otaExpectedSize);
+      Update.begin(otaExpectedSize > 0 ? otaExpectedSize : UPDATE_SIZE_UNKNOWN);
     } else if (upload.status == UPLOAD_FILE_WRITE) {
-      Update.write(upload.buf, upload.currentSize);
+      size_t w = Update.write(upload.buf, upload.currentSize);
+      otaWrittenBytes += w;
+      drawOtaOledProgress(otaWrittenBytes, otaExpectedSize);
+      yield();
     } else if (upload.status == UPLOAD_FILE_END) {
       Update.end(true);
+    } else if (upload.status == UPLOAD_FILE_ABORTED) {
+      Update.abort();
+      otaWrittenBytes = 0;
     }
   });
   server.begin();
 }
 // === КОНЕЦ БЛОКА 20Б ===
+
 
 // =========================================================================
 // БЛОК 20В (ЧАСТЬ 1) ИЗ 20: ДЕЙСТВИЯ ТАЧ-КНОПКИ, МУРЛЫКАНЬЕ И ПАСХАЛКИ
