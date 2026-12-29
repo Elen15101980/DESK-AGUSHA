@@ -142,6 +142,21 @@ String lastAiError = "";
 unsigned long lastAiCallTime = 0;
 bool isOfflineMode = false;
 extern String tzString;
+extern int curEmotionIdx;
+
+// Будильник
+bool alarmEnabled = false;
+int alarmHour = 7;
+int alarmMinute = 30;
+bool isAlarmRinging = false;
+unsigned long alarmRingStartMs = 0;
+int lastTriggeredAlarmDay = -1;
+void stopAlarmRinging(bool disableAfter);
+void drawAlarmRingingPage();
+
+// Демонстрация любви Кавайного существа
+unsigned long kawaiiLoveBurstUntil = 0;
+void registerKawaiiTouch();
 
 // Интернет-Радио (Экран 2 — 20 волн)
 volatile bool isRadioPlaying = false;
@@ -158,7 +173,7 @@ uint8_t micSpectrum[12] = {0};
 #define TOTAL_RADIO_STATIONS 20
 const char* const radioStationNames[TOTAL_RADIO_STATIONS] PROGMEM = {
   "Европа Плюс", "Русское Радио", "Наше Радио", "Ретро FM",
-  "Record Chill-Out", "Радио Рекорд", "DFM Dance", "Радио Jazz",
+  "Радио Классик", "Радио Рекорд", "DFM Dance", "Радио Jazz",
   "Детское FM", "Радио Маяк", "Вести FM", "Радио Ваня",
   "Хит FM", "Радио 7", "Монте-Карло", "MAXIMUM",
   "Новое Радио", "Европа Топ 40", "Радио России", "Культура FM"
@@ -435,7 +450,7 @@ String getRadioStationUrl(int idx) {
     case 1:  return h + "rusradio" + d + "hostingradio" + d + "ru/rusradio128" + d + "mp3";
     case 2:  return h + "nashe1" + d + "hostingradio" + d + "ru/nashe-128" + d + "mp3";
     case 3:  return h + "retroserver" + d + "streamr" + d + "ru:8043/retro128";
-    case 4:  return h + "radiorecord" + d + "hostingradio" + d + "ru/chil96" + d + "aacp";
+    case 4:  return h + "jfm1" + d + "hostingradio" + d + "ru:14536/rcstream" + d + "mp3";
 
     case 5:  return h + "radiorecord" + d + "hostingradio" + d + "ru/rr_main96" + d + "aacp";
     case 6:  return h + "dfm" + d + "hostingradio" + d + "ru/dfm128" + d + "mp3";
@@ -462,6 +477,7 @@ void radioAudioTask(void* param) {
       pendingRadioStop = false;
       isRadioPlaying = false;
       if (audioPtr != nullptr) audioPtr->stopSong();
+      i2s_zero_dma_buffer(I2S_NUM_0);
       setSafeStreamTitle("Эфир на паузе");
     }
     if (pendingRadioVol >= 0) {
@@ -486,6 +502,8 @@ void radioAudioTask(void* param) {
         } else {
           audioPtr->stopSong();
           vTaskDelay(pdMS_TO_TICKS(40));
+          i2s_zero_dma_buffer(I2S_NUM_0);
+          i2s_set_sample_rates(I2S_NUM_0, 44100);
           applyAudioBoostSettings();
           String url = getRadioStationUrl(currentRadioIndex);
           setSafeStreamTitle("Подключение к эфиру...");
@@ -497,7 +515,7 @@ void radioAudioTask(void* param) {
 
     if (isRadioPlaying && audioPtr != nullptr) {
       audioPtr->loop();
-      vTaskDelay(1);
+      taskYIELD();
     } else {
       bool hasTone = false;
       SynthCmd cmd;
@@ -525,13 +543,12 @@ void initI2SNoteDriver() {
     }
   }
   if (radioAudioTaskHandle == nullptr) {
-    xTaskCreatePinnedToCore(radioAudioTask, "RadioI2S", 16384, nullptr, 3, &radioAudioTaskHandle, 0);
+    xTaskCreatePinnedToCore(radioAudioTask, "RadioI2S", 16384, nullptr, 5, &radioAudioTaskHandle, 0);
   }
 }
 // =========================================================================
 // КОНЕЦ БЛОКА 3А ИЗ 25
 // =========================================================================
-
 
 // =========================================================================
 // НАЧАЛО БЛОКА 3Б ИЗ 25: МИКРОФОН INMP441 (DC-ФИЛЬТР) И ЗВУКОВЫЕ РЕАКЦИИ
@@ -626,10 +643,11 @@ void updateI2SMic() {
     } else if (claps >= 2) {
       currentPage = (currentPage + 1) % TOTAL_PAGES;
       initPageOnEnter(currentPage, now);
-      queueSynthTone(780, 1180, 45, 0);
+      if (currentPage == 1) playKawaiiEmotionVoice(curEmotionIdx);
+      else queueSynthTone(780, 1180, 45, 0);
     } else {
       if (currentPage == 0) { triggerNextUniqueMoodAndChar(); queueSynthTone(620, 920, 45, 0); }
-      else if (currentPage == 1) { setNextEmotion(getNextKawaiiEmotion(false), 1100UL, true); }
+      else if (currentPage == 1) { registerKawaiiTouch(); setNextEmotion(getNextKawaiiEmotion(false), 1100UL, true); }
       else if (currentPage == 6) { playTamagotchiCat(); }
     }
   }
@@ -654,21 +672,71 @@ void prevRadioStation() { currentRadioIndex = (currentRadioIndex - 1 + TOTAL_RAD
 
 void playTapSound() { queueSynthTone(740, 1080, 34, 0); }
 void playHappySound() { queueSynthTone(660, 880, 65, 1); queueSynthTone(880, 1320, 95, 1); }
-void playHourlyMelody() { if (!isSilentNightTime()) { queueSynthTone(1046, 1046, 130, 2); queueSynthTone(0, 0, 45, 0); queueSynthTone(784, 784, 210, 2); } }
+
+void playHourlyMelody() {
+  if (isSilentNightTime()) return;
+  int pick = random(0, 5);
+  switch (pick) {
+    case 0: // 1. Куранты Биг-Бена (Вестминстер)
+      queueSynthTone(659, 659, 160, 2); queueSynthTone(0, 0, 30, 0);
+      queueSynthTone(523, 523, 160, 2); queueSynthTone(0, 0, 30, 0);
+      queueSynthTone(587, 587, 160, 2); queueSynthTone(0, 0, 30, 0);
+      queueSynthTone(392, 392, 280, 2);
+      break;
+    case 1: // 2. В лесу родилась ёлочка
+      queueSynthTone(392, 392, 130, 1); queueSynthTone(0, 0, 25, 0);
+      queueSynthTone(659, 659, 130, 1); queueSynthTone(0, 0, 25, 0);
+      queueSynthTone(659, 659, 130, 1); queueSynthTone(0, 0, 25, 0);
+      queueSynthTone(587, 587, 130, 1); queueSynthTone(0, 0, 25, 0);
+      queueSynthTone(659, 659, 200, 1);
+      break;
+    case 2: // 3. Super Mario (первые ноты)
+      queueSynthTone(659, 659, 100, 2); queueSynthTone(0, 0, 25, 0);
+      queueSynthTone(659, 659, 100, 2); queueSynthTone(0, 0, 90, 0);
+      queueSynthTone(659, 659, 100, 2); queueSynthTone(0, 0, 90, 0);
+      queueSynthTone(523, 523, 100, 2); queueSynthTone(0, 0, 25, 0);
+      queueSynthTone(659, 659, 180, 2);
+      break;
+    case 3: // 4. Nokia Tune
+      queueSynthTone(1318, 1318, 95, 2);
+      queueSynthTone(1175, 1175, 95, 2);
+      queueSynthTone(740,  740,  160, 2);
+      queueSynthTone(831,  831,  180, 2);
+      break;
+    default: // 5. В траве сидел кузнечик
+      queueSynthTone(587, 587, 115, 1); queueSynthTone(0, 0, 20, 0);
+      queueSynthTone(440, 440, 115, 1); queueSynthTone(0, 0, 20, 0);
+      queueSynthTone(587, 587, 115, 1); queueSynthTone(0, 0, 20, 0);
+      queueSynthTone(440, 440, 115, 1); queueSynthTone(0, 0, 20, 0);
+      queueSynthTone(587, 587, 160, 1);
+      break;
+  }
+}
+
 void playLevelUpMelody() { queueSynthTone(523, 659, 65, 1); queueSynthTone(659, 784, 65, 1); queueSynthTone(784, 1046, 110, 1); }
 void playSecretMelody() { queueSynthTone(587, 880, 75, 2); queueSynthTone(740, 1175, 115, 2); }
 void playMusicMelody() { queueSynthTone(523, 784, 75, 1); queueSynthTone(659, 988, 90, 1); }
 
 void playKawaiiEmotionVoice(int idx) {
-  if (idx <= 5) queueSynthTone(540, 380, 120, 0);
-  else if (idx <= 11 || idx == 40 || idx == 44) { queueSynthTone(680, 960, 60, 1); queueSynthTone(840, 1280, 85, 1); }
-  else if (idx <= 17 || idx == 45 || idx == 46) queueSynthTone(520, 1350, 95, 0);
-  else if (idx <= 22 || idx == 39 || idx == 42) { queueSynthTone(640, 360, 130, 0); queueSynthTone(460, 310, 110, 0); }
-  else if (idx <= 27 || idx == 48) queueSynthTone(390, 250, 110, 1);
-  else if (idx == 38) { queueSynthTone(480, 820, 75, 0); queueSynthTone(0, 0, 40, 0); queueSynthTone(1450, 340, 115, 2); }
-  else if (idx == 41) { queueSynthTone(430, 350, 95, 0); queueSynthTone(370, 290, 110, 0); }
-  else if (idx == 43) { queueSynthTone(560, 880, 65, 0); queueSynthTone(880, 520, 65, 0); queueSynthTone(520, 920, 75, 0); }
-  else queueSynthTone(620, 940, 65, 1);
+  if (isSilentNightTime()) return; // Ночной тихий режим (22:30 - 06:30)
+
+  // Группа 3 тапов: обида, грусть, ворчание ("ууу-мяу...")
+  if ((idx >= 18 && idx <= 27) || idx == 34 || idx == 37 || idx == 39 || idx == 41 || idx == 42 || idx == 48) {
+    queueSynthTone(520, 340, 130, 0);
+    queueSynthTone(0, 0, 25, 0);
+    queueSynthTone(390, 250, 150, 1);
+  }
+  // Группа 2 тапов: удивление, восторг, чих ("вау! чирик!")
+  else if ((idx >= 12 && idx <= 17) || idx == 29 || idx == 32 || idx == 35 || idx == 36 || idx == 38 || idx == 43 || idx == 45) {
+    queueSynthTone(560, 1180, 75, 0);
+    queueSynthTone(0, 0, 25, 0);
+    queueSynthTone(920, 1480, 95, 2);
+  }
+  // Группа 1 тапа: радость, нежность, влюблённость ("мур-мяу!")
+  else {
+    queueSynthTone(540, 760, 70, 1);
+    queueSynthTone(760, 1080, 110, 1);
+  }
 }
 
 void playR2D2Sound() { playKawaiiEmotionVoice(14); }
@@ -686,6 +754,7 @@ void playRandomMelody() { playHappySound(); }
 // =========================================================================
 // КОНЕЦ БЛОКА 3Б ИЗ 25
 // =========================================================================
+
 
 
 // =========================================================================
@@ -866,6 +935,9 @@ void loadPreferences() {
   birthDay               = prefs.getInt("b_day", 0);
   radioVolume            = prefs.getInt("radVol", 14);
   currentRadioIndex      = prefs.getInt("radIdx", 0);
+  alarmEnabled           = prefs.getBool("alarm_en", false);
+  alarmHour              = constrain(prefs.getInt("alarm_h", 7), 0, 23);
+  alarmMinute            = constrain(prefs.getInt("alarm_m", 30), 0, 59);
 
   wifiSsid               = prefs.getString("wifi_ssid", "");
   wifiPass               = prefs.getString("wifi_pass", "");
@@ -899,6 +971,9 @@ void savePreferences() {
   prefs.putInt("scrInt", autoScreenIntervalSec);
   prefs.putInt("radVol", radioVolume);
   prefs.putInt("radIdx", currentRadioIndex);
+  prefs.putBool("alarm_en", alarmEnabled);
+  prefs.putInt("alarm_h", alarmHour);
+  prefs.putInt("alarm_m", alarmMinute);
   prefs.end();
 }
 
@@ -911,6 +986,7 @@ void setScreenBrightness(bool isHigh) {
 // =========================================================================
 // КОНЕЦ БЛОКА 5 ИЗ 25
 // =========================================================================
+
 
 // =========================================================================
 // НАЧАЛО БЛОКА 6.1 ИЗ 25: ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ И КОТ-БАТОН (0..6) [160x128]
@@ -3209,7 +3285,7 @@ void startConfigPortal(int netCount) {
 bool smartConnectWiFi(bool silentBackground) {
   WiFi.mode(WIFI_STA);
   WiFi.setSleep(false);
-  WiFi.setTxPower(WIFI_POWER_8_5dBm);
+  WiFi.setTxPower(WIFI_POWER_15dBm);
 
   if (!wifiSsid.isEmpty()) {
     if (!silentBackground) {
@@ -3331,6 +3407,7 @@ void showWebAppAddressScreen() {
 // =========================================================================
 // КОНЕЦ БЛОКА 11Б ИЗ 25
 // =========================================================================
+
 
 // =========================================================================
 // НАЧАЛО БЛОКА 12 ИЗ 25: ПОГОДА, ВОЗДУХ, МАГНИТНЫЕ БУРИ КР И КУРСЫ ЦБ РФ
@@ -10129,7 +10206,7 @@ void runSaverStarfield() {
 
   for (int i = 0; i < 48; i++) {
     stars[i].pz = stars[i].z;
-    stars[i].z -= 3.2f;
+    stars[i].z -= 1.05f;
     if (stars[i].z <= 2.0f) {
       stars[i].x = random(-120, 121);
       stars[i].y = random(-100, 101);
@@ -10156,9 +10233,9 @@ void runSaverStarfield() {
 
 void runSaver3DCube() {
   unsigned long t = millis();
-  float ax = t * 0.0014f;
-  float ay = t * 0.0019f;
-  float az = t * 0.0009f;
+  float ax = t * 0.00055f;
+  float ay = t * 0.00075f;
+  float az = t * 0.00035f;
 
   const float v[8][3] = {
     {-1,-1,-1}, {1,-1,-1}, {1,1,-1}, {-1,1,-1},
@@ -10171,7 +10248,7 @@ void runSaver3DCube() {
   };
 
   int px[8], py[8];
-  float scale = 34.0f + sinf(t * 0.002f) * 5.0f;
+  float scale = 34.0f + sinf(t * 0.0008f) * 4.0f;
 
   for (int i = 0; i < 8; i++) {
     float x = v[i][0], y = v[i][1], z = v[i][2];
@@ -10195,14 +10272,14 @@ void runSaver3DCube() {
 }
 
 void runSaverMatrix() {
-  static int8_t dropY[20];
-  static uint8_t dropSpd[20];
+  static float dropY[20];
+  static float dropSpd[20];
   static bool init = false;
 
   if (!init) {
     for (int c = 0; c < 20; c++) {
       dropY[c] = random(-15, 16);
-      dropSpd[c] = random(1, 3);
+      dropSpd[c] = 0.08f + random(0, 10) * 0.012f;
     }
     init = true;
   }
@@ -10211,7 +10288,7 @@ void runSaverMatrix() {
   display.setTextSize(1);
   for (int c = 0; c < 20; c++) {
     int x = c * 8 + 1;
-    int headRow = dropY[c];
+    int headRow = (int)dropY[c];
     for (int k = 0; k < 7; k++) {
       int r = headRow - k;
       int y = 15 + r * 9;
@@ -10219,15 +10296,13 @@ void runSaverMatrix() {
       uint16_t col = (k == 0) ? C_WHITE : ((k < 3) ? C_GREEN : 0x03E0);
       display.setTextColor(col);
       display.setCursor(x, y);
-      char ch = (char)(33 + ((c * 17 + r * 13 + (millis() / 160)) % 60));
+      char ch = (char)(33 + ((c * 17 + r * 13 + (millis() / 420)) % 60));
       display.print(ch);
     }
-    if (((millis() / 55) % dropSpd[c]) == 0) {
-      dropY[c]++;
-      if (dropY[c] > 20) {
-        dropY[c] = random(-8, 0);
-        dropSpd[c] = random(1, 3);
-      }
+    dropY[c] += dropSpd[c];
+    if (dropY[c] > 20.0f) {
+      dropY[c] = random(-8, 0);
+      dropSpd[c] = 0.08f + random(0, 10) * 0.012f;
     }
   }
 }
@@ -10235,25 +10310,26 @@ void runSaverMatrix() {
 // КОНЕЦ БЛОКА 23.2А ИЗ 25
 // =========================================================================
 
+
 // =========================================================================
 // НАЧАЛО БЛОКА 23.2Б ИЗ 25: СКРИНСЕЙВЕРЫ (КАЛЕЙДОСКОП, ПУЗЫРИ, СПИРОГРАФ, МИКРОФОН)
 // =========================================================================
 
-// 3. ЗЕРКАЛЬНЫЙ НЕОНОВЫЙ КАЛЕЙДОСКОП
+// 3. ЗЕРКАЛЬНЫЙ НЕОНОВЫЙ КАЛЕЙДОСКОП (ПЛАВНЫЙ)
 void runSaverKaleidoscope() {
   unsigned long t = millis();
   int cx = 80, cy = 68;
-  float baseRot = t * 0.0012f;
+  float baseRot = t * 0.00038f;
   const int sectors = 8;
   const uint16_t pal[6] = { C_CYAN, C_PINK, C_YELLOW, C_GREEN, C_PURPLE, C_ORANGE };
 
   for (int k = 0; k < 5; k++) {
-    float ph = t * (0.0018f + k * 0.0004f) + k * 1.2f;
-    float r1 = 12.0f + sinf(ph) * 18.0f + k * 5.0f;
-    float r2 = 22.0f + cosf(ph * 1.3f) * 24.0f + k * 4.0f;
-    float aOff1 = sinf(ph * 0.9f) * 0.35f;
-    float aOff2 = cosf(ph * 1.1f) * 0.35f;
-    uint16_t col = pal[(k + (t / 1500)) % 6];
+    float ph = t * (0.00055f + k * 0.00012f) + k * 1.2f;
+    float r1 = 12.0f + sinf(ph) * 16.0f + k * 5.0f;
+    float r2 = 22.0f + cosf(ph * 1.2f) * 20.0f + k * 4.0f;
+    float aOff1 = sinf(ph * 0.8f) * 0.30f;
+    float aOff2 = cosf(ph * 0.9f) * 0.30f;
+    uint16_t col = pal[(k + (t / 4500)) % 6];
 
     for (int s = 0; s < sectors; s++) {
       float sAng = baseRot + s * (2.0f * PI / sectors);
@@ -10277,7 +10353,7 @@ void runSaverKaleidoscope() {
   }
 }
 
-// 4. МЫЛЬНЫЕ ПУЗЫРИ С БЛИКАМИ
+// 4. МЫЛЬНЫЕ ПУЗЫРИ С БЛИКАМИ (МЕДЛЕННОЕ ПАРЕНИЕ)
 void runSaverBubbles() {
   struct Bubble { float x, y, vy, phase; int r; uint16_t col; };
   static Bubble bubs[14];
@@ -10289,7 +10365,7 @@ void runSaverBubbles() {
       bubs[i].r = random(5, 15);
       bubs[i].x = random(16, 144);
       bubs[i].y = random(20, 128);
-      bubs[i].vy = 0.45f + random(0, 10) * 0.08f;
+      bubs[i].vy = 0.16f + random(0, 10) * 0.025f;
       bubs[i].phase = random(0, 628) * 0.01f;
       bubs[i].col = pal[i % 5];
     }
@@ -10304,11 +10380,11 @@ void runSaverBubbles() {
       bubs[i].r = random(5, 15);
       bubs[i].x = random(18, 142);
       bubs[i].y = 128 + bubs[i].r;
-      bubs[i].vy = 0.45f + random(0, 10) * 0.08f;
+      bubs[i].vy = 0.16f + random(0, 10) * 0.025f;
       bubs[i].col = pal[random(0, 5)];
     }
 
-    int bx = (int)(bubs[i].x + sinf(t * 0.0022f + bubs[i].phase) * 7.0f);
+    int bx = (int)(bubs[i].x + sinf(t * 0.00085f + bubs[i].phase) * 6.0f);
     int by = (int)bubs[i].y;
 
     display.drawCircle(bx, by, r, bubs[i].col);
@@ -10319,15 +10395,15 @@ void runSaverBubbles() {
   }
 }
 
-// 5. НЕОБЫЧНЫЙ НЕОНОВЫЙ СПИРОГРАФ (ГИПОТРОХОИДА)
+// 5. НЕОНОВЫЙ СПИРОГРАФ (ПЛАВНОЕ ПЕРЕТЕКАНИЕ УЗОРА)
 void runSaverSpirograph() {
   unsigned long t = millis();
   int cx = 80, cy = 68;
-  float rot = t * 0.0008f;
+  float rot = t * 0.00026f;
 
   float R = 36.0f;
-  float r = 11.0f + sinf(t * 0.0005f) * 6.0f;
-  float d = 18.0f + cosf(t * 0.0007f) * 9.0f;
+  float r = 11.0f + sinf(t * 0.00018f) * 5.5f;
+  float d = 18.0f + cosf(t * 0.00024f) * 8.0f;
   float kDiff = R - r;
   float kRatio = kDiff / max(1.0f, r);
 
@@ -10344,7 +10420,7 @@ void runSaverSpirograph() {
     int py = cy + (int)(lx * sinf(rot * 0.6f) + ly * cosf(rot * 0.6f));
 
     if (prevX >= 0) {
-      uint16_t col = pal[(i / 18 + (t / 900)) % 6];
+      uint16_t col = pal[(i / 18 + (t / 3200)) % 6];
       display.drawLine(prevX, prevY, px, py, col);
     }
     prevX = px;
@@ -10545,9 +10621,29 @@ void setNextEmotion(int idx, unsigned long durationMs, bool playSound) {
   if (playSound) playKawaiiEmotionVoice(curEmotionIdx);
 }
 
+void registerKawaiiTouch() {
+  static unsigned long touchTimes[4] = { 0, 0, 0, 0 };
+  unsigned long now = millis();
+  touchTimes[0] = touchTimes[1];
+  touchTimes[1] = touchTimes[2];
+  touchTimes[2] = touchTimes[3];
+  touchTimes[3] = now;
+  if (touchTimes[0] > 0 && (now - touchTimes[0]) <= 8000UL) {
+    touchTimes[0] = touchTimes[1] = touchTimes[2] = touchTimes[3] = 0;
+    kawaiiLoveBurstUntil = now + 4800UL;
+    setNextEmotion(44, 900UL, false);
+    if (!isSilentNightTime()) {
+      queueSynthTone(620, 880, 65, 1);
+      queueSynthTone(880, 1240, 85, 1);
+      queueSynthTone(1040, 1420, 110, 1);
+    }
+  }
+}
+
 uint16_t kRgb565(uint8_t r, uint8_t g, uint8_t b) { return ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3); }
 float kSmoothstep(float t) { t = constrain(t, 0.0f, 1.0f); return t * t * (3.0f - 2.0f * t); }
 float kLerp(float a, float b, float t) { return a + (b - a) * t; }
+
 // =========================================================================
 // ОТРИСОВКА ОДНОГО ГЛАЗА КАВАЙНОГО СУЩЕСТВА
 // =========================================================================
@@ -10565,7 +10661,6 @@ void drawKawaiiSingleEye(int cx, int cy, float w, float h, float r, float pupilR
 
   display.fillRoundRect(x0, y0, iw, ih, ir, mainCol);
   if (iw > 12 && ih > 12) {
-    display.drawRoundRect(x0, y0, iw, ih, ir, glowCol);
     display.fillRoundRect(x0 + 4, y0 + 4, iw - 8, ih - 8, max(2, ir - 4), deepCol);
     if (ih > 20) display.fillRoundRect(x0 + 8, y0 + ih - 10, iw - 16, 4, 2, mainCol);
   }
@@ -10592,17 +10687,12 @@ void drawKawaiiSingleEye(int cx, int cy, float w, float h, float r, float pupilR
     display.fillRect(x0 - 3, y0 - 24, iw + 6, lidDrop + 24, C_BG);
     if (tilt > 0) display.fillTriangle(x0 - 3, yBase, x0 + iw + 3, yBase, x0 + iw + 3, yBase + tilt, C_BG);
     else if (tilt < 0) display.fillTriangle(x0 - 3, yBase, x0 + iw + 3, yBase, x0 - 3, yBase - tilt, C_BG);
-    for (int lw = 0; lw < 2; lw++) {
-      display.drawLine(x0 + 2, yBase - (tilt < 0 ? tilt : 0) + lw,
-                       x0 + iw - 2, yBase + (tilt > 0 ? tilt : 0) + lw, glowCol);
-    }
   }
 
   int botRise = (int)(ih * botLid);
   if (botRise > 1) {
     int arcY = y0 + ih + iw / 2 - botRise;
     display.fillCircle(cx, arcY, iw / 2 + 5, C_BG);
-    if (botLid > 0.35f) display.drawCircle(cx, arcY, iw / 2 + 4, glowCol);
   }
 
   int by = max(8, y0 - 11 + (int)(browOff * 0.9f) + lidDrop / 2);
@@ -10711,7 +10801,6 @@ void drawKawaiiMorphPage() {
     if (kBlinkClosing) { kBlinkVal += 0.22f; if (kBlinkVal >= 1.0f) { kBlinkVal = 1.0f; kBlinkClosing = false; } }
     else { kBlinkVal -= 0.18f; if (kBlinkVal <= 0.0f) { kBlinkVal = 0.0f; kIsBlinking = false; kNextBlinkTime = now + random(3000, 6400); } }
   }
-
   uint16_t mainCol = kRgb565(curFace.r, curFace.g, curFace.b);
   uint16_t deepCol = kRgb565((curFace.r * 3) / 4, (curFace.g * 3) / 4, (curFace.b * 3) / 4);
   uint16_t glowCol = kRgb565(min(255, curFace.r + 50), min(255, curFace.g + 50), min(255, curFace.b + 50));
@@ -10734,6 +10823,7 @@ void drawKawaiiMorphPage() {
 
   drawKawaiiSingleEye(lx, eyeY, curFace.eyeW, leftH, curFace.eyeR, curFace.pupilR, curFace.topLid, curFace.botLid, curFace.browAngle, curFace.browOffset, mainCol, deepCol, glowCol, true, browStyle, leftScaleMul, leftExtraX, leftExtraY);
   drawKawaiiSingleEye(rx, eyeY, curFace.eyeW, rightH, curFace.eyeR, curFace.pupilR, curFace.topLid, curFace.botLid, curFace.browAngle, curFace.browOffset, mainCol, deepCol, glowCol, false, browStyle, rightScaleMul, rightExtraX, rightExtraY);
+
   if (curFace.blush > 0.05f || kPuffAmt > 0.05f) {
     float bLevel = max(curFace.blush, kPuffAmt);
     uint16_t blushCol = kRgb565((uint8_t)(245 * bLevel), (uint8_t)(65 * bLevel), (uint8_t)(130 * bLevel));
@@ -10746,7 +10836,7 @@ void drawKawaiiMorphPage() {
 
   if (kCryAmt > 0.15f) {
     for (int tDrop = 0; tDrop < 2; tDrop++) {
-      int ty = eyeY + 14 + ((now / 18 + tDrop * 18) % 36);
+      int ty = eyeY + 14 + (int)((now / 18UL + (unsigned long)tDrop * 18UL) % 36UL);
       if (ty < 122) {
         display.fillCircle(lx - 22, ty, 3, C_CYAN); display.fillTriangle(lx - 25, ty, lx - 19, ty, lx - 22, ty - 5, C_CYAN);
         display.fillCircle(rx + 22, ty, 3, C_CYAN); display.fillTriangle(rx + 19, ty, rx + 25, ty, rx + 22, ty - 5, C_CYAN);
@@ -10756,7 +10846,18 @@ void drawKawaiiMorphPage() {
   if (kDizzyAmt > 0.2f) {
     for (int s = 0; s < 3; s++) { float ang = (now / 320.0f) + s * 2.094f; drawStarShape(80 + (int)(cosf(ang) * 44.0f), 14 + (int)(sinf(ang) * 5.0f), 4, (s == 1) ? C_CYAN : C_YELLOW); }
   }
-  if (kLoveAmt > 0.2f) drawHeartShape(146, 34 - ((now / 35) % 22), 5 + (int)(heartBeat * 15.0f), C_PINK);
+  if (kLoveAmt > 0.2f) drawHeartShape(146, 34 - (int)((now / 35UL) % 22UL), 5 + (int)(heartBeat * 15.0f), C_PINK);
+
+  if (now < kawaiiLoveBurstUntil) {
+    const uint16_t hCol0 = C_RED, hCol1 = C_PINK, hCol2 = 0xF8B2;
+    for (int h = 0; h < 6; h++) {
+      int hx = 14 + h * 26 + (int)(sinf(now / 180.0f + h * 1.1f) * 6.0f);
+      int hy = 118 - (int)(((now / 14UL) + (unsigned long)h * 19UL) % 108UL);
+      int hr = 4 + (h % 3) + (int)(fabs(sinf(now / 140.0f + h)) * 2.0f);
+      uint16_t hc = (h % 3 == 0) ? hCol0 : ((h % 3 == 1) ? hCol1 : hCol2);
+      drawHeartShape(hx, hy, hr, hc);
+    }
+  }
 
   int mx = 80 + (int)(radioSwayX + shiverX + kLookX * 0.35f * (1.0f - kSleepAmt)), my = 98 + (int)breathY;
   display.fillTriangle(mx - 3, my - 9, mx + 3, my - 9, mx, my - 6, glowCol);
@@ -10779,7 +10880,7 @@ void drawKawaiiMorphPage() {
   }
 
   if (kSneezeAmt > 0.2f && sneezeAge >= 650UL && sneezeAge < 1250UL) {
-    int dS = ((sneezeAge - 650UL) / 25);
+    int dS = (int)((sneezeAge - 650UL) / 25UL);
     display.fillCircle(mx - 14 - dS, my + 4 + dS / 2, 2, C_CYAN);
     display.fillCircle(mx + 14 + dS, my + 4 + dS / 2, 2, C_CYAN);
   }
@@ -10790,11 +10891,12 @@ void drawKawaiiMorphPage() {
     int bubR = (int)(kSleepAmt * (7.0f + (0.5f + 0.5f * sinf(now / 650.0f)) * 10.0f));
     if (bubR >= 3) { int bx = mx + 4 + bubR / 2, by = my - 7 + bubR / 3; display.fillCircle(bx, by, bubR, 0x0339); display.drawCircle(bx, by, bubR, C_CYAN); display.drawCircle(bx, by, max(1, bubR - 1), C_WHITE); if (bubR >= 6) display.fillCircle(bx - bubR / 3, by - bubR / 3, max(1, bubR / 5), C_WHITE); }
     display.setFont(NULL); display.setTextSize(1);
-    for (int z = 0; z < 3; z++) { float prog = (float)((now + z * 850UL) % 2550UL) / 2550.0f; int zy = 30 - (int)(prog * 24.0f * kSleepAmt); if (zy >= 2 && zy <= 32) { display.setTextColor(z == 0 ? C_LIGHT : (z == 1 ? C_CYAN : C_YELLOW)); display.setCursor(132 + (int)(sinf(prog * PI * 2.0f + z) * 4.0f) + z * 5, zy); display.print(z == 1 ? "Z" : "z"); } }
+    for (int z = 0; z < 3; z++) { float prog = (float)((now + (unsigned long)z * 850UL) % 2550UL) / 2550.0f; int zy = 30 - (int)(prog * 24.0f * kSleepAmt); if (zy >= 2 && zy <= 32) { display.setTextColor(z == 0 ? C_LIGHT : (z == 1 ? C_CYAN : C_YELLOW)); display.setCursor(132 + (int)(sinf(prog * PI * 2.0f + z) * 4.0f) + z * 5, zy); display.print(z == 1 ? "Z" : "z"); } }
   }
 
-  if (isRadioPlaying) { int eqB = 3 + ((now / 110) % 5); display.fillRect(149, 10 - eqB, 2, eqB, C_GREEN); display.fillRect(152, 10 - (8 - eqB), 2, 8 - eqB, C_CYAN); display.fillRect(155, 10 - eqB, 2, eqB, C_YELLOW); }
+  if (isRadioPlaying) { int eqB = 3 + (int)((now / 110UL) % 5UL); display.fillRect(149, 10 - eqB, 2, eqB, C_GREEN); display.fillRect(152, 10 - (8 - eqB), 2, 8 - eqB, C_CYAN); display.fillRect(155, 10 - eqB, 2, eqB, C_YELLOW); }
 }
+
 
 // =========================================================================
 // НАЧАЛО БЛОКА 23.3 ИЗ 25: ЭКРАН 2 (ИНТЕРНЕТ-РАДИО — 20 ВОЛН)
@@ -10999,7 +11101,7 @@ input,select{flex:1;padding:9px 10px;border-radius:9px;border:1px solid #2b4c7e;
     <option value="1">2. Русское Радио</option>
     <option value="2">3. Наше Радио</option>
     <option value="3">4. Ретро FM</option>
-    <option value="4">5. Record Chill-Out (Ночь)</option>
+    <option value="4">5. Радио Классик</option>
     <option value="5">6. Радио Рекорд</option>
     <option value="6">7. DFM Dance</option>
     <option value="7">8. Радио Jazz</option>
@@ -11144,6 +11246,10 @@ const char WEB_TAIL[] PROGMEM = R"rawliteral(<!-- ВКЛАДКА 2: НАСТРО
   <div class="row"><input type="date" id="bDate"><button class="tama" style="width:auto;padding:0 14px;" onclick="saveBirth()">Сохранить</button></div>
   <div id="birthStatus" class="st-txt"></div></div>
 
+  <div class="card"><div class="title"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2"/><path d="M5 3 2 6"/><path d="m22 6-3-3"/></svg> Будильник (1 мин, автовыключение)</div>
+  <div class="row"><input type="time" id="alTime" value="07:30"><button id="alBtn" class="mute" style="width:auto;padding:0 12px;" onclick="saveAlarm(1)">ВЫКЛ</button><button class="danger" style="width:auto;padding:0 10px;" onclick="cmd('al_stop=1')">Стоп</button></div>
+  <div id="alarmStatus" class="st-txt"></div></div>
+
   <div class="card"><div class="title"><svg class="ic" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg> Звук, яркость, сенсор и микрофон</div>
   <div class="grid">
     <button class="accent" onclick="cmd('bright=1')">Яркость экрана</button>
@@ -11195,18 +11301,18 @@ const char WEB_TAIL[] PROGMEM = R"rawliteral(<!-- ВКЛАДКА 2: НАСТРО
   <button class="purp" style="width:100%" onclick="uploadOta()">Прошить .bin по Wi-Fi</button>
   <div id="otaStatus" class="st-txt"></div></div>
 </div>
-
 <script>
 const openTab=(i,el)=>{document.querySelectorAll('.tab').forEach(x=>x.classList.remove('act'));document.querySelectorAll('.sec').forEach(x=>x.classList.remove('act'));el.classList.add('act');document.getElementById('tab'+i).classList.add('act');};
 const cmd=(q)=>{if(q==='joke=1')document.getElementById('reply').innerText='Генерирую анекдот...';fetch('/cmd?'+q+'&t='+Date.now(),{cache:'no-store'}).catch(()=>{});};
 const saveBirth=async()=>{let d=document.getElementById('bDate').value;if(!d)return;document.getElementById('birthStatus').innerText='Сохраняю...';let r=await fetch('/savebirth?d='+encodeURIComponent(d),{cache:'no-store'});document.getElementById('birthStatus').innerText=await r.text();};
+const saveAlarm=async(tog)=>{let t=document.getElementById('alTime').value||'07:30';let r=await(await fetch('/savealarm?t='+encodeURIComponent(t)+'&tog='+(tog?1:0),{cache:'no-store'})).text();document.getElementById('alarmStatus').innerText=r;};
 const pickPreset=()=>{let v=document.getElementById('cityPreset').value;if(!v)return;let p=v.split('|');document.getElementById('cityIn').value=p[0];document.getElementById('tzIn').value=p[1];};
 const saveCity=async()=>{let c=document.getElementById('cityIn').value.trim();let z=document.getElementById('tzIn').value.trim();if(!c)return;document.getElementById('cityStatus').innerText='Обновляю...';let r=await fetch('/savecity?city='+encodeURIComponent(c)+'&tz='+encodeURIComponent(z),{cache:'no-store'});document.getElementById('cityStatus').innerText=await r.text();};
 const toggleMic=async()=>{let r=await(await fetch('/cmd?mic=1&t='+Date.now(),{cache:'no-store'})).text();let b=document.getElementById('micBtn');b.innerText=(r==='OFF')?'Микрофон: ВЫКЛ':'Микрофон: ВКЛ';b.className=(r==='OFF')?'mute':'tama';};
 const toggleMute=async()=>{let r=await(await fetch('/cmd?mute=1&t='+Date.now(),{cache:'no-store'})).text();let b=document.getElementById('muteBtn');b.innerText=(r==='MUTED')?'Звук: ВЫКЛ':'Звук: ВКЛ';b.className=(r==='MUTED')?'mute':'tama';};
 const toggleTouch=async()=>{let r=await(await fetch('/cmd?touch=1&t='+Date.now(),{cache:'no-store'})).text();let b=document.getElementById('touchBtn');b.innerText=(r==='LOCKED')?'Тач: ВЫКЛ':'Тач: ВКЛ';b.className=(r==='LOCKED')?'mute':'tama';};
 const toggleAutoMood=async()=>{let r=await(await fetch('/cmd?automood=1&t='+Date.now(),{cache:'no-store'})).text();let b=document.getElementById('autoMoodBtn');b.innerText=(r==='ON')?'Автороли: ВКЛ':'Автороли: ВЫКЛ';b.className=(r==='ON')?'accent':'mute';};
-const updateAiUi=(d)=>{let rep=document.getElementById('reply');let eb=document.getElementById('aiErrBox');if(d.text&&rep.innerText!==d.text)rep.innerText=d.text;if(d.error&&d.error.length>0){eb.style.display='block';eb.innerText='Ошибка ИИ: '+d.error;}else{eb.style.display='none';eb.innerText='';}if(typeof d.rad_play!=='undefined'){document.getElementById('radSel').value=d.rad_st;document.getElementById('radVol').value=d.rad_vol;document.getElementById('rvVal').innerText=d.rad_vol;let rb=document.getElementById('radBtn');rb.innerText=d.rad_play?'Стоп':'Пуск';rb.className=d.rad_play?'mute':'tama';document.getElementById('radTrack').innerText=d.rad_play?(d.rad_title||'Эфир подключен...'):'Эфир на паузе';}};
+const updateAiUi=(d)=>{let rep=document.getElementById('reply');let eb=document.getElementById('aiErrBox');if(d.text&&rep.innerText!==d.text)rep.innerText=d.text;if(d.error&&d.error.length>0){eb.style.display='block';eb.innerText='Ошибка ИИ: '+d.error;}else{eb.style.display='none';eb.innerText='';}if(typeof d.rad_play!=='undefined'){document.getElementById('radSel').value=d.rad_st;document.getElementById('radVol').value=d.rad_vol;document.getElementById('rvVal').innerText=d.rad_vol;let rb=document.getElementById('radBtn');rb.innerText=d.rad_play?'Стоп':'Пуск';rb.className=d.rad_play?'mute':'tama';document.getElementById('radTrack').innerText=d.rad_play?(d.rad_title||'Эфир подключен...'):'Эфир на паузе';}if(typeof d.al_en!=='undefined'){let ab=document.getElementById('alBtn');ab.innerText=d.al_ring?'ЗВОНИТ!':(d.al_en?'ВКЛ':'ВЫКЛ');ab.className=(d.al_en||d.al_ring)?'tama':'mute';if(document.activeElement!==document.getElementById('alTime')&&d.al_time)document.getElementById('alTime').value=d.al_time;}};
 const loadProvKey=async()=>{let p=document.getElementById('prov').value;document.getElementById('keyStatus').innerText='Загружаю...';let k=await(await fetch('/getkey?prov='+p,{cache:'no-store'})).text();document.getElementById('apikey').value=k;document.getElementById('keyStatus').innerText=k?'Ключ загружен':'Ключ не задан';};
 const saveKey=async()=>{let k=document.getElementById('apikey').value.trim();let p=document.getElementById('prov').value;document.getElementById('keyStatus').innerText='Сохраняю...';let r=await fetch('/savekey?prov='+p+'&key='+encodeURIComponent(k),{cache:'no-store'});document.getElementById('keyStatus').innerText=await r.text();};
 const scanWifi=async()=>{let sel=document.getElementById('wifiScanSel');document.getElementById('wifiStatus').innerText='Сканирую сети...';try{let r=await(await fetch('/scanwifi?t='+Date.now(),{cache:'no-store'})).text();sel.innerHTML=r;document.getElementById('wifiStatus').innerText='Выберите сеть из списка';}catch(e){document.getElementById('wifiStatus').innerText='Ошибка поиска';}};
@@ -11216,6 +11322,8 @@ const uploadOta=()=>{let f=document.getElementById('otaFile').files[0];if(!f){al
 window.onload=async()=>{document.getElementById('prov').value=')rawliteral";
 // =========================================================================
 // КОНЕЦ БЛОКА 24.2Б ИЗ 25
+// =========================================================================
+
 
 // =========================================================================
 // НАЧАЛО БЛОКА 24.3А ИЗ 25: API-ОБРАБОТЧИКИ SVG ВЕБ-ПУЛЬТА (ЧАСТЬ 1)
@@ -11285,6 +11393,10 @@ void handleWebCmd() {
   }
   server.sendHeader("Connection", "close");
 
+  if (server.hasArg("al_stop")) {
+    stopAlarmRinging(true);
+  }
+
   if (server.hasArg("tap")) {
     int tCount = server.arg("tap").toInt();
     if (tCount == 1)      handleSingleTapAction();
@@ -11295,7 +11407,8 @@ void handleWebCmd() {
   if (server.hasArg("nextpage")) {
     currentPage = (currentPage + 1) % TOTAL_PAGES;
     initPageOnEnter(currentPage, now);
-    playTapSound();
+    if (currentPage == 1) playKawaiiEmotionVoice(curEmotionIdx);
+    else playTapSound();
   }
   if (server.hasArg("page")) {
     int p = server.arg("page").toInt();
@@ -11305,7 +11418,8 @@ void handleWebCmd() {
       } else {
         currentPage = p;
         initPageOnEnter(currentPage, now);
-        playTapSound();
+        if (currentPage == 1) playKawaiiEmotionVoice(curEmotionIdx);
+        else playTapSound();
       }
     }
   }
@@ -11364,6 +11478,7 @@ void handleWebCmd() {
   }
   if (server.hasArg("mood")) {
     if (currentPage == 1) {
+      registerKawaiiTouch();
       setNextEmotion(getNextKawaiiEmotion(false), 1100UL, true);
     } else {
       currentPage = 0; triggerNextUniqueMoodAndChar();
@@ -11419,7 +11534,6 @@ void handleWebCmd() {
 // КОНЕЦ БЛОКА 24.3А ИЗ 25
 // =========================================================================
 
-
 // =========================================================================
 // НАЧАЛО БЛОКА 24.3Б ИЗ 25: API-ОБРАБОТЧИКИ SVG ВЕБ-ПУЛЬТА (ЧАСТЬ 2)
 // =========================================================================
@@ -11433,6 +11547,13 @@ void handleWebStatus() {
   obj["rad_st"]    = currentRadioIndex;
   obj["rad_vol"]   = radioVolume;
   obj["rad_title"] = getSafeStreamTitle();
+
+  char alBuf[8];
+  snprintf(alBuf, sizeof(alBuf), "%02d:%02d", alarmHour, alarmMinute);
+  obj["al_en"]   = alarmEnabled;
+  obj["al_ring"] = isAlarmRinging;
+  obj["al_time"] = String(alBuf);
+
   server.send(200, "application/json", JSON.stringify(obj));
 }
 
@@ -11477,6 +11598,25 @@ void handleSaveBirth() {
     }
   }
   server.send(400, "text/plain; charset=utf-8", "Неверный формат даты");
+}
+
+void handleSaveAlarm() {
+  server.sendHeader("Connection", "close");
+  String tStr = server.hasArg("t") ? server.arg("t") : "";
+  if (tStr.length() >= 5) {
+    alarmHour   = constrain(tStr.substring(0, 2).toInt(), 0, 23);
+    alarmMinute = constrain(tStr.substring(3, 5).toInt(), 0, 59);
+  }
+  if (server.hasArg("tog") && server.arg("tog").toInt() == 1) {
+    alarmEnabled = !alarmEnabled;
+    if (!alarmEnabled && isAlarmRinging) stopAlarmRinging(true);
+  }
+  lastTriggeredAlarmDay = -1;
+  savePreferences();
+  playTapSound();
+  char buf[40];
+  snprintf(buf, sizeof(buf), "Будильник %s на %02d:%02d", alarmEnabled ? "ВКЛ" : "ВЫКЛ", alarmHour, alarmMinute);
+  server.send(200, "text/plain; charset=utf-8", buf);
 }
 
 void handleSaveCity() {
@@ -11535,6 +11675,7 @@ void setupWebServerRoutes() {
   server.on("/getkey", HTTP_GET, handleGetKey);
   server.on("/savekey", HTTP_GET, handleSaveKey);
   server.on("/savebirth", HTTP_GET, handleSaveBirth);
+  server.on("/savealarm", HTTP_GET, handleSaveAlarm);
   server.on("/savecity", HTTP_GET, handleSaveCity);
   server.on("/scanwifi", HTTP_GET, handleScanWifi);
   server.on("/savewifi", HTTP_GET, handleSaveWifi);
@@ -11678,8 +11819,11 @@ void handleSingleTapAction() {
     savePreferences();
     playTapSound();
   } else if (currentPage == 1) {
-    const int nicePool[14] = { 1, 6, 7, 8, 9, 10, 11, 28, 30, 31, 33, 40, 44, 47 };
-    setNextEmotion(nicePool[random(0, 14)], 1100UL, true);
+    registerKawaiiTouch();
+    if (millis() >= kawaiiLoveBurstUntil) {
+      const int nicePool[14] = { 1, 6, 7, 8, 9, 10, 11, 28, 30, 31, 33, 40, 44, 47 };
+      setNextEmotion(nicePool[random(0, 14)], 1100UL, true);
+    }
   } else if (currentPage == 2) {
     if (!isRadioPlaying && getSafeStreamTitle().length() == 0) startWebRadio(currentRadioIndex);
     else nextRadioStation();
@@ -11722,8 +11866,11 @@ void handleSingleTapAction() {
 
 void handleDoubleTapAction() {
   if (currentPage == 1) {
-    const int wowPool[13] = { 12, 13, 14, 15, 16, 17, 29, 32, 35, 36, 38, 43, 45 };
-    setNextEmotion(wowPool[random(0, 13)], 1000UL, true);
+    registerKawaiiTouch();
+    if (millis() >= kawaiiLoveBurstUntil) {
+      const int wowPool[13] = { 12, 13, 14, 15, 16, 17, 29, 32, 35, 36, 38, 43, 45 };
+      setNextEmotion(wowPool[random(0, 13)], 1000UL, true);
+    }
   } else if (currentPage == 2) {
     if (isRadioPlaying) stopWebRadio();
     else startWebRadio(currentRadioIndex);
@@ -11754,8 +11901,11 @@ void handleDoubleTapAction() {
 
 void handleTripleTapAction() {
   if (currentPage == 1) {
-    const int teasePool[13] = { 18, 19, 23, 24, 25, 26, 27, 34, 37, 39, 41, 42, 48 };
-    setNextEmotion(teasePool[random(0, 13)], 1100UL, true);
+    registerKawaiiTouch();
+    if (millis() >= kawaiiLoveBurstUntil) {
+      const int teasePool[13] = { 18, 19, 23, 24, 25, 26, 27, 34, 37, 39, 41, 42, 48 };
+      setNextEmotion(teasePool[random(0, 13)], 1100UL, true);
+    }
   } else if (currentPage == 2) {
     int nextVol = (radioVolume < 11) ? 14 : ((radioVolume < 18) ? 20 : 8);
     setRadioVolume(nextVol);
@@ -11803,6 +11953,21 @@ void handleTouchButton() {
   if ((now - lastDebounceTime) < 45) return;
 
   bool pinState = rawPressed;
+
+  // Выключение звонящего будильника по касанию сенсорной кнопки корпуса
+  if (isAlarmRinging) {
+    if (pinState && !prevStableState) {
+      stopAlarmRinging(true);
+      tapCount = 0;
+      longPressHandled = true;
+      isSuperLongHandled = true;
+      lastActivity = now;
+      lastUserInteraction = now;
+    }
+    prevStableState = pinState;
+    return;
+  }
+
   if (pinState && !prevStableState) {
     touchDownTime = now;
     longPressHandled = false;
@@ -11847,7 +12012,8 @@ void handleTouchButton() {
       } else {
         currentPage = (currentPage + 1) % TOTAL_PAGES;
         initPageOnEnter(currentPage, now);
-        playTapSound();
+        if (currentPage == 1) playKawaiiEmotionVoice(curEmotionIdx);
+        else playTapSound();
       }
     } else if (!isSuperLongHandled && holdDuration >= 45UL) {
       tapCount++;
@@ -11991,10 +12157,51 @@ void setup() {
 // =========================================================================
 
 
-
 // =========================================================================
 // НАЧАЛО БЛОКА 25Б-2 ИЗ 25: ГЛАВНЫЙ ЦИКЛ LOOP() (24 ЭКРАНА + РАДИО + МИК) [160x128]
 // =========================================================================
+void stopAlarmRinging(bool disableAfter) {
+  isAlarmRinging = false;
+  clearSoundQueue();
+  if (disableAfter) {
+    alarmEnabled = false;
+    savePreferences();
+  }
+}
+
+void drawAlarmRingingPage() {
+  unsigned long now = millis();
+  bool flash = ((now / 350UL) % 2 == 0);
+  display.fillScreen(C_BG);
+  display.drawRoundRect(3, 3, 154, 122, 8, flash ? C_YELLOW : C_RED);
+  display.drawRoundRect(4, 4, 152, 120, 7, flash ? C_YELLOW : C_RED);
+
+  int shake = (int)(sinf(now / 45.0f) * 4.0f);
+  display.fillCircle(80 + shake, 32, 12, C_YELLOW);
+  display.fillRect(66 + shake, 32, 28, 8, C_YELLOW);
+  display.fillCircle(80 + shake, 43, 4, C_ORANGE);
+
+  char tBuf[10];
+  snprintf(tBuf, sizeof(tBuf), "%02d:%02d", alarmHour, alarmMinute);
+  display.setFont(&FreeSansBold18pt7b);
+  display.setTextSize(1);
+  display.setTextColor(C_WHITE);
+  int16_t x1, y1; uint16_t w, h;
+  display.getTextBounds(tBuf, 0, 0, &x1, &y1, &w, &h);
+  display.setCursor((160 - w) / 2 - 2, 78);
+  display.print(tBuf);
+  display.setFont(NULL);
+
+  u8g2_for_adafruit_gfx.setFont(u8g2_font_6x12_t_cyrillic);
+  u8g2_for_adafruit_gfx.setForegroundColor(C_CYAN);
+  u8g2_for_adafruit_gfx.setCursor(44, 98);
+  u8g2_for_adafruit_gfx.print("ПОРА ВСТАВАТЬ!");
+
+  u8g2_for_adafruit_gfx.setForegroundColor(C_LIGHT);
+  u8g2_for_adafruit_gfx.setCursor(22, 115);
+  u8g2_for_adafruit_gfx.print("Тап — выключить");
+}
+
 void loop() {
   unsigned long now = millis();
 
@@ -12059,7 +12266,7 @@ void loop() {
     }
   }
 
-  // Ночной режим яркости и ежечасный сигнал в 00 минут
+  // Ночной режим яркости, ежечасный сигнал и проверка будильника
   static int lastNightState = -1;
   static unsigned long lastTimeCheck = 0;
   if (now - lastTimeCheck > 5000UL) {
@@ -12079,6 +12286,15 @@ void loop() {
       if (t.tm_min == 0 && t.tm_sec < 10 && lastChimeHour != t.tm_hour) {
         lastChimeHour = t.tm_hour;
         playHourlyMelody();
+      }
+      if (alarmEnabled && !isAlarmRinging && t.tm_hour == alarmHour && t.tm_min == alarmMinute && lastTriggeredAlarmDay != t.tm_yday) {
+        lastTriggeredAlarmDay = t.tm_yday;
+        isAlarmRinging = true;
+        alarmRingStartMs = now;
+        isAsleep = false;
+        setScreenBrightness(true);
+        if (isRadioPlaying) stopWebRadio();
+        clearSoundQueue();
       }
     }
   }
@@ -12116,10 +12332,6 @@ void loop() {
   now = millis();
   unsigned long idleElapsed = (now >= lastUserInteraction) ? (now - lastUserInteraction) : 0;
 
-  // 1. Автовозврат с временных экранов через 35 сек:
-  //    - Глазки (0), Существо (1), Радио (2) и Открытки (5) — постоянные, не сбрасываются.
-  //    - Если играет радио -> возврат строго на Экран 2 (Радио).
-  //    - Если радио выключено -> возврат на Экран 0 (Глазки).
   if (!isAsleep && currentPage != 0 && currentPage != 1 && currentPage != 2 && currentPage != 5 && idleElapsed > 35000UL) {
     if (isRadioPlaying) {
       currentPage = 2;
@@ -12134,10 +12346,6 @@ void loop() {
     }
   }
 
-  // 2. Переход в скринсейвер:
-  //    - Существо (1) и Открытки (5) никогда не уходят в скринсейвер.
-  //    - При играющем радио в музыкальный эквалайзер уходит ТОЛЬКО экран Радио (2).
-  //    - Без радио в визуальный скринсейвер уходят Глазки (0) после просмотра цикла.
   bool readyForSaver = false;
   if (currentPage == 1 || currentPage == 5) {
     readyForSaver = false;
@@ -12164,6 +12372,23 @@ void loop() {
     return;
   }
   lastFrameTime = now;
+
+  if (isAlarmRinging) {
+    static unsigned long lastAlarmBeepMs = 0;
+    if (now - alarmRingStartMs >= 60000UL) {
+      stopAlarmRinging(true);
+    } else {
+      if (now - lastAlarmBeepMs >= 2200UL) {
+        lastAlarmBeepMs = now;
+        queueSynthTone(1046, 1046, 130, 2);
+        queueSynthTone(0, 0, 45, 0);
+        queueSynthTone(784, 784, 210, 2);
+      }
+      drawAlarmRingingPage();
+      pushFrame();
+      return;
+    }
+  }
 
   if (isAsleep) {
     drawColorScreensaverPage();
