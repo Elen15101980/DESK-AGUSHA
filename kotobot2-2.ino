@@ -1,6 +1,6 @@
 /*
  * =========================================================================
- * ПРОЕКТ: Умный настольный робот-помощник «KotoBot» (V8.4 OLED Family)
+ * ПРОЕКТ: Умный настольный робот-помощник «KotoBot» (V8.6 Stable)
  * =========================================================================
  * ПЛАТА:      ESP32-C3 SuperMini + плата расширения (с разъёмом АКБ)
  * ЭКРАН:      OLED 0.96" 128x64, драйвер SSD1306 (I2C, 200 кГц)
@@ -8,9 +8,7 @@
  * ЗВУК:       Пьезоизлучатель / бузер (ШИМ ledcWriteTone, канал 0, 18 мелодий)
  *             Пины: (+) = GPIO 4, (-) = GND (ночной тихий режим: 21:30–06:30)
  * УПРАВЛЕНИЕ: Сенсорная кнопка TTP223 (GPIO 7) + Веб-пульт (kotobot.local)
- * ЭКРАНЫ:     20 рабочих экранов (0..19) + 8 умных заставок (вкл. Спутник на орбите)
- *             Кавайное существо (Экран 1): 36 эмоций с морфингом и пением под музыку
- * БИБЛИОТЕКИ: Adafruit_GFX, Adafruit_SSD1306, U8g2_for_Adafruit_GFX, Arduino_JSON
+ * ЭКРАНЫ:     20 рабочих экранов (0..19) + 8 умных заставок
  * =========================================================================
  */
 
@@ -24,7 +22,6 @@
 #include <ESPmDNS.h>
 #include <HTTPClient.h>
 #include <WiFiClientSecure.h>
-#include <Arduino_JSON.h>
 #include <Wire.h>
 #include <Adafruit_GFX.h>
 #include <Adafruit_SSD1306.h>
@@ -34,24 +31,23 @@
 #include <Fonts/FreeSansBold12pt7b.h>
 #include <Fonts/FreeSansBold9pt7b.h>
 
-// Описание параметров лица Кавайного существа (для экрана морфинга)
 struct FaceParams {
   float eyeW, eyeH, eyeR, pupilR;
   float topLid, botLid;
   float browAngle, browOffset;
   float mouthCurve, mouthWidth, mouthOpen;
   float blush, asym;
-  uint8_t voiceGrp; // 0=Спокойствие, 1=Радость, 2=Восторг, 3=Любопытство, 4=Удивление, 5=Грусть, 6=Недовольство, 7=Зевок
+  uint8_t voiceGrp;
 };
 
 #define SCREEN_WIDTH  128
 #define SCREEN_HEIGHT 64
 
-#define OLED_SDA   8   // Линия данных I2C (SDA)
-#define OLED_SCL   9   // Линия тактирования I2C (SCL)
+#define OLED_SDA   8
+#define OLED_SCL   9
 #define OLED_ADDR  0x3C
-#define BUZZER_PIN 4   // Пьезобузер (+)
-#define TOUCH_PIN  7   // Сенсорная кнопка TTP223
+#define BUZZER_PIN 4
+#define TOUCH_PIN  7
 
 #define C_BG        SSD1306_BLACK
 #define C_WHITE     SSD1306_WHITE
@@ -59,6 +55,7 @@ struct FaceParams {
 Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, -1);
 U8G2_FOR_ADAFRUIT_GFX u8g2_for_adafruit_gfx;
 WebServer server(80);
+WiFiClientSecure globalSecureClient;
 
 void pushFrame() {
   display.display();
@@ -69,6 +66,7 @@ String lastAiError = "";
 unsigned long lastAiCallTime = 0;
 unsigned long aiResponseShownAt = 0;
 bool isOfflineMode = false;
+bool networkBusyLock = false;
 extern String tzString;
 
 struct Eye;
@@ -162,7 +160,7 @@ const unsigned char bmp_butterfly[] PROGMEM = { 0x00,0x00,0x24,0x24,0x72,0x4e,0x
 // БЛОК 3 ИЗ 20: НЕБЛОКИРУЮЩИЙ БУЗЕР, РОБО-ЯЗЫК (WALL-E) И 18 ТОЧНЫХ МЕЛОДИЙ
 // =========================================================================
 bool soundMuted = false;
-const float TEMPO_MUL = 1.0f; // Коэффициент темпа: 1.0 = норма, 1.15 = чуть медленнее, 0.9 = быстрее
+const float TEMPO_MUL = 1.0f;
 
 struct SoundNote {
   uint16_t freq;
@@ -209,7 +207,7 @@ void stopBuzzerTone() {
 }
 
 void playNote(int freq, int dur) {
-  if (soundMuted || isSilentNightTime()) return;
+  if (soundMuted || networkBusyLock || isSilentNightTime()) return;
   int nextTail = (sqTail + 1) % MAX_SOUND_QUEUE;
   if (nextTail == sqHead) return;
   soundQueue[sqTail] = { (uint16_t)max(0, freq), (uint16_t)max(1, dur) };
@@ -217,7 +215,7 @@ void playNote(int freq, int dur) {
 }
 
 void updateSoundPlayer() {
-  if (soundMuted || isSilentNightTime()) {
+  if (soundMuted || networkBusyLock || isSilentNightTime()) {
     if (sqHead != sqTail || sqNoteEndTime != 0) clearSoundQueue();
     return;
   }
@@ -250,6 +248,7 @@ void updateSoundPlayer() {
 
 void playMelodyArr(const int* freqs, const int* durs, int count, int defaultDur = 110) {
   clearSoundQueue();
+  if (soundMuted || networkBusyLock || isSilentNightTime()) return;
   sqIsLongMelody = (count >= 10);
   for (int i = 0; i < count; i++) {
     int rawDur = durs ? durs[i] : defaultDur;
@@ -259,7 +258,7 @@ void playMelodyArr(const int* freqs, const int* durs, int count, int defaultDur 
 }
 
 void playRoboSpeech(int type = 0) {
-  if (soundMuted || isSilentNightTime()) return;
+  if (soundMuted || networkBusyLock || isSilentNightTime()) return;
   clearSoundQueue();
   int mode = (type == 0) ? random(1, 5) : type;
 
@@ -298,69 +297,47 @@ void playSecretMelody()  { const int n[] = { 1568, 1480, 1245, 880, 831, 1319, 1
 void playMusicMelody()   { const int n[] = { 523, 659, 784, 1047, 784, 1047 }; playMelodyArr(n, nullptr, 6, 90); }
 void playR2D2Sound()     { const int n[] = { 1800, 2400, 1400, 2900, 1600, 2200, 3100 }; playMelodyArr(n, nullptr, 7, 60); }
 
-// 1. Ленинград — «Мобильник» (два прохода вступления: E5 G5 G5 E5 A5 G5 A5 G5 A5 G5 A5 B5)
 void playBumerMelody() {
-  const int n[] = {
-    659, 784, 784, 659, 880, 784, 880, 784, 880, 784, 880, 988, 0,
-    659, 784, 784, 659, 880, 784, 880, 784, 880, 784, 880, 988
-  };
-  const int d[] = {
-    150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 420, 120,
-    150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 480
-  };
+  const int n[] = { 659, 784, 784, 659, 880, 784, 880, 784, 880, 784, 880, 988, 0, 659, 784, 784, 659, 880, 784, 880, 784, 880, 784, 880, 988 };
+  const int d[] = { 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 420, 120, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 480 };
   PLAY_MEL(n, d);
 }
-
-// 2. Battle City (Танчики NES — стартовая фанфара)
 void playBattleCityMelody() {
   const int n[] = { 392, 440, 494, 0, 392, 440, 494, 0, 392, 440, 494, 440, 494, 587, 0, 523, 494, 440, 392 };
   const int d[] = { 130, 130, 260, 70, 130, 130, 260, 70, 130, 130, 130, 130, 130, 280, 60, 130, 130, 130, 420 };
   PLAY_MEL(n, d);
 }
-
-// 3. Super Mario Bros
 void playMarioMelody() {
   const int n[] = { 659, 659, 0, 659, 0, 523, 659, 0, 784, 0, 392, 0, 523, 0, 392, 0, 330, 0, 440, 494, 466, 440, 392, 659, 784, 880, 698, 784, 0, 659, 523, 587, 494 };
   const int d[] = { 120, 120, 100, 120, 100, 120, 140, 100, 220, 220, 220, 220, 180, 100, 180, 100, 180, 100, 150, 150, 110, 180, 140, 140, 140, 180, 120, 150, 90, 160, 120, 120, 260 };
   PLAY_MEL(n, d);
 }
-
-// 4. Pac-Man
 void playPacmanMelody() {
   const int n[] = { 494, 988, 740, 622, 988, 740, 622, 0, 523, 1047, 784, 659, 1047, 784, 659, 0, 494, 988, 740, 622, 988, 740, 622, 0, 622, 659, 698, 698, 740, 784, 784, 831, 880, 988 };
   const int d[] = { 115, 115, 115, 115, 85, 145, 220, 60, 115, 115, 115, 115, 85, 145, 220, 60, 115, 115, 115, 115, 85, 145, 220, 60, 85, 85, 125, 85, 85, 125, 85, 85, 125, 280 };
   PLAY_MEL(n, d);
 }
-
-// 5. Mortal Kombat
 void playMortalKombatMelody() {
   const int n[] = { 440, 440, 523, 440, 587, 440, 659, 587, 523, 523, 659, 523, 784, 523, 659, 523, 392, 392, 494, 392, 523, 392, 587, 523, 349, 349, 440, 349, 523, 494, 440 };
   const int d[] = { 115, 115, 115, 115, 115, 115, 150, 115, 115, 115, 115, 115, 115, 115, 150, 115, 115, 115, 115, 115, 115, 115, 150, 115, 115, 115, 115, 115, 130, 130, 460 };
   PLAY_MEL(n, d);
 }
-
-// 6. Doom E1M1 (At Doom's Gate — басовый рифф)
 void playDoomMelody() {
   const int n[] = { 165, 165, 330, 165, 165, 294, 165, 165, 262, 165, 165, 233, 165, 165, 247, 262, 165, 165, 330, 165, 165, 294, 165, 165, 262, 165, 165, 233 };
   const int d[] = { 90, 90, 175, 90, 90, 175, 90, 90, 175, 90, 90, 175, 90, 90, 175, 175, 90, 90, 175, 90, 90, 175, 90, 90, 175, 90, 90, 440 };
   PLAY_MEL(n, d);
 }
-
-// 7. The Legend of Zelda (Overworld Theme)
 void playZeldaMelody() {
   const int n[] = { 466, 349, 466, 466, 523, 587, 622, 698, 0, 698, 698, 740, 831, 932, 0, 932, 932, 831, 740, 831, 740, 698 };
   const int d[] = { 340, 480, 170, 115, 115, 115, 115, 520, 90, 170, 125, 125, 125, 520, 90, 170, 125, 125, 125, 230, 140, 560 };
   PLAY_MEL(n, d);
 }
-
-// 8. Nokia Tune (Gran Vals)
 void playNokiaTune() {
   const int n[] = { 1319, 1175, 740, 831, 1109, 988, 587, 659, 988, 880, 554, 659, 880 };
   const int d[] = { 125, 125, 250, 250, 125, 125, 250, 250, 125, 125, 250, 250, 560 };
   PLAY_MEL(n, d);
 }
-
-// 9. Имперский марш (Star Wars — ровная третья фраза и полный финал)
+// 9. Имперский марш (Star Wars)
 void playImperialMarch() {
   const int n[] = {
     440, 440, 440, 349, 523, 440, 349, 523, 440, 0,
@@ -378,76 +355,49 @@ void playImperialMarch() {
   };
   PLAY_MEL(n, d);
 }
-// 10. Гарри Поттер (Hedwig's Theme)
 void playHarryPotter() {
   const int n[] = { 494, 659, 784, 740, 659, 988, 880, 740, 659, 784, 740, 622, 698, 494, 0, 494, 659, 784, 740, 659, 988, 1175, 1109, 1047, 831, 1047, 988, 932, 466, 784, 659 };
   const int d[] = { 170, 260, 100, 170, 340, 170, 480, 480, 260, 100, 170, 340, 170, 500, 110, 170, 260, 100, 170, 340, 170, 340, 170, 340, 170, 260, 100, 170, 340, 170, 540 };
   PLAY_MEL(n, d);
 }
-
-// 11. Пираты Карибского моря (He's a Pirate)
 void playPiratesMelody() {
   const int n[] = { 440, 523, 587, 587, 587, 659, 698, 698, 698, 784, 659, 659, 587, 523, 523, 587, 0, 440, 523, 587, 587, 587, 659, 698, 698, 698, 784, 659, 659, 587, 523, 587 };
   const int d[] = { 110, 110, 220, 220, 110, 110, 220, 220, 110, 110, 220, 220, 110, 110, 110, 300, 80, 110, 110, 220, 220, 110, 110, 220, 220, 110, 110, 220, 220, 110, 110, 380 };
   PLAY_MEL(n, d);
 }
-
-// 12. Миссия невыполнима
 void playMissionImpossible() {
   const int n[] = { 784, 0, 784, 0, 932, 1047, 784, 0, 784, 0, 698, 740, 784, 0, 784, 0, 932, 1047, 784, 0, 784, 0, 698, 740, 932, 784, 587, 0, 932, 784, 554, 0, 932, 784, 523, 466, 523 };
   const int d[] = { 165, 45, 165, 45, 145, 145, 165, 45, 165, 45, 145, 145, 165, 45, 165, 45, 145, 145, 165, 45, 165, 45, 145, 145, 115, 115, 350, 65, 115, 115, 350, 65, 115, 115, 330, 125, 350 };
   PLAY_MEL(n, d);
 }
-
-// 13. Терминатор (Brad Fiedel)
 void playTerminatorMelody() {
   const int n[] = { 392, 440, 466, 440, 349, 262, 0, 392, 440, 466, 440, 349, 587, 0, 392, 440, 466, 440, 349, 262, 0, 466, 440, 349, 392 };
   const int d[] = { 160, 160, 320, 160, 320, 520, 140, 160, 160, 320, 160, 320, 540, 140, 160, 160, 320, 160, 320, 440, 100, 160, 160, 240, 580 };
   PLAY_MEL(n, d);
 }
-
-// 14. Axel F (Полицейский из Беверли-Хиллз)
 void playAxelFMelody() {
   const int n[] = { 349, 415, 349, 349, 466, 349, 311, 349, 523, 349, 349, 554, 523, 415, 349, 523, 698, 349, 311, 311, 262, 392, 349 };
   const int d[] = { 230, 180, 120, 115, 175, 130, 140, 230, 180, 120, 115, 175, 150, 150, 140, 140, 140, 115, 140, 115, 140, 150, 480 };
   PLAY_MEL(n, d);
 }
-
-// 15. Ghostbusters (Охотники за привидениями)
 void playGhostbustersMelody() {
   const int n[] = { 494, 494, 622, 494, 554, 440, 0, 494, 494, 494, 494, 440, 554, 494, 0, 494, 494, 622, 494, 554, 440, 0, 494, 494, 494, 494, 440, 554, 494 };
   const int d[] = { 120, 120, 220, 220, 220, 340, 140, 120, 120, 120, 120, 220, 220, 340, 140, 120, 120, 220, 220, 220, 340, 140, 120, 120, 120, 120, 220, 220, 440 };
   PLAY_MEL(n, d);
 }
-
-// 16. Розовая пантера (Henry Mancini)
 void playPinkPantherMelody() {
   const int n[] = { 311, 330, 0, 370, 392, 0, 311, 330, 0, 370, 392, 0, 523, 494, 0, 330, 392, 0, 494, 466, 0, 440, 392, 330, 294, 330 };
   const int d[] = { 120, 290, 110, 120, 290, 110, 120, 140, 35, 120, 140, 35, 140, 290, 35, 120, 140, 35, 290, 520, 70, 110, 110, 110, 110, 480 };
   PLAY_MEL(n, d);
 }
-
-// 17. Happy Birthday
 void playHappyBirthday() {
   const int n[] = { 523, 523, 587, 523, 698, 659, 0, 523, 523, 587, 523, 784, 698, 0, 523, 523, 1047, 880, 698, 659, 587, 0, 932, 932, 880, 698, 784, 698 };
   const int d[] = { 160, 110, 280, 280, 280, 480, 80, 160, 110, 280, 280, 280, 480, 80, 160, 110, 280, 280, 280, 280, 440, 80, 160, 110, 280, 280, 280, 540 };
   PLAY_MEL(n, d);
 }
-
-// 18. В лесу родилась ёлочка (точная партитура с правильной второй половиной)
 void playYolochka() {
-  const int n[] = {
-    392, 659, 659, 587, 659, 523, 392, 392, 0,
-    392, 659, 659, 698, 880, 784, 0,
-    784, 587, 587, 698, 698, 659, 587, 523, 0,
-    392, 659, 659, 587, 659, 523
-  };
-  const int d[] = {
-    170, 320, 170, 170, 170, 320, 170, 260, 70,
-    170, 320, 170, 170, 170, 440, 90,
-    170, 320, 170, 170, 170, 170, 170, 320, 70,
-    170, 320, 170, 170, 170, 480
-  };
+  const int n[] = { 392, 659, 659, 587, 659, 523, 392, 392, 0, 392, 659, 659, 698, 880, 784, 0, 784, 587, 587, 698, 698, 659, 587, 523, 0, 392, 659, 659, 587, 659, 523 };
+  const int d[] = { 170, 320, 170, 170, 170, 320, 170, 260, 70, 170, 320, 170, 170, 170, 440, 90, 170, 320, 170, 170, 170, 170, 170, 320, 70, 170, 320, 170, 170, 170, 480 };
   PLAY_MEL(n, d);
 }
 
@@ -487,6 +437,7 @@ void playRandomMelody() {
   else playYolochka();
 }
 // === КОНЕЦ БЛОКА 3 ===
+
 
 // =========================================================================
 // БЛОК 4 ИЗ 20: 10 ХАРАКТЕРОВ (100 МОРДОЧЕК) И НАВИГАЦИЯ ПО 20 ЭКРАНАМ
@@ -893,11 +844,11 @@ bool hasRealInternetAccess() {
 // =========================================================================
 // БЛОК 6 ИЗ 20: ПОРТАЛ НАСТРОЙКИ WI-FI И ЭКРАН IP (128x64)
 // =========================================================================
-#define TX_POWER_AP  WIFI_POWER_8_5dBm  // Безопасная мощность для своей точки доступа
-#define TX_POWER_STA WIFI_POWER_11dBm   // Усиленная мощность для работы с роутером
+#define TX_POWER_AP  WIFI_POWER_8_5dBm
+#define TX_POWER_STA WIFI_POWER_8_5dBm
 
 unsigned long configPortalStartTime = 0;
-const unsigned long CONFIG_PORTAL_TIMEOUT_MS = 90000UL; // 1.5 минуты (90 секунд)
+const unsigned long CONFIG_PORTAL_TIMEOUT_MS = 90000UL;
 
 void drawConfigPortalScreen(int secLeft) {
   display.clearDisplay();
@@ -1103,7 +1054,7 @@ void showWebAppAddressScreen() {
 
 
 // =========================================================================
-// БЛОК 7 ИЗ 20: ПОГОДА, ВОЗДУХ, МАГНИТНЫЕ БУРИ И КУРСЫ ЦБ РФ (ПО ЗАПРОСУ)
+// БЛОК 7 ИЗ 20: ПОГОДА (3 ПОДЭКРАНА) И КУРСЫ ЦБ РФ (БЕЗ NOAA И ARDUINO_JSON)
 // =========================================================================
 String gigaAccessToken = "";
 unsigned long gigaTokenExpires = 0;
@@ -1125,39 +1076,44 @@ String urlEncode(const String &str) {
   return encoded;
 }
 
-float extractJsonFloat(const String& src, const String& key) {
-  int kPos = src.indexOf(key);
-  if (kPos < 0) return 0.0;
+float extractJsonFloatFrom(const String& src, const String& key, int startPos = 0) {
+  int kPos = src.indexOf(key, startPos);
+  if (kPos < 0) return 0.0f;
   int colonPos = src.indexOf(':', kPos + key.length());
-  if (colonPos < 0) return 0.0;
+  if (colonPos < 0) return 0.0f;
   int start = colonPos + 1;
   while (start < (int)src.length() && (src[start] == ' ' || src[start] == '"' || src[start] == '\n' || src[start] == '\r')) start++;
   int end = start;
   while (end < (int)src.length() && (isdigit(src[end]) || src[end] == '.' || src[end] == '-')) end++;
-  if (end <= start) return 0.0;
+  if (end <= start) return 0.0f;
   return src.substring(start, end).toFloat();
 }
 
 String fastHttpsGet(const String& url, int timeoutMs = 4500) {
-  if (ESP.getMaxAllocHeap() < 22000) return "";
-  stopBuzzerTone();
-  WiFiClientSecure client;
-  
-  client.setInsecure();
-  client.setTimeout(timeoutMs / 1000);
-  client.setHandshakeTimeout(5);
+  if (ESP.getMaxAllocHeap() < 24000) return "";
+  networkBusyLock = true;
+  clearSoundQueue();
+  delay(35);
+
+  globalSecureClient.stop();
+  globalSecureClient.setInsecure();
+  globalSecureClient.setTimeout(timeoutMs / 1000);
+  globalSecureClient.setHandshakeTimeout(5);
+
   HTTPClient http;
   http.setReuse(false);
   http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
   http.setTimeout(timeoutMs);
   String payload = "";
-  if (http.begin(client, url)) {
-    http.addHeader("User-Agent", "KotoBotESP32/8.4");
+  if (http.begin(globalSecureClient, url)) {
+    http.addHeader("User-Agent", "KotoBotESP32/8.6");
     http.addHeader("Accept", "application/json");
     if (http.GET() == 200) payload = http.getString();
     http.end();
   }
-  client.stop();
+  globalSecureClient.stop();
+  delay(25);
+  networkBusyLock = false;
   yield();
   return payload;
 }
@@ -1195,8 +1151,9 @@ bool updateCityCoordinates() {
                   urlEncode(city) + "&count=1&language=en&format=json";
   String geoJson = fastHttpsGet(geoUrl, 4500);
   if (geoJson.length() < 30) return false;
-  float lat = extractJsonFloat(geoJson, "\"latitude\"");
-  float lon = extractJsonFloat(geoJson, "\"longitude\"");
+  float lat = extractJsonFloatFrom(geoJson, "\"latitude\"");
+  float lon = extractJsonFloatFrom(geoJson, "\"longitude\"");
+  geoJson = "";
   if (lat == 0.0 && lon == 0.0) return false;
 
   cityLat = lat;
@@ -1208,39 +1165,6 @@ bool updateCityCoordinates() {
   prefs.putString("latCity", cachedCoordsCity);
   prefs.end();
   return true;
-}
-
-void fetchAirAndGeomag() {
-  if (isOfflineMode || WiFi.status() != WL_CONNECTED) return;
-  String dot = ".", proto = "https"; proto += "://";
-
-  String aqUrl = proto + "air-quality-api" + dot + "open-meteo" + dot + "com/v1/air-quality?latitude=" +
-                 String(cityLat, 2) + "&longitude=" + String(cityLon, 2) +
-                 "&current=european_aqi,pm2_5,uv_index";
-  String aqPayload = fastHttpsGet(aqUrl, 4500);
-  if (aqPayload.length() > 30) {
-    int aqiVal = (int)round(extractJsonFloat(aqPayload, "\"european_aqi\""));
-    float pmVal = extractJsonFloat(aqPayload, "\"pm2_5\"");
-    float uvVal = extractJsonFloat(aqPayload, "\"uv_index\"");
-    if (aqiVal > 0) airAqi = aqiVal;
-    airPm25 = pmVal;
-    uvIndexMax = uvVal;
-  }
-
-  String kpUrl = proto + "services" + dot + "swpc" + dot + "noaa" + dot + "gov/products/noaa-planetary-k-index.json";
-  String kpPayload = fastHttpsGet(kpUrl, 4500);
-  if (kpPayload.length() > 40) {
-    int lastRowStart = kpPayload.lastIndexOf("[\"20");
-    if (lastRowStart > 0) {
-      int q1 = kpPayload.indexOf('"', lastRowStart + 2);
-      int q2 = kpPayload.indexOf('"', q1 + 1);
-      int q3 = kpPayload.indexOf('"', q2 + 1);
-      if (q2 > 0 && q3 > q2) {
-        float kp = kpPayload.substring(q2 + 1, q3).toFloat();
-        if (kp >= 0.0 && kp <= 9.5) geomagKp = kp;
-      }
-    }
-  }
 }
 
 void getWeatherAndForecast() {
@@ -1256,33 +1180,31 @@ void getWeatherAndForecast() {
   if (payload.length() >= 50) {
     int curIdx = payload.indexOf("\"current\":");
     if (curIdx > 0) {
-      String curPart = payload.substring(curIdx);
-      temperature  = extractJsonFloat(curPart, "\"temperature_2m\"");
-      feelsLike    = extractJsonFloat(curPart, "\"apparent_temperature\"");
-      humidity     = (int)round(extractJsonFloat(curPart, "\"relative_humidity_2m\""));
-      int wCode    = (int)round(extractJsonFloat(curPart, "\"weather_code\""));
-      float pHpa   = extractJsonFloat(curPart, "\"pressure_msl\"");
+      temperature  = extractJsonFloatFrom(payload, "\"temperature_2m\"", curIdx);
+      feelsLike    = extractJsonFloatFrom(payload, "\"apparent_temperature\"", curIdx);
+      humidity     = (int)round(extractJsonFloatFrom(payload, "\"relative_humidity_2m\"", curIdx));
+      int wCode    = (int)round(extractJsonFloatFrom(payload, "\"weather_code\"", curIdx));
+      float pHpa   = extractJsonFloatFrom(payload, "\"pressure_msl\"", curIdx);
       if (pHpa > 500.0f) pressureMmHg = (int)round(pHpa * 0.750062f);
-      windSpeedMs  = extractJsonFloat(curPart, "\"wind_speed_10m\"");
-      windDirDeg   = (int)round(extractJsonFloat(curPart, "\"wind_direction_10m\""));
+      windSpeedMs  = extractJsonFloatFrom(payload, "\"wind_speed_10m\"", curIdx);
+      windDirDeg   = (int)round(extractJsonFloatFrom(payload, "\"wind_direction_10m\"", curIdx));
       decodeWmoCode(wCode, weatherMain, weatherDesc);
     }
 
     int dIdx = payload.indexOf("\"daily\":");
     if (dIdx > 0) {
-      String dPart = payload.substring(dIdx);
       struct tm t; getFastLocalTime(&t);
       const char* days[] = { "Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб" };
-      int cPos = dPart.indexOf("\"weather_code\":[");
-      int tPos = dPart.indexOf("\"temperature_2m_max\":[");
+      int cPos = payload.indexOf("\"weather_code\":[", dIdx);
+      int tPos = payload.indexOf("\"temperature_2m_max\":[", dIdx);
       if (cPos > 0 && tPos > 0) {
         cPos += 16; tPos += 22;
         for (int i = 0; i < 3; i++) {
-          int cEnd = dPart.indexOf((i < 2) ? ',' : ']', cPos);
-          int tEnd = dPart.indexOf((i < 2) ? ',' : ']', tPos);
+          int cEnd = payload.indexOf((i < 2) ? ',' : ']', cPos);
+          int tEnd = payload.indexOf((i < 2) ? ',' : ']', tPos);
           if (cEnd > cPos && tEnd > tPos) {
-            int dCode = dPart.substring(cPos, cEnd).toInt();
-            fcast[i].temp = (int)round(dPart.substring(tPos, tEnd).toFloat());
+            int dCode = payload.substring(cPos, cEnd).toInt();
+            fcast[i].temp = (int)round(payload.substring(tPos, tEnd).toFloat());
             String dDesc; decodeWmoCode(dCode, fcast[i].iconType, dDesc);
             fcast[i].dayName = days[(t.tm_wday + i) % 7];
             cPos = cEnd + 1; tPos = tEnd + 1;
@@ -1291,7 +1213,7 @@ void getWeatherAndForecast() {
       }
     }
   }
-  fetchAirAndGeomag();
+  payload = "";
 }
 
 void fetchCurrencyRates() {
@@ -1299,71 +1221,78 @@ void fetchCurrencyRates() {
   String dot = ".", proto = "https"; proto += "://";
   String cbrPayload = fastHttpsGet(proto + "www" + dot + "cbr-xml-daily" + dot + "ru/latest" + dot + "js", 4500);
   if (cbrPayload.length() > 20) {
-    float invUsd = extractJsonFloat(cbrPayload, "\"USD\"");
-    float invEur = extractJsonFloat(cbrPayload, "\"EUR\"");
-    float invCny = extractJsonFloat(cbrPayload, "\"CNY\"");
+    float invUsd = extractJsonFloatFrom(cbrPayload, "\"USD\"");
+    float invEur = extractJsonFloatFrom(cbrPayload, "\"EUR\"");
+    float invCny = extractJsonFloatFrom(cbrPayload, "\"CNY\"");
     if (invUsd > 0.0001) rateUsdRub = 1.0 / invUsd;
     if (invEur > 0.0001) rateEurRub = 1.0 / invEur;
     if (invCny > 0.0001) rateCnyRub = 1.0 / invCny;
   }
+  cbrPayload = "";
   ratesLoadedOnce = true;
 }
 // === КОНЕЦ БЛОКА 7 ===
 
+
 // =========================================================================
-// БЛОК 8А ИЗ 20: ЗАПРОСЫ К ИИ И ТЕМЫ АНЕКДОТОВ
+// БЛОК 8А ИЗ 20: ЗАПРОСЫ К 4 НЕЙРОСЕТЯМ БЕЗ ARDUINO_JSON И ТЕМЫ АНЕКДОТОВ
 // =========================================================================
 String recentAiJokes[3] = { "", "", "" };
 int recentAiJokeIdx = 0;
 
-String parseApiErrorMessage(const String& payload, int httpCode) {
-  JSONVar errObj = JSON.parse(payload);
-  String resErr = "";
-  if (JSON.typeof(errObj) != "undefined") {
-    if (JSON.typeof(errObj["error"]) == "object" && JSON.typeof(errObj["error"]["message"]) == "string") {
-      String msg = (const char*)errObj["error"]["message"];
-      if (msg.length() > 90) msg = msg.substring(0, 90) + "...";
-      resErr = "HTTP " + String(httpCode) + ": " + msg;
-    } else if (JSON.typeof(errObj["message"]) == "string") {
-      String msg = (const char*)errObj["message"];
-      if (msg.length() > 90) msg = msg.substring(0, 90) + "...";
-      resErr = "HTTP " + String(httpCode) + ": " + msg;
-    }
+String extractJsonStr(const String& src, const String& key, int from = 0) {
+  int k = src.indexOf(key, from);
+  if (k < 0) return "";
+  int col = src.indexOf(':', k + key.length());
+  int q1 = src.indexOf('"', col + 1);
+  if (q1 < 0) return "";
+  String out = "";
+  for (int i = q1 + 1; i < (int)src.length(); i++) {
+    char c = src[i];
+    if (c == '\\' && i + 1 < (int)src.length()) {
+      char nx = src[++i];
+      if (nx == 'n' || nx == 'r') out += ' ';
+      else out += nx;
+    } else if (c == '"') break;
+    else out += c;
   }
-  errObj = undefined;
-  if (!resErr.isEmpty()) return resErr;
-
-  if (httpCode == 401) return "HTTP 401: Неверный API-ключ";
-  if (httpCode == 402) return "HTTP 402: Недостаточно средств на API";
-  if (httpCode == 403) return "HTTP 403: Доступ запрещён";
-  if (httpCode == 404) return "HTTP 404: Модель не найдена";
-  if (httpCode == 429) return "HTTP 429: Лимит запросов";
-  if (httpCode >= 500) return "HTTP " + String(httpCode) + ": Ошибка сервера ИИ";
-  return "HTTP ошибка " + String(httpCode);
+  return out;
 }
 
-bool refreshGigaChatToken(int timeoutMs) {
-  (void)timeoutMs;
+String jsonEscapeStr(const String& s) {
+  String out = "";
+  for (size_t i = 0; i < s.length(); i++) {
+    char c = s[i];
+    if (c == '"') out += "\\\"";
+    else if (c == '\\') out += "\\\\";
+    else if (c == '\n' || c == '\r') out += ' ';
+    else out += c;
+  }
+  return out;
+}
+
+bool refreshGigaChatToken() {
   if (gigaAccessToken.length() > 20 && millis() < gigaTokenExpires) return true;
   if (aiApiKey.isEmpty()) { lastAiError = "Пустой ключ GigaChat"; return false; }
-  if (ESP.getMaxAllocHeap() < 22000) { lastAiError = "Мало RAM для TLS"; return false; }
+  if (ESP.getMaxAllocHeap() < 24000) { lastAiError = "Мало RAM для TLS"; return false; }
 
-  stopBuzzerTone();
-  WiFiClientSecure client;
-  
-  client.setInsecure();
-  client.setTimeout(8);
-  client.setHandshakeTimeout(8);
+  networkBusyLock = true;
+  clearSoundQueue();
+  delay(35);
+  globalSecureClient.stop();
+  globalSecureClient.setInsecure();
+  globalSecureClient.setTimeout(8);
+
   HTTPClient http;
   http.setReuse(false);
   http.setTimeout(8000);
-
-  String dot = ".", proto = "https"; proto += "://";
+  String proto = "https", dot = "."; proto += "://";
   String url = proto + "ngw" + dot + "devices" + dot + "sberbank" + dot + "ru:9443/api/v2/oauth";
-  if (http.begin(client, url)) {
+
+  bool ok = false;
+  if (http.begin(globalSecureClient, url)) {
     http.addHeader("Content-Type", "application/x-www-form-urlencoded");
     http.addHeader("Accept", "application/json");
-    http.addHeader("Connection", "close");
     char rquid[40];
     sprintf(rquid, "%08x-%04x-4%03x-a%03x-%08x%04x",
             (uint32_t)esp_random(), (uint16_t)esp_random(), (uint16_t)(esp_random() & 0x0FFF),
@@ -1374,52 +1303,35 @@ bool refreshGigaChatToken(int timeoutMs) {
     int code = http.POST("scope=GIGACHAT_API_PERS");
     String payload = http.getString();
     http.end();
-    client.stop();
-    yield();
-
     if (code == 200) {
-      JSONVar resp = JSON.parse(payload);
-      bool ok = false;
-      if (JSON.typeof(resp["access_token"]) == "string") {
-        gigaAccessToken = (const char*)resp["access_token"];
+      gigaAccessToken = extractJsonStr(payload, "\"access_token\"");
+      if (gigaAccessToken.length() > 20) {
         gigaTokenExpires = millis() + 25UL * 60UL * 1000UL;
         lastAiError = "";
         ok = true;
-      } else {
-        lastAiError = "GigaChat: нет токена";
-      }
-      resp = undefined;
-      return ok;
-    } else {
-      lastAiError = (code < 0) ? ("GigaChat таймаут (" + String(code) + ")") : parseApiErrorMessage(payload, code);
-      return false;
-    }
-  }
-  lastAiError = "Ошибка HTTPS GigaChat";
-  return false;
-}
+      } else lastAiError = "GigaChat: нет токена";
+    } else lastAiError = "GigaChat HTTP " + String(code);
+  } else lastAiError = "Ошибка HTTPS GigaChat";
 
+  globalSecureClient.stop();
+  delay(25);
+  networkBusyLock = false;
+  return ok;
+}
 String askAiAssistant(String prompt, int timeoutMs, bool bypassCooldown = false, int maxTokens = 320) {
   (void)maxTokens;
   unsigned long now = millis();
-  if (isOfflineMode) { lastAiError = "Автономный режим (без Wi-Fi)"; return ""; }
+  if (isOfflineMode) { lastAiError = "Офлайн режим"; return ""; }
   if (WiFi.status() != WL_CONNECTED) { lastAiError = "Нет Wi-Fi"; return ""; }
   if (aiApiKey.isEmpty()) { lastAiError = "API-ключ не задан"; return ""; }
-  if (ESP.getMaxAllocHeap() < 22000) {
-    lastAiError = "Мало RAM (" + String(ESP.getMaxAllocHeap()) + " Б)";
-    return "";
-  }
+  if (ESP.getMaxAllocHeap() < 24000) { lastAiError = "Мало RAM"; return ""; }
   if (!bypassCooldown && lastAiCallTime != 0 && now - lastAiCallTime < 2000UL) return "";
   lastAiCallTime = now;
 
-  stopBuzzerTone();
-  int safeTimeout = constrain(timeoutMs, 15000, 18000);
   String dot = ".";
-  String apiHost = "", apiPath = "", apiModel = "";
-  String authHeader = "Bearer " + aiApiKey;
-
+  String apiHost = "", apiPath = "", apiModel = "", authHeader = "Bearer " + aiApiKey;
   if (aiProvider == 3) {
-    if (!refreshGigaChatToken(safeTimeout)) return "";
+    if (!refreshGigaChatToken()) return "";
     apiHost = "api" + dot + "giga" + dot + "chat";
     apiPath = "/api/v1/chat/completions";
     apiModel = "GigaChat";
@@ -1438,87 +1350,52 @@ String askAiAssistant(String prompt, int timeoutMs, bool bypassCooldown = false,
     apiModel = "glm-4.5-flash";
   }
 
-  WiFiClientSecure client;
-  
-  client.setInsecure();
-  client.setTimeout(safeTimeout / 1000);
-  client.setHandshakeTimeout(8);
+  networkBusyLock = true;
+  clearSoundQueue();
+  delay(35);
+  globalSecureClient.stop();
+  globalSecureClient.setInsecure();
+  globalSecureClient.setTimeout(15);
+
   HTTPClient http;
   http.setReuse(false);
-  http.setTimeout(safeTimeout);
+  http.setTimeout(constrain(timeoutMs, 15000, 18000));
+  String result = "";
 
-  if (http.begin(client, apiHost, 443, apiPath, true)) {
+  if (http.begin(globalSecureClient, apiHost, 443, apiPath, true)) {
     http.addHeader("Content-Type", "application/json");
     http.addHeader("Accept", "application/json");
-    http.addHeader("User-Agent", "KotoBotESP32/8.4");
-    http.addHeader("Connection", "close");
     http.addHeader("Authorization", authHeader);
 
-    JSONVar body;
-    body["model"] = apiModel;
-    body["messages"][0]["role"] = "user";
-    body["messages"][0]["content"] = prompt;
-    body["temperature"] = 0.88;
-    body["max_tokens"] = 512;
-    if (aiProvider == 0) {
-      body["thinking"]["type"] = "disabled";
-    }
-    String reqStr = JSON.stringify(body);
-    body = undefined;
+    String reqStr = "{\"model\":\"" + apiModel + "\",\"messages\":[{\"role\":\"user\",\"content\":\"" + jsonEscapeStr(prompt) + "\"}],\"temperature\":0.88,\"max_tokens\":450";
+    if (aiProvider == 0) reqStr += ",\"thinking\":{\"type\":\"disabled\"}";
+    reqStr += "}";
 
     int code = http.POST(reqStr);
     reqStr = "";
     String payload = http.getString();
     http.end();
-    client.stop();
-    yield();
 
     if (code == 200) {
-      JSONVar resp = JSON.parse(payload);
-      payload = "";
-      String result = "";
-      if (JSON.typeof(resp["choices"]) == "array" && resp["choices"].length() > 0) {
-        if (JSON.typeof(resp["choices"][0]["message"]["content"]) == "string") {
-          result = (const char*)resp["choices"][0]["message"]["content"];
-        }
-        result.trim();
-        if (result.isEmpty() && JSON.typeof(resp["choices"][0]["message"]["reasoning_content"]) == "string") {
-          result = (const char*)resp["choices"][0]["message"]["reasoning_content"];
-        }
-      } else {
-        lastAiError = "Ошибка JSON ответа";
-      }
-      resp = undefined;
-
-      if (!result.isEmpty()) {
-        int tStart = result.indexOf("<think>");
-        int tEnd = result.indexOf("</think>");
-        if (tStart >= 0 && tEnd > tStart) {
-          result.remove(tStart, (tEnd + 8) - tStart);
-        }
-        result.replace("\n", " ");
-        result.replace("\r", " ");
-        result.replace("\"", "");
-        result.replace("*", "");
-        result.replace("#", "");
-        result.replace("_", " ");
-        while (result.indexOf("  ") >= 0) result.replace("  ", " ");
-        result.trim();
-        if (result.length() > 360) result = result.substring(0, 357) + "...";
-        if (result.isEmpty()) { lastAiError = "Пустой ответ ИИ"; return ""; }
-        lastAiError = "";
-        return result;
-      } else if (lastAiError.isEmpty()) {
-        lastAiError = "Пустой ответ ИИ";
-      }
+      int cIdx = payload.indexOf("\"choices\"");
+      result = extractJsonStr(payload, "\"content\"", max(0, cIdx));
+      result.trim();
+      if (result.isEmpty()) result = extractJsonStr(payload, "\"reasoning_content\"", max(0, cIdx));
+      int tStart = result.indexOf("<think>"), tEnd = result.indexOf("</think>");
+      if (tStart >= 0 && tEnd > tStart) result.remove(tStart, (tEnd + 8) - tStart);
+      result.replace("*", ""); result.replace("#", ""); result.trim();
+      if (result.length() > 360) result = result.substring(0, 357) + "...";
+      lastAiError = result.isEmpty() ? "Пустой ответ ИИ" : "";
     } else {
-      lastAiError = (code < 0) ? ("Таймаут " + apiHost + " (" + String(code) + ")") : parseApiErrorMessage(payload, code);
+      lastAiError = "HTTP ошибка " + String(code);
       if (code == 401 && aiProvider == 3) gigaAccessToken = "";
     }
-  } else {
-    lastAiError = "Ошибка HTTPS";
-  }
-  return "";
+  } else lastAiError = "Ошибка HTTPS";
+
+  globalSecureClient.stop();
+  delay(25);
+  networkBusyLock = false;
+  return result;
 }
 
 #define TOTAL_JOKE_TOPICS 24
@@ -1568,7 +1445,7 @@ int getNextUniqueJokeTopic() {
 // === КОНЕЦ БЛОКА 8А ===
 
 // =========================================================================
-// БЛОК 8Б ИЗ 20: ОФЛАЙН-АНЕКДОТЫ И ФУНКЦИЯ fetchAiJoke()
+// БЛОК 8Б ИЗ 20: ОФЛАЙН-АНЕКДОТЫ И ФУНКЦИЯ fetchAiJoke() (БЕЗ КЛИШЕ)
 // =========================================================================
 #define TOTAL_OFFLINE_JOKES 40
 
@@ -1668,8 +1545,20 @@ void fetchAiJoke() {
     drawAiJokePage();
     pushFrame();
   }
+
+  randomSeed(esp_random() ^ millis());
   int tIdx = getNextUniqueJokeTopic();
   String topicStr = String(FPSTR(jokeTopicsList[tIdx]));
+
+  const char* styles[6] = {
+    "короткий смешной диалог двух людей",
+    "забавный случай из повседневной жизни",
+    "остроумное наблюдение с неожиданной развязкой",
+    "весёлая история в очереди, транспорте или магазине",
+    "ироничный житейский анекдот",
+    "смешная бытовая ситуация между друзьями или родственниками"
+  };
+  String styleStr = styles[random(0, 6)];
 
   String avoidBlock = "";
   for (int i = 0; i < 3; i++) {
@@ -1679,10 +1568,14 @@ void fetchAiJoke() {
     }
   }
 
-  String prompt = "Расскажи один остроумный, свежий короткий анекдот или шутку на тему: " + topicStr +
-                  ". Обычный жизненный юмор без детского сюсюканья, строго без мата, пошлости и грубости. 1-2 коротких предложения, без смайлов и вступлений.";
+  String prompt = "Придумай " + styleStr + " на тему: " + topicStr +
+                  ". Обычный человеческий юмор без пошлости и мата, 1-2 коротких предложения, без смайлов и вступлений.";
+
+  if (tIdx != 0 && tIdx != 2 && tIdx != 12) {
+    prompt += " Строго запрещено шутить про программистов, компьютеры, роботов, код и котов!";
+  }
   if (!avoidBlock.isEmpty()) {
-    prompt += " Не повторяй сюжеты и слова из прошлых шуток:" + avoidBlock;
+    prompt += " Не повторяй прошлые сюжеты:" + avoidBlock;
   }
 
   String reply = askAiAssistant(prompt, 25000, true, 240);
@@ -3641,7 +3534,8 @@ void drawWeatherCard() {
   display.print(tempInt);
   int16_t x1, y1; uint16_t w, h;
   display.getTextBounds(String(tempInt).c_str(), 4, 33, &x1, &y1, &w, &h);
-  display.drawCircle(x1 + w + 5, 18, 2, C_WHITE);
+  int degX = constrain(x1 + w + 5, 18, 86);
+  display.drawCircle(degX, 18, 2, C_WHITE);
 
   u8g2_for_adafruit_gfx.setFont(u8g2_font_6x12_t_cyrillic);
   u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
@@ -3650,7 +3544,7 @@ void drawWeatherCard() {
 
   display.drawFastHLine(2, 51, 124, C_WHITE);
   u8g2_for_adafruit_gfx.setCursor(4, 62);
-  u8g2_for_adafruit_gfx.print(weatherDesc + " (1/5)");
+  u8g2_for_adafruit_gfx.print(weatherDesc + " (1/3)");
 }
 
 void drawMeteoStationPage() {
@@ -3686,7 +3580,7 @@ void drawMeteoStationPage() {
 
   display.drawFastHLine(2, 52, 124, C_WHITE);
   u8g2_for_adafruit_gfx.setCursor(10, 62);
-  u8g2_for_adafruit_gfx.print("1 тап: 3 дня (2/5)");
+  u8g2_for_adafruit_gfx.print("1 тап: 3 дня (2/3)");
 }
 
 void drawForecastPage() {
@@ -3718,91 +3612,11 @@ void drawForecastPage() {
   }
 
   display.drawFastHLine(2, 52, 124, C_WHITE);
-  u8g2_for_adafruit_gfx.setCursor(6, 62);
-  u8g2_for_adafruit_gfx.print("1 тап: воздух/УФ (3/5)");
-}
-// === КОНЕЦ БЛОКА 12Б ===
-// =========================================================================
-// БЛОК 12В ИЗ 20: ПОГОДА (ПОДЭКРАНЫ 4-5: ВОЗДУХ/УФ И МАГНИТНЫЕ БУРИ)
-// =========================================================================
-void drawAirQualityPage() {
-  display.fillRect(0, 0, 128, 11, C_WHITE);
-  u8g2_for_adafruit_gfx.setFont(u8g2_font_6x12_t_cyrillic);
-  u8g2_for_adafruit_gfx.setFontMode(1);
-  u8g2_for_adafruit_gfx.setForegroundColor(C_BG);
-  u8g2_for_adafruit_gfx.setCursor(12, 9);
-  u8g2_for_adafruit_gfx.print("ВОЗДУХ И УФ-ИНДЕКС");
-
-  if (isOfflineMode || WiFi.status() != WL_CONNECTED) {
-    u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
-    u8g2_for_adafruit_gfx.setCursor(16, 36);
-    u8g2_for_adafruit_gfx.print("Нет сети (Офлайн)");
-    return;
-  }
-
-  const char* aqiTxt = "Отличный";
-  if (airAqi > 80)      aqiTxt = "Грязный";
-  else if (airAqi > 60) aqiTxt = "Повышен";
-  else if (airAqi > 40) aqiTxt = "Средний";
-  else if (airAqi > 20) aqiTxt = "Хороший";
-
-  u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
-  u8g2_for_adafruit_gfx.setCursor(4, 22);
-  u8g2_for_adafruit_gfx.print("AQI: " + String(airAqi) + " (" + String(aqiTxt) + ")");
-
-  display.drawRect(4, 25, 120, 5, C_WHITE);
-  int barAqi = constrain(map(airAqi, 0, 100, 0, 116), 2, 116);
-  display.fillRect(6, 27, barAqi, 1, C_WHITE);
-
-  u8g2_for_adafruit_gfx.setCursor(4, 39);
-  u8g2_for_adafruit_gfx.print("PM2.5: " + String(airPm25, 1) + " мкг/м3");
-
-  const char* uvAdv = (uvIndexMax >= 6.0) ? "Очки!" : ((uvIndexMax >= 3.0) ? "Средн." : "Норма");
-  u8g2_for_adafruit_gfx.setCursor(4, 50);
-  u8g2_for_adafruit_gfx.print("УФ-индекс: " + String(uvIndexMax, 1) + " (" + String(uvAdv) + ")");
-
-  display.drawFastHLine(2, 52, 124, C_WHITE);
-  u8g2_for_adafruit_gfx.setCursor(10, 62);
-  u8g2_for_adafruit_gfx.print("1 тап: бури Kp (4/5)");
-}
-
-void drawGeomagPage() {
-  display.fillRect(0, 0, 128, 11, C_WHITE);
-  u8g2_for_adafruit_gfx.setFont(u8g2_font_6x12_t_cyrillic);
-  u8g2_for_adafruit_gfx.setFontMode(1);
-  u8g2_for_adafruit_gfx.setForegroundColor(C_BG);
-  u8g2_for_adafruit_gfx.setCursor(20, 9);
-  u8g2_for_adafruit_gfx.print("МАГНИТНЫЕ БУРИ");
-
-  if (isOfflineMode || WiFi.status() != WL_CONNECTED) {
-    u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
-    u8g2_for_adafruit_gfx.setCursor(16, 36);
-    u8g2_for_adafruit_gfx.print("Нет сети (Офлайн)");
-    return;
-  }
-
-  int kpInt = constrain((int)round(geomagKp), 1, 9);
-  const char* kpStatus = "Спокойно";
-  if (geomagKp >= 6.0)      kpStatus = "Буря G2+";
-  else if (geomagKp >= 5.0) kpStatus = "Буря G1";
-  else if (geomagKp >= 4.0) kpStatus = "Возмущ.";
-
-  u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
-  u8g2_for_adafruit_gfx.setCursor(4, 22);
-  u8g2_for_adafruit_gfx.print("Kp: " + String(geomagKp, 1) + "/9 (" + String(kpStatus) + ")");
-
-  for (int b = 1; b <= 9; b++) {
-    int bx = 6 + (b - 1) * 13;
-    int bh = 5 + b * 2;
-    if (b <= kpInt) display.fillRect(bx, 49 - bh, 10, bh, C_WHITE);
-    else            display.drawRect(bx, 49 - bh, 10, bh, C_WHITE);
-  }
-
-  display.drawFastHLine(2, 52, 124, C_WHITE);
   u8g2_for_adafruit_gfx.setCursor(4, 62);
   u8g2_for_adafruit_gfx.print("1т:погода 2т:обнов.");
 }
-// === КОНЕЦ БЛОКА 12В ===
+// === КОНЕЦ БЛОКА 12Б ===
+
 // =========================================================================
 // БЛОК 13А ИЗ 20: ЖИВАЯ ОТКРЫТКА — УПРАВЛЕНИЕ, НЕБО И ОСАДКИ (V8.4)
 // =========================================================================
@@ -6853,14 +6667,14 @@ void drawScreensaverMode() {
 
 
 // =========================================================================
-// БЛОК 20А ИЗ 20: ВЕБ-ПУЛЬТ KOTOBOT V8.5 В PROGMEM (С ВКЛАДКОЙ «ДНЕВНИК»)
+// БЛОК 20А ИЗ 20: ВЕБ-ПУЛЬТ KOTOBOT V8.6 В PROGMEM (БЕЗ ВКЛАДКИ ДНЕВНИК)
 // =========================================================================
 const char WEB_HEAD[] PROGMEM = R"rawliteral(<!DOCTYPE html><html lang='ru'><head>
 <meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no'>
-<title>KotoBot V8.5</title><style>
+<title>KotoBot V8.6</title><style>
 *{box-sizing:border-box}body{font-family:sans-serif;background:#0f172a;color:#f8fafc;margin:0 auto;padding:10px;max-width:460px}
 h2{text-align:center;color:#38bdf8;margin:4px 0 10px;font-size:20px}
-.tabs{display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:5px;margin-bottom:10px}
+.tabs{display:grid;grid-template-columns:1fr 1fr 1fr;gap:5px;margin-bottom:10px}
 .tab{background:#1e293b;color:#94a3b8;padding:10px 2px;border-radius:9px;font-size:12px;font-weight:bold;border:1px solid #334155}
 .tab.act{background:#0284c7;color:#fff;border-color:#38bdf8}
 .pane{display:none}.pane.act{display:block}
@@ -6872,17 +6686,16 @@ button{background:#334155;color:#fff;border:none;padding:10px 5px;border-radius:
 button:active{opacity:.85}button:disabled{opacity:.5;cursor:not-allowed}.accent{background:#0284c7}.tama{background:#059669}.mute{background:#b45309}.danger{background:#be123c}.purp{background:#7c3aed}
 .row{display:flex;gap:7px;margin-bottom:7px}
 input,select{flex:1;padding:9px;border-radius:8px;border:1px solid #475569;background:#0f172a;color:#fff;font-size:13.5px;width:100%}
-#reply,#diaryBox{margin-top:8px;padding:10px;border-radius:8px;background:#0f172a;border:1px solid #334155;font-size:13.5px;color:#e0f2fe;min-height:42px;white-space:pre-wrap;word-wrap:break-word;line-height:1.45}
+#reply{margin-top:8px;padding:10px;border-radius:8px;background:#0f172a;border:1px solid #334155;font-size:13.5px;color:#e0f2fe;min-height:42px;white-space:pre-wrap;word-wrap:break-word;line-height:1.45}
 .err{margin-top:7px;padding:8px;border-radius:8px;background:#450a0a;border:1px solid #ef4444;color:#fecaca;font-size:12.5px;display:none}
 .st{margin-top:6px;font-size:12.5px;color:#38bdf8}
 .pbar{width:100%;height:10px;background:#0f172a;border:1px solid #334155;border-radius:6px;overflow:hidden;margin-top:7px;display:none}
 .pfill{height:100%;width:0%;background:#10b981;transition:width .15s}
-</style></head><body><h2>KotoBot V8.5</h2>
+</style></head><body><h2>KotoBot V8.6</h2>
 <div class='tabs'>
 <button id='t0' class='tab act' onclick='sw(0)'>Пульт</button>
 <button id='t1' class='tab' onclick='sw(1)'>Характер</button>
-<button id='t2' class='tab' onclick='sw(2)'>Дневник</button>
-<button id='t3' class='tab' onclick='sw(3)'>Настройки</button>
+<button id='t2' class='tab' onclick='sw(2)'>Настройки</button>
 </div>
 <div id='p0' class='pane act'>
 <div class='card'><div class='title'>Анекдот от ИИ (Экран 9)</div>
@@ -6904,7 +6717,7 @@ input,select{flex:1;padding:9px;border-radius:8px;border:1px solid #475569;backg
 <button onclick="cmd('page=0')">0. Глаза</button>
 <button class='purp' onclick="cmd('page=1')">1. Морфинг</button>
 <button onclick="cmd('page=2')">2. Часы</button>
-<button class='accent' onclick="cmd('page=3')">3. Погода (5)</button>
+<button class='accent' onclick="cmd('page=3')">3. Погода (3)</button>
 <button class='accent' onclick="cmd('page=4')">4. Открытки</button>
 <button class='tama' onclick="cmd('page=5')">5. Тамагочи</button>
 <button class='accent' onclick="cmd('page=6')">6. Валюты</button>
@@ -6947,11 +6760,6 @@ const char WEB_TAIL[] PROGMEM = R"rawliteral(<div id='p1' class='pane'>
 <button class='tama' style='grid-column:span 2' onclick="cmd('card_seas=1')">Сменить сезон (Зима/Весна/Лето/Осень)</button>
 </div></div></div>
 <div id='p2' class='pane'>
-<div class='card'><div class='title'>Бортовой дневник KotoBot</div>
-<button class='purp' style='width:100%;padding:11px;font-size:14px' onclick="cmd('diary=1')">Сделать запись в дневнике сейчас</button>
-<div id='diaryBox'>Дневник пока пуст...</div>
-<div id='diaryStat' class='st'></div></div></div>
-<div id='p3' class='pane'>
 <div class='card'><div class='title'>API-ключ нейросети (ИИ)</div><div class='row'><select id='prov' onchange='loadKey()'>
 <option value='0'>Z.ai GLM-4.5-Flash (Бесплатно)</option>
 <option value='3'>GigaChat (Сбер)</option>
@@ -6991,12 +6799,12 @@ const char WEB_TAIL[] PROGMEM = R"rawliteral(<div id='p1' class='pane'>
 <script>
 const $=id=>document.getElementById(id);
 let otaBusy=false;
-function sw(n){for(let i=0;i<4;i++){$('t'+i).className='tab'+(i===n?' act':'');$('p'+i).className='pane'+(i===n?' act':'');}}
-function cmd(q){if(otaBusy)return;if(q==='joke=1')$('reply').innerText='Подбираю свежий анекдот...';if(q==='diary=1')$('diaryBox').innerText='KotoBot задумался и пишет запись...';fetch('/cmd?'+q+'&t='+Date.now(),{cache:'no-store'}).catch(()=>{});}
+function sw(n){for(let i=0;i<3;i++){$('t'+i).className='tab'+(i===n?' act':'');$('p'+i).className='pane'+(i===n?' act':'');}}
+function cmd(q){if(otaBusy)return;if(q==='joke=1')$('reply').innerText='Подбираю свежий анекдот...';fetch('/cmd?'+q+'&t='+Date.now(),{cache:'no-store'}).catch(()=>{});}
 function applyBtns(m,l){let mb=$('muteBtn'),tb=$('touchBtn');mb.innerText=m?'Звук: ВЫКЛ':'Звук: ВКЛ';mb.className=m?'mute':'tama';tb.innerText=l?'Тач-кнопка: ВЫКЛ (Блок)':'Тач-кнопка: ВКЛ';tb.className=l?'mute':'tama';}
 async function tMute(){let r=await(await fetch('/cmd?mute=1&t='+Date.now(),{cache:'no-store'})).text();applyBtns(r==='MUTED',$('touchBtn').className==='mute');}
 async function tTouch(){let r=await(await fetch('/cmd?touch=1&t='+Date.now(),{cache:'no-store'})).text();applyBtns($('muteBtn').className==='mute',r==='LOCKED');}
-function updUi(d){if(d.text&&$('reply').innerText!==d.text)$('reply').innerText=d.text;if(d.diary&&$('diaryBox').innerText!==d.diary)$('diaryBox').innerText=d.diary;if(d.dstat)$('diaryStat').innerText=d.dstat;let eb=$('aiErr');if(d.error&&d.error.length>0){eb.style.display='block';eb.innerText='Ошибка ИИ: '+d.error;}else{eb.style.display='none';}if(typeof d.muted==='boolean')applyBtns(d.muted,d.locked);}
+function updUi(d){if(d.text&&$('reply').innerText!==d.text)$('reply').innerText=d.text;let eb=$('aiErr');if(d.error&&d.error.length>0){eb.style.display='block';eb.innerText='Ошибка ИИ: '+d.error;}else{eb.style.display='none';}if(typeof d.muted==='boolean')applyBtns(d.muted,d.locked);}
 async function syncSt(){if(otaBusy)return null;try{let d=await(await fetch('/status?t='+Date.now(),{cache:'no-store'})).json();if(!d.busy)updUi(d);return d;}catch(e){return null;}}
 async function loadKey(){let p=$('prov').value;$('keySt').innerText='Загружаю...';let k=await(await fetch('/getkey?prov='+p,{cache:'no-store'})).text();$('apikey').value=k;$('keySt').innerText=k?'Ключ загружен':'Ключ не задан';}
 async function saveKey(){let k=$('apikey').value.trim(),p=$('prov').value;$('keySt').innerText='Сохраняю...';let r=await fetch('/savekey?prov='+p+'&key='+encodeURIComponent(k),{cache:'no-store'});$('keySt').innerText=await r.text();}
@@ -7011,7 +6819,6 @@ window.onload=async()=>{let d=await syncSt();if(d&&typeof d.prov==='number')$('p
 setInterval(syncSt,3500);
 </script></body></html>)rawliteral";
 
-// Потоковая отдача HTML из Flash PROGMEM без фрагментации RAM
 void handleAppPage() {
   server.sendHeader("Cache-Control", "no-store");
   server.sendHeader("Connection", "close");
@@ -7025,46 +6832,13 @@ void handleAppPage() {
 
 
 // =========================================================================
-// БЛОК 20Б ИЗ 20: ОБРАБОТЧИКИ ВЕБ-ПУЛЬТА, ДНЕВНИК И ОБНОВЛЕНИЕ OTA
+// БЛОК 20Б (ЧАСТЬ 1) ИЗ 20: ОБРАБОТЧИКИ ВЕБ-ПУЛЬТА (БЕЗ ДНЕВНИКА И JSONVar)
 // =========================================================================
 bool pendingJokeRequest = false;
-bool pendingDiaryRequest = false;
 bool pendingWeatherUpdate = false;
 bool touchLocked = false;
 extern int rtMode;
 extern int rtState;
-
-String diaryText = "Привет! Я только включился и осматриваюсь на столе.";
-int todayPetsCount = 0;
-
-void generateDiaryEntry() {
-  stopBuzzerTone();
-  struct tm t;
-  char timePrefix[24] = "";
-  if (getFastLocalTime(&t)) {
-    snprintf(timePrefix, sizeof(timePrefix), "[%02d:%02d] ", t.tm_hour, t.tm_min);
-  }
-
-  String reply = "";
-  if (!isOfflineMode && WiFi.status() == WL_CONNECTED && !aiApiKey.isEmpty()) {
-    String prompt = "Ты маленький настольный робот-кот KotoBot. Напиши короткую душевную запись (1-2 предложения) в свой личный дневник от первого лица о том, как проходит день. Учти факты: город " + city +
-                    ", за окном " + String((int)round(temperature)) + "C (" + weatherDesc + "), хозяин погладил тебя сегодня " + String(todayPetsCount) +
-                    " раз, сытость кота " + String(catFood) + "%. Без смайлов и вступлений.";
-    reply = askAiAssistant(prompt, 18000, true, 200);
-    stopBuzzerTone();
-  }
-
-  bool hasCyr = (reply.indexOf((char)0xD0) >= 0 || reply.indexOf((char)0xD1) >= 0);
-  if (hasCyr && reply.length() >= 10) {
-    diaryText = String(timePrefix) + reply;
-  } else {
-    String fb = String(timePrefix) + "Сижу на столе в г. " + city + ". За окном " + String((int)round(temperature)) + "C (" + weatherDesc + "). ";
-    if (todayPetsCount > 0) fb += "Хозяин погладил меня " + String(todayPetsCount) + " раз — мур-мур! ";
-    else fb += "Жду, когда меня погладят по сенсору. ";
-    fb += "Сытость: " + String(catFood) + "%.";
-    diaryText = fb;
-  }
-}
 
 void setOledContrast(bool isHigh) {
   highBrightness = isHigh;
@@ -7086,7 +6860,7 @@ void handleWebCmd() {
         const int happyPool[7] = { 6, 7, 8, 9, 10, 11, 35 };
         setNextEmotion(happyPool[random(0, 7)], true, 1200UL);
       } else if (currentPage == 2 && p == 2) clockSubPage = (clockSubPage + 1) % 2;
-      else if (currentPage == 3 && p == 3) weatherSubPage = (weatherSubPage + 1) % 5;
+      else if (currentPage == 3 && p == 3) weatherSubPage = (weatherSubPage + 1) % 3;
       else if (currentPage == 6 && p == 6) pendingRatesUpdate = true;
       else if (currentPage == 7 && p == 7) calMonthOffset = (calMonthOffset + 1) % 12;
       else if (currentPage == 15 && p == 15) sunSubPage = (sunSubPage + 1) % 2;
@@ -7126,7 +6900,6 @@ void handleWebCmd() {
     currentPage = 0;
     currentMood = getNextCharacterMood();
     affectionLevel = min(100, affectionLevel + 5);
-    todayPetsCount++;
     saveAffection();
     playTapSound();
   }
@@ -7166,7 +6939,6 @@ void handleWebCmd() {
   if (server.hasArg("card_seas")) { currentPage = 4; startLivePostcard(postcardSeason + 1, false); playTapSound(); }
 
   if (server.hasArg("joke"))  { if (currentPage == 4) exitLivePostcardCleanup(); currentPage = 9; pendingJokeRequest = true; aiThought = "Подбираю свежий анекдот..."; playTapSound(); }
-  if (server.hasArg("diary")) { pendingDiaryRequest = true; playTapSound(); }
   if (server.hasArg("rps"))   { if (currentPage == 4) exitLivePostcardCleanup(); startRpsGame(); currentPage = 10; }
   if (server.hasArg("d6"))    { if (currentPage == 4) exitLivePostcardCleanup(); rollDiceD6(); currentPage = 11; }
   if (server.hasArg("coin"))  { if (currentPage == 4) exitLivePostcardCleanup(); flipCoin(); currentPage = 12; }
@@ -7190,19 +6962,18 @@ void handleWebCmd() {
   }
   server.send(200, "text/plain", "OK");
 }
+// =========================================================================
+// БЛОК 20Б (ЧАСТЬ 2) ИЗ 20: СТАТУС, СКАНЕР WI-FI БЕЗ JSONVar И OTA
+// =========================================================================
 void handleWebStatus() {
   server.sendHeader("Connection", "close");
-  JSONVar obj;
-  obj["busy"]   = (pendingJokeRequest || pendingDiaryRequest);
-  obj["text"]   = aiThought;
-  obj["diary"]  = diaryText;
-  obj["dstat"]  = "Поглаживаний сегодня: " + String(todayPetsCount) + " | Дружба: " + String(affectionLevel) + "%";
-  obj["error"]  = lastAiError;
-  obj["muted"]  = soundMuted;
-  obj["locked"] = touchLocked;
-  obj["prov"]   = aiProvider;
-  String out = JSON.stringify(obj);
-  obj = undefined;
+  String out = "{\"busy\":";
+  out += (pendingJokeRequest ? "true" : "false");
+  out += ",\"text\":\"" + jsonEscapeStr(aiThought) + "\"";
+  out += ",\"error\":\"" + jsonEscapeStr(lastAiError) + "\"";
+  out += ",\"muted\":" + String(soundMuted ? "true" : "false");
+  out += ",\"locked\":" + String(touchLocked ? "true" : "false");
+  out += ",\"prov\":" + String(aiProvider) + "}";
   server.send(200, "application/json", out);
 }
 
@@ -7256,15 +7027,18 @@ void handleSaveCity() {
 void handleScanWifi() {
   server.sendHeader("Connection", "close");
   int n = WiFi.scanNetworks(false, false);
-  JSONVar arr;
-  int idx = 0;
-  for (int i = 0; i < n && idx < 20; i++) {
+  String out = "[";
+  bool first = true;
+  for (int i = 0; i < n && i < 20; i++) {
     String s = WiFi.SSID(i);
-    if (s.length() > 0) { arr[idx]["s"] = s; arr[idx]["r"] = WiFi.RSSI(i); idx++; }
+    if (s.length() > 0) {
+      if (!first) out += ",";
+      out += "{\"s\":\"" + jsonEscapeStr(s) + "\",\"r\":" + String(WiFi.RSSI(i)) + "}";
+      first = false;
+    }
   }
+  out += "]";
   WiFi.scanDelete();
-  String out = JSON.stringify(arr);
-  arr = undefined;
   server.send(200, "application/json", out);
 }
 
@@ -7369,7 +7143,6 @@ void setupWebServerRoutes() {
 }
 // === КОНЕЦ БЛОКА 20Б ===
 
-
 // =========================================================================
 // БЛОК 20В (ЧАСТЬ 1) ИЗ 20: ДЕЙСТВИЯ ТАЧ-КНОПКИ, МУРЛЫКАНЬЕ И ПАСХАЛКИ
 // =========================================================================
@@ -7466,7 +7239,6 @@ void handleSingleTapAction() {
       currentMood = getNextCharacterMood();
     }
     affectionLevel = min(100, affectionLevel + 1);
-    todayPetsCount++;
     saveAffection();
 
     if (millis() - lastPetTapTime < 4500UL) petStreakCount++;
@@ -7483,7 +7255,6 @@ void handleSingleTapAction() {
   } else if (currentPage == 1) {
     const int happyPool[7] = { 6, 7, 8, 9, 10, 11, 35 };
     setNextEmotion(happyPool[random(0, 7)], false, 1200UL);
-    todayPetsCount++;
 
     if (millis() - lastPetTapTime < 4500UL) petStreakCount++;
     else petStreakCount = 1;
@@ -7497,12 +7268,12 @@ void handleSingleTapAction() {
       playRoboSpeech(3);
     }
   } else if (currentPage == 2)  { clockSubPage = (clockSubPage + 1) % 2; playTapSound(); }
-  else if (currentPage == 3)    { weatherSubPage = (weatherSubPage + 1) % 5; playTapSound(); }
+  else if (currentPage == 3)    { weatherSubPage = (weatherSubPage + 1) % 3; playTapSound(); }
   else if (currentPage == 4)    { startLivePostcard(0, true); playTapSound(); }
   else if (currentPage == 5)    feedTamagotchiCat();
-  else if (currentPage == 6)    { pendingRatesUpdate = true; playTapSound(); }
+  else if (currentPage == 6)    { pendingRatesUpdate = true; }
   else if (currentPage == 7)    { calMonthOffset = (calMonthOffset + 1) % 12; playTapSound(); }
-  else if (currentPage == 9)    { pendingJokeRequest = true; playTapSound(); }
+  else if (currentPage == 9)    { pendingJokeRequest = true; }
   else if (currentPage == 10)   { startRpsGame(); currentPage = 10; }
   else if (currentPage == 11)   { rollDiceD6(); currentPage = 11; }
   else if (currentPage == 12)   { flipCoin(); currentPage = 12; }
@@ -7536,6 +7307,7 @@ void handleSingleTapAction() {
     else                    { initAlchemistGame(); playTapSound(); }
   } else playTapSound();
 }
+
 void handleDoubleTapAction() {
   if (currentPage == 1) {
     const int curiousPool[8] = { 12, 13, 14, 15, 16, 17, 32, 33 };
@@ -7543,7 +7315,6 @@ void handleDoubleTapAction() {
     playRoboSpeech(1);
   } else if (currentPage == 3) {
     pendingWeatherUpdate = true;
-    playTapSound();
   } else if (currentPage == 4) {
     postcardNightOverride = isPostcardNightNow() ? 0 : 1;
     playTapSound();
@@ -7597,6 +7368,10 @@ void handleTripleTapAction() {
   }
 }
 
+
+// =========================================================================
+// БЛОК 20В (ЧАСТЬ 2А): СЕНСОР И SETUP()
+// =========================================================================
 void processTouchSensor() {
   if (touchLocked) { tapCounter = 0; return; }
 
@@ -7700,14 +7475,6 @@ void processTouchSensor() {
   }
   prevStableState = pinState;
 }
-// === КОНЕЦ ЧАСТИ 1 БЛОКА 20В ===
-
-// =========================================================================
-// БЛОК 20В (ЧАСТЬ 2) ИЗ 20: SETUP() И LOOP() (КОНЕЦ ПРОШИВКИ V8.5)
-// =========================================================================
-#ifndef TX_POWER_STA
-  #define TX_POWER_STA WIFI_POWER_11dBm
-#endif
 
 void setup() {
   Serial.begin(115200);
@@ -7750,16 +7517,16 @@ void setup() {
     setupWebServerRoutes();
     showWebAppAddressScreen();
     getWeatherAndForecast();
-    generateDiaryEntry();
   } else if (isOfflineMode) {
     aiThought = getOfflineThoughtByIdx(getNextUniqueThoughtIdx());
-    generateDiaryEntry();
   }
 
   lastUserInteraction = millis();
   lastRandomMood = millis();
 }
-
+// =========================================================================
+// БЛОК 20В (ЧАСТЬ 2Б): ГЛАВНЫЙ ЦИКЛ LOOP() (КОНЕЦ ПРОШИВКИ KOTOBOT V8.6)
+// =========================================================================
 void loop() {
   unsigned long now = millis();
 
@@ -7771,7 +7538,7 @@ void loop() {
       wifiLostSince = 0;
       if (isOfflineMode) {
         isOfflineMode = false;
-        WiFi.setTxPower(TX_POWER_STA);
+        WiFi.setTxPower(WIFI_POWER_8_5dBm);
         configTime(0, 0, ntpServer1, ntpServer2, ntpServer3);
         setenv("TZ", tzString.isEmpty() ? "YEKT-5" : tzString.c_str(), 1);
         tzset();
@@ -7789,7 +7556,7 @@ void loop() {
           clearSoundQueue();
           WiFi.disconnect(false);
           WiFi.begin(wifiSsid.c_str(), wifiPass.c_str());
-          WiFi.setTxPower(TX_POWER_STA);
+          WiFi.setTxPower(WIFI_POWER_8_5dBm);
         }
       }
     }
@@ -7835,9 +7602,8 @@ void loop() {
       isOfflineMode = true;
       WiFi.softAPdisconnect(true);
       WiFi.mode(WIFI_STA);
-      WiFi.setTxPower(TX_POWER_STA);
+      WiFi.setTxPower(WIFI_POWER_8_5dBm);
       aiThought = getOfflineThoughtByIdx(getNextUniqueThoughtIdx());
-      generateDiaryEntry();
       lastUserInteraction = millis();
       lastRandomMood = millis();
       playHappySound();
@@ -7863,12 +7629,6 @@ void loop() {
     pendingJokeRequest = false;
     lastUserInteraction = millis();
   }
-  if (pendingDiaryRequest) {
-    clearSoundQueue();
-    generateDiaryEntry();
-    pendingDiaryRequest = false;
-    playHappySound();
-  }
   if (pendingRatesUpdate) {
     clearSoundQueue();
     display.clearDisplay();
@@ -7887,15 +7647,11 @@ void loop() {
     lastUserInteraction = millis();
   }
 
-  // Ежечасная случайная мелодия из всех 18 без повторов + автообновление дневника
   struct tm tNow;
   if (getFastLocalTime(&tNow)) {
     if (tNow.tm_min == 0 && tNow.tm_sec < 3 && tNow.tm_hour != lastChimeHour) {
       lastChimeHour = tNow.tm_hour;
       playRandomMelody();
-      if (tNow.tm_hour == 10 || tNow.tm_hour == 15 || tNow.tm_hour == 20) {
-        generateDiaryEntry();
-      }
     }
   }
 
@@ -7954,9 +7710,7 @@ void loop() {
       case 3:
         if (weatherSubPage == 0) drawWeatherCard();
         else if (weatherSubPage == 1) drawMeteoStationPage();
-        else if (weatherSubPage == 2) drawForecastPage();
-        else if (weatherSubPage == 3) drawAirQualityPage();
-        else drawGeomagPage();
+        else drawForecastPage();
         break;
       case 4:  drawLivePostcardPage(); break;
       case 5:  drawTamagotchiCatPage(); break;
@@ -8015,4 +7769,4 @@ void loop() {
   pushFrame();
   delay(16);
 }
-// === КОНЕЦ БЛОКА 20В (КОНЕЦ ПРОШИВКИ KOTOBOT V8.5) ===
+// === КОНЕЦ БЛОКА 20В (КОНЕЦ ПРОШИВКИ KOTOBOT V8.6 STABLE) ===
