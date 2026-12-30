@@ -401,6 +401,8 @@ void renderSynthToneI2S(const SynthCmd& cmd) {
   memset(stereoBuf, 0, sizeof(stereoBuf));
   size_t written = 0;
   i2s_write(I2S_NUM_0, stereoBuf, sizeof(stereoBuf), &written, pdMS_TO_TICKS(20));
+  i2s_zero_dma_buffer(I2S_NUM_0);
+  i2s_set_sample_rates(I2S_NUM_0, 44100);
 }
 
 void audio_process_i2s(int16_t* outBuff, int32_t validSamples, bool *continueI2S) {
@@ -492,30 +494,29 @@ void radioAudioTask(void* param) {
       isRadioPlaying = false;
       if (isOfflineMode || WiFi.status() != WL_CONNECTED) {
         setSafeStreamTitle("Нет Wi-Fi для радио");
+      } else if (audioPtr == nullptr) {
+        setSafeStreamTitle("Аудио не готово");
+      } else if (ESP.getMaxAllocHeap() < 22000) {
+        setSafeStreamTitle("Мало RAM: " + String(ESP.getMaxAllocHeap() / 1024) + "K");
       } else {
-        if (audioPtr == nullptr) {
-          audioPtr = new Audio();
-          if (audioPtr != nullptr) audioPtr->setPinout(I2S_BCLK, I2S_LRC, I2S_DOUT);
-        }
-        if (audioPtr == nullptr) {
-          setSafeStreamTitle("Не хватило RAM");
+        audioPtr->stopSong();
+        vTaskDelay(pdMS_TO_TICKS(60));
+        i2s_zero_dma_buffer(I2S_NUM_0);
+        applyAudioBoostSettings();
+        String url = getRadioStationUrl(currentRadioIndex);
+        setSafeStreamTitle("Подключение к эфиру...");
+        if (audioPtr->connecttohost(url.c_str())) {
+          isRadioPlaying = true;
         } else {
-          audioPtr->stopSong();
-          vTaskDelay(pdMS_TO_TICKS(40));
-          i2s_zero_dma_buffer(I2S_NUM_0);
-          i2s_set_sample_rates(I2S_NUM_0, 44100);
-          applyAudioBoostSettings();
-          String url = getRadioStationUrl(currentRadioIndex);
-          setSafeStreamTitle("Подключение к эфиру...");
-          if (audioPtr->connecttohost(url.c_str())) isRadioPlaying = true;
-          else { isRadioPlaying = false; setSafeStreamTitle("Станция недоступна"); }
+          isRadioPlaying = false;
+          setSafeStreamTitle("Станция недоступна");
         }
       }
     }
 
     if (isRadioPlaying && audioPtr != nullptr) {
       audioPtr->loop();
-      taskYIELD();
+      vTaskDelay(1);
     } else {
       bool hasTone = false;
       SynthCmd cmd;
@@ -549,6 +550,7 @@ void initI2SNoteDriver() {
 // =========================================================================
 // КОНЕЦ БЛОКА 3А ИЗ 25
 // =========================================================================
+
 
 // =========================================================================
 // НАЧАЛО БЛОКА 3Б ИЗ 25: МИКРОФОН INMP441 (DC-ФИЛЬТР) И ЗВУКОВЫЕ РЕАКЦИИ
@@ -12076,6 +12078,14 @@ void handleTouchButton() {
 void setup() {
   Serial.begin(115200);
   randomSeed(esp_random());
+
+  loadPreferences();
+  loadTamagotchiCat();
+
+  // Выделяем буфер I2S Audio в самом начале, пока память не фрагментирована
+  initI2SNoteDriver();
+  initI2SMicDriver();
+
   pinMode(TOUCH_PIN, INPUT);
   delay(20);
   touchIdleLevel = digitalRead(TOUCH_PIN);
@@ -12087,19 +12097,12 @@ void setup() {
   ledcAttachPin(TFT_BLK, 2);
   setScreenBrightness(true);
 
-  // Инициализация I2S аудио MAX98357A и микрофона INMP441
-  initI2SNoteDriver();
-  initI2SMicDriver();
-
   tft.initR(INITR_BLACKTAB);
   tft.setRotation(3); // разворот на 180
   tft.fillScreen(C_BG);
 
   u8g2_for_adafruit_gfx.begin(display);
   u8g2_for_adafruit_gfx.setFontMode(1);
-
-  loadPreferences();
-  loadTamagotchiCat();
 
   leftEye.x = 80 - EYE_SPACING;
   rightEye.x = 80 + EYE_SPACING;
@@ -12128,19 +12131,17 @@ void setup() {
     MDNS.begin("kotbaton");
     setupWebServerRoutes();
     showWebAppAddressScreen();
-    delay(2500);
+    delay(1800);
     display.fillScreen(C_BG);
     drawUltraProEye(leftEye, true);
     drawUltraProEye(rightEye, false);
     pushFrame();
 
-    // Обновляем все сетевые экраны при старте
-    getWeatherAndForecast();
-    lastWeatherUpdate = millis();
-    fetchCurrencyRates();
-    lastRatesUpdate = millis();
+    // Ставим сетевые обновления в очередь, чтобы не замораживать главный экран
+    pendingWeatherUpdate = true;
+    pendingRatesUpdate = true;
     if (!aiApiKey.isEmpty()) {
-      fetchAiThought();
+      pendingJokeRequest = true;
     } else {
       aiThought = String(FPSTR(offlineThoughtsList[getNextUniqueThoughtIdx()]));
     }
@@ -12216,11 +12217,9 @@ void loop() {
       tzset();
       MDNS.begin("kotbaton");
       setupWebServerRoutes();
-      getWeatherAndForecast();
-      lastWeatherUpdate = millis();
-      fetchCurrencyRates();
-      lastRatesUpdate = millis();
-      if (!aiApiKey.isEmpty()) fetchAiThought();
+      pendingWeatherUpdate = true;
+      pendingRatesUpdate = true;
+      if (!aiApiKey.isEmpty()) pendingJokeRequest = true;
     }
   }
 
@@ -12299,34 +12298,31 @@ void loop() {
     }
   }
 
-  if (pendingWeatherUpdate) {
-    isNetBusy = true;
-    clearSoundQueue();
-    getWeatherAndForecast();
-    isNetBusy = false;
-    pendingWeatherUpdate = false;
-    lastWeatherUpdate = millis();
-    lastActivity = millis();
-    lastUserInteraction = millis();
-  }
-
-  if (pendingJokeRequest) {
-    fetchAiThought();
-    pendingJokeRequest = false;
-    lastActivity = millis();
-    lastUserInteraction = millis();
-  }
-
-  if (pendingRatesUpdate) {
-    isNetBusy = true;
-    clearSoundQueue();
-    display.fillScreen(C_BG);
-    drawCurrencyPage();
-    pushFrame();
-    fetchCurrencyRates();
-    isNetBusy = false;
-    pendingRatesUpdate = false;
-    lastRatesUpdate = millis();
+  // Последовательные фоновые HTTPS-запросы (не блокируют радио и не перегружают RAM)
+  if (!isRadioPlaying && !pendingRadioStart) {
+    if (pendingWeatherUpdate) {
+      isNetBusy = true;
+      clearSoundQueue();
+      getWeatherAndForecast();
+      isNetBusy = false;
+      pendingWeatherUpdate = false;
+      lastWeatherUpdate = millis();
+    } else if (pendingRatesUpdate) {
+      isNetBusy = true;
+      clearSoundQueue();
+      if (currentPage == 12) {
+        display.fillScreen(C_BG);
+        drawCurrencyPage();
+        pushFrame();
+      }
+      fetchCurrencyRates();
+      isNetBusy = false;
+      pendingRatesUpdate = false;
+      lastRatesUpdate = millis();
+    } else if (pendingJokeRequest) {
+      fetchAiThought();
+      pendingJokeRequest = false;
+    }
   }
 
   now = millis();
