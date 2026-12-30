@@ -310,6 +310,7 @@ volatile bool pendingRadioStart = false;
 volatile bool pendingRadioStop = false;
 volatile int pendingRadioVol = -1;
 volatile bool isNetBusy = false;
+bool synthDriverActive = false;
 
 #define SYNTH_QUEUE_LEN 12
 SynthCmd synthQueue[SYNTH_QUEUE_LEN];
@@ -353,23 +354,63 @@ void clearSoundQueue() {
   }
 }
 
+void ensureSynthI2SDriver() {
+  if (synthDriverActive) return;
+  i2s_stop(I2S_NUM_0);
+  i2s_driver_uninstall(I2S_NUM_0);
+
+  i2s_config_t syn_cfg = {
+    .mode = (i2s_mode_t)(I2S_MODE_MASTER | I2S_MODE_TX),
+    .sample_rate = 16000,
+    .bits_per_sample = I2S_BITS_PER_SAMPLE_16BIT,
+    .channel_format = I2S_CHANNEL_FMT_RIGHT_LEFT,
+    .communication_format = I2S_COMM_FORMAT_STAND_I2S,
+    .intr_alloc_flags = ESP_INTR_FLAG_LEVEL1,
+    .dma_buf_count = 4,
+    .dma_buf_len = 128,
+    .use_apll = false,
+    .tx_desc_auto_clear = true,
+    .fixed_mclk = 0
+  };
+  i2s_pin_config_t syn_pins = {
+    .bck_io_num = I2S_BCLK,
+    .ws_io_num = I2S_LRC,
+    .data_out_num = I2S_DOUT,
+    .data_in_num = I2S_PIN_NO_CHANGE
+  };
+  if (i2s_driver_install(I2S_NUM_0, &syn_cfg, 0, NULL) == ESP_OK) {
+    i2s_set_pin(I2S_NUM_0, &syn_pins);
+    i2s_zero_dma_buffer(I2S_NUM_0);
+    synthDriverActive = true;
+  }
+}
+
+void restoreRadioI2SDriver() {
+  if (!synthDriverActive) return;
+  i2s_stop(I2S_NUM_0);
+  i2s_driver_uninstall(I2S_NUM_0);
+  synthDriverActive = false;
+  if (audioPtr != nullptr) {
+    audioPtr->setPinout(I2S_BCLK, I2S_LRC, I2S_DOUT);
+  }
+}
+
 void renderSynthToneI2S(const SynthCmd& cmd) {
   if (cmd.durMs == 0) return;
   if (cmd.f1 == 0 && cmd.f2 == 0) { vTaskDelay(pdMS_TO_TICKS(cmd.durMs)); return; }
-  if (audioPtr == nullptr) return;
 
-  const uint32_t sampleRate = 16000;
-  if (i2s_set_sample_rates(I2S_NUM_0, sampleRate) != ESP_OK) return;
+  ensureSynthI2SDriver();
+  if (!synthDriverActive) return;
 
-  uint32_t totalSamples = (sampleRate * (uint32_t)cmd.durMs) / 1000U;
-  if (totalSamples < 16U) totalSamples = 16U;
-  float volScale = (float)constrain(radioVolume, 2, 21) / 21.0f;
-  int32_t peakAmp = (int32_t)(11500.0f * volScale);
+  uint32_t totalSamples = (16000UL * (uint32_t)cmd.durMs) / 1000UL;
+  if (totalSamples < 64U) totalSamples = 64U;
+
+  int32_t peakAmp = 13000;
 
   int16_t stereoBuf[128];
   float phase = 0.0f;
-  uint32_t attSamples = min((uint32_t)120, totalSamples / 6);
-  uint32_t relSamples = min((uint32_t)240, totalSamples / 3);
+  uint32_t attSamples = (cmd.durMs <= 60) ? 32 : min((uint32_t)120, totalSamples / 6);
+  uint32_t relSamples = (cmd.durMs <= 60) ? 64 : min((uint32_t)240, totalSamples / 3);
 
   uint32_t done = 0;
   while (done < totalSamples) {
@@ -379,7 +420,7 @@ void renderSynthToneI2S(const SynthCmd& cmd) {
       uint32_t idx = done + i;
       float prog = (float)idx / (float)totalSamples;
       float freq = (float)cmd.f1 + ((float)cmd.f2 - (float)cmd.f1) * prog;
-      phase += (2.0f * 3.1415926f * freq) / (float)sampleRate;
+      phase += (2.0f * 3.1415926f * freq) / 16000.0f;
       if (phase > 6.2831853f) phase -= 6.2831853f;
 
       float raw = sinf(phase);
@@ -395,21 +436,22 @@ void renderSynthToneI2S(const SynthCmd& cmd) {
       stereoBuf[i * 2 + 1] = sample;
     }
     size_t written = 0;
-    i2s_write(I2S_NUM_0, stereoBuf, chunk * 4, &written, pdMS_TO_TICKS(30));
+    i2s_write(I2S_NUM_0, stereoBuf, chunk * 4, &written, pdMS_TO_TICKS(50));
     done += chunk;
   }
+
   memset(stereoBuf, 0, sizeof(stereoBuf));
   size_t written = 0;
-  i2s_write(I2S_NUM_0, stereoBuf, sizeof(stereoBuf), &written, pdMS_TO_TICKS(20));
+  for (int z = 0; z < 4; z++) {
+    i2s_write(I2S_NUM_0, stereoBuf, sizeof(stereoBuf), &written, pdMS_TO_TICKS(30));
+  }
   i2s_zero_dma_buffer(I2S_NUM_0);
-  i2s_set_sample_rates(I2S_NUM_0, 44100);
 }
-
 void audio_process_i2s(int16_t* outBuff, int32_t validSamples, bool *continueI2S) {
   *continueI2S = true;
   if (outBuff == nullptr || validSamples <= 0) return;
   for (int32_t i = 0; i < validSamples * 2; i++) {
-    int32_t s = (int32_t)outBuff[i] * 3;
+    int32_t s = (int32_t)outBuff[i] * 2;
     if (s > 32767) s = 32767;
     else if (s < -32768) s = -32768;
     outBuff[i] = (int16_t)s;
@@ -440,7 +482,7 @@ void audio_info(const char *info) {
 void applyAudioBoostSettings() {
   if (audioPtr == nullptr) return;
   audioPtr->forceMono(true);
-  audioPtr->setTone(5, 3, 3);
+  audioPtr->setTone(1, 1, 2);
   audioPtr->setVolume(constrain(radioVolume, 0, 21));
 }
 
@@ -478,14 +520,14 @@ void radioAudioTask(void* param) {
     if (pendingRadioStop) {
       pendingRadioStop = false;
       isRadioPlaying = false;
-      if (audioPtr != nullptr) audioPtr->stopSong();
+      if (audioPtr != nullptr && !synthDriverActive) audioPtr->stopSong();
       i2s_zero_dma_buffer(I2S_NUM_0);
       setSafeStreamTitle("Эфир на паузе");
     }
     if (pendingRadioVol >= 0) {
       int v = pendingRadioVol;
       pendingRadioVol = -1;
-      if (audioPtr != nullptr) audioPtr->setVolume(constrain(v, 0, 21));
+      if (audioPtr != nullptr && !synthDriverActive) audioPtr->setVolume(constrain(v, 0, 21));
     }
 
     if (pendingRadioStart) {
@@ -499,6 +541,7 @@ void radioAudioTask(void* param) {
       } else if (ESP.getMaxAllocHeap() < 22000) {
         setSafeStreamTitle("Мало RAM: " + String(ESP.getMaxAllocHeap() / 1024) + "K");
       } else {
+        restoreRadioI2SDriver();
         audioPtr->stopSong();
         vTaskDelay(pdMS_TO_TICKS(60));
         i2s_zero_dma_buffer(I2S_NUM_0);
@@ -514,7 +557,7 @@ void radioAudioTask(void* param) {
       }
     }
 
-    if (isRadioPlaying && audioPtr != nullptr) {
+    if (isRadioPlaying && audioPtr != nullptr && !synthDriverActive) {
       audioPtr->loop();
       vTaskDelay(1);
     } else {
@@ -550,7 +593,6 @@ void initI2SNoteDriver() {
 // =========================================================================
 // КОНЕЦ БЛОКА 3А ИЗ 25
 // =========================================================================
-
 
 // =========================================================================
 // НАЧАЛО БЛОКА 3Б ИЗ 25: МИКРОФОН INMP441 (DC-ФИЛЬТР) И ЗВУКОВЫЕ РЕАКЦИИ
@@ -672,7 +714,7 @@ void stopWebRadio() { pendingRadioStart = false; pendingRadioStop = true; }
 void nextRadioStation() { currentRadioIndex = (currentRadioIndex + 1) % TOTAL_RADIO_STATIONS; startWebRadio(currentRadioIndex); }
 void prevRadioStation() { currentRadioIndex = (currentRadioIndex - 1 + TOTAL_RADIO_STATIONS) % TOTAL_RADIO_STATIONS; startWebRadio(currentRadioIndex); }
 
-void playTapSound() { queueSynthTone(740, 1080, 34, 0); }
+void playTapSound() { queueSynthTone(880, 1320, 42, 1); }
 void playHappySound() { queueSynthTone(660, 880, 65, 1); queueSynthTone(880, 1320, 95, 1); }
 
 void playHourlyMelody() {
@@ -720,24 +762,67 @@ void playSecretMelody() { queueSynthTone(587, 880, 75, 2); queueSynthTone(740, 1
 void playMusicMelody() { queueSynthTone(523, 784, 75, 1); queueSynthTone(659, 988, 90, 1); }
 
 void playKawaiiEmotionVoice(int idx) {
-  if (isSilentNightTime()) return; // Ночной тихий режим (22:30 - 06:30)
+  if (isSilentNightTime()) return;
+  clearSoundQueue();
 
-  // Группа 3 тапов: обида, грусть, ворчание ("ууу-мяу...")
-  if ((idx >= 18 && idx <= 27) || idx == 34 || idx == 37 || idx == 39 || idx == 41 || idx == 42 || idx == 48) {
-    queueSynthTone(520, 340, 130, 0);
-    queueSynthTone(0, 0, 25, 0);
-    queueSynthTone(390, 250, 150, 1);
+  // 1. Влюблённость и сердечки (10, 11, 44) -> нежное «мур-мур!»
+  if (idx == 10 || idx == 11 || idx == 44) {
+    queueSynthTone(580, 740, 75, 1);
+    queueSynthTone(0, 0, 20, 0);
+    queueSynthTone(740, 1080, 110, 1);
   }
-  // Группа 2 тапов: удивление, восторг, чих ("вау! чирик!")
-  else if ((idx >= 12 && idx <= 17) || idx == 29 || idx == 32 || idx == 35 || idx == 36 || idx == 38 || idx == 43 || idx == 45) {
-    queueSynthTone(560, 1180, 75, 0);
+  // 2. Смех и хохот (8, 9, 33, 40) -> весёлое «хи-хи-хи!»
+  else if (idx == 8 || idx == 9 || idx == 33 || idx == 40) {
+    queueSynthTone(820, 1150, 55, 1);
     queueSynthTone(0, 0, 25, 0);
-    queueSynthTone(920, 1480, 95, 2);
+    queueSynthTone(920, 1280, 55, 1);
+    queueSynthTone(0, 0, 25, 0);
+    queueSynthTone(1040, 1450, 85, 1);
   }
-  // Группа 1 тапа: радость, нежность, влюблённость ("мур-мяу!")
+  // 3. Чих (38) -> «апчхи!»
+  else if (idx == 38) {
+    queueSynthTone(420, 680, 90, 0);
+    queueSynthTone(0, 0, 35, 0);
+    queueSynthTone(1450, 520, 110, 2);
+  }
+  // 4. Удивление, испуг, шок (13, 14, 45) -> «о-о-о! вау!»
+  else if (idx == 13 || idx == 14 || idx == 45) {
+    queueSynthTone(520, 1380, 120, 0);
+    queueSynthTone(1380, 1180, 70, 0);
+  }
+  // 5. Зевок и дремота (4, 5, 21) -> долгий мягкий «у-у-уа-а...»
+  else if (idx == 4 || idx == 5 || idx == 21) {
+    queueSynthTone(480, 640, 140, 0);
+    queueSynthTone(640, 310, 210, 0);
+  }
+  // 6. Плач и сильная грусть (18, 19, 20, 22, 39) -> жалобное «мяу-у-у...»
+  else if ((idx >= 18 && idx <= 22) || idx == 39) {
+    queueSynthTone(620, 460, 110, 0);
+    queueSynthTone(0, 0, 20, 0);
+    queueSynthTone(460, 290, 160, 0);
+  }
+  // 7. Злость, ворчание, обида (23..27, 48) -> сердитое «р-р-мяу!»
+  else if ((idx >= 23 && idx <= 27) || idx == 48) {
+    queueSynthTone(340, 240, 95, 2);
+    queueSynthTone(0, 0, 25, 0);
+    queueSynthTone(420, 260, 120, 2);
+  }
+  // 8. Болезнь, озноб, головокружение (41, 43) -> дрожащее «уи-уи-у...»
+  else if (idx == 41 || idx == 43) {
+    queueSynthTone(540, 680, 65, 0);
+    queueSynthTone(680, 480, 65, 0);
+    queueSynthTone(480, 620, 75, 0);
+  }
+  // 9. Смешные рожицы, язык, надутые щёки (28..32, 34..37) -> игривое «бип-буп!»
+  else if (idx >= 28 && idx <= 37) {
+    queueSynthTone(720, 1080, 60, 2);
+    queueSynthTone(0, 0, 20, 0);
+    queueSynthTone(1180, 780, 80, 2);
+  }
+  // 10. Остальные спокойные и любопытные эмоции -> дружелюбное «мяу!»
   else {
-    queueSynthTone(540, 760, 70, 1);
-    queueSynthTone(760, 1080, 110, 1);
+    queueSynthTone(560, 840, 75, 1);
+    queueSynthTone(840, 980, 85, 1);
   }
 }
 
@@ -755,8 +840,6 @@ void playNokiaTune() { playHappySound(); }
 void playRandomMelody() { playHappySound(); }
 // =========================================================================
 // КОНЕЦ БЛОКА 3Б ИЗ 25
-// =========================================================================
-
 
 
 // =========================================================================
@@ -11974,6 +12057,9 @@ void handleTouchButton() {
     touchDownTime = now;
     longPressHandled = false;
     isSuperLongHandled = false;
+    if (!isRadioPlaying && !isSilentNightTime()) {
+      queueSynthTone(1150, 1450, 24, 0);
+    }
   }
 
   // Удержание 4.0 сек -> показать IP-адрес веб-пульта
