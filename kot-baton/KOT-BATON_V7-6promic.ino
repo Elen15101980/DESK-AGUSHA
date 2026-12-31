@@ -218,6 +218,8 @@ void initI2SMicDriver();
 void updateI2SMic();
 void initPageOnEnter(int page, unsigned long now);
 void queueSynthTone(uint16_t freq1, uint16_t freq2, uint16_t durMs, uint8_t waveType = 0);
+bool isSilentNightTime();
+extern volatile bool isSynthPlaying;
 // =========================================================================
 // КОНЕЦ БЛОКА 1 ИЗ 25
 // =========================================================================
@@ -310,9 +312,10 @@ volatile bool pendingRadioStart = false;
 volatile bool pendingRadioStop = false;
 volatile int pendingRadioVol = -1;
 volatile bool isNetBusy = false;
-bool synthDriverActive = false;
+volatile bool isSynthPlaying = false;
+bool synthModeActive = false;
 
-#define SYNTH_QUEUE_LEN 12
+#define SYNTH_QUEUE_LEN 128
 SynthCmd synthQueue[SYNTH_QUEUE_LEN];
 volatile uint8_t synthHead = 0;
 volatile uint8_t synthTail = 0;
@@ -340,6 +343,7 @@ String getSafeStreamTitle() {
 
 void queueSynthTone(uint16_t freq1, uint16_t freq2, uint16_t durMs, uint8_t waveType) {
   if (soundMuted || isRadioPlaying || pendingRadioStart || isNetBusy) return;
+  if (isSilentNightTime() && !isAlarmRinging) return;
   portENTER_CRITICAL(&radioMux);
   uint8_t next = (synthHead + 1) % SYNTH_QUEUE_LEN;
   if (next != synthTail) {
@@ -354,79 +358,63 @@ void clearSoundQueue() {
   synthHead = 0;
   synthTail = 0;
   portEXIT_CRITICAL(&radioMux);
-  if (!isRadioPlaying && audioPtr != nullptr) {
+  isSynthPlaying = false;
+  if (!isRadioPlaying && synthModeActive) {
     i2s_zero_dma_buffer(I2S_NUM_0);
   }
 }
 
-void ensureSynthI2SDriver() {
-  if (synthDriverActive) return;
-  i2s_stop(I2S_NUM_0);
-  i2s_driver_uninstall(I2S_NUM_0);
-
-  i2s_config_t syn_cfg = {
+void installBaseI2STx(uint32_t rate) {
+  i2s_config_t cfg = {
     .mode = (i2s_mode_t)(I2S_MODE_MASTER | I2S_MODE_TX),
-    .sample_rate = 16000,
+    .sample_rate = rate,
     .bits_per_sample = I2S_BITS_PER_SAMPLE_16BIT,
     .channel_format = I2S_CHANNEL_FMT_RIGHT_LEFT,
     .communication_format = I2S_COMM_FORMAT_STAND_I2S,
     .intr_alloc_flags = ESP_INTR_FLAG_LEVEL1,
-    .dma_buf_count = 4,
-    .dma_buf_len = 128,
-    .use_apll = false,
-    .tx_desc_auto_clear = true,
-    .fixed_mclk = 0
-  };
-  i2s_pin_config_t syn_pins = {
-    .bck_io_num = I2S_BCLK,
-    .ws_io_num = I2S_LRC,
-    .data_out_num = I2S_DOUT,
-    .data_in_num = I2S_PIN_NO_CHANGE
-  };
-  if (i2s_driver_install(I2S_NUM_0, &syn_cfg, 0, NULL) == ESP_OK) {
-    i2s_set_pin(I2S_NUM_0, &syn_pins);
-    i2s_zero_dma_buffer(I2S_NUM_0);
-    synthDriverActive = true;
-  }
-}
-
-void restoreRadioI2SDriver() {
-  if (!synthDriverActive) return;
-  i2s_stop(I2S_NUM_0);
-  i2s_driver_uninstall(I2S_NUM_0);
-
-  i2s_config_t rad_cfg = {
-    .mode = (i2s_mode_t)(I2S_MODE_MASTER | I2S_MODE_TX),
-    .sample_rate = 44100,
-    .bits_per_sample = I2S_BITS_PER_SAMPLE_16BIT,
-    .channel_format = I2S_CHANNEL_FMT_RIGHT_LEFT,
-    .communication_format = I2S_COMM_FORMAT_STAND_I2S,
-    .intr_alloc_flags = ESP_INTR_FLAG_LEVEL1,
-    .dma_buf_count = 8,
+    .dma_buf_count = 6,
     .dma_buf_len = 256,
     .use_apll = false,
     .tx_desc_auto_clear = true,
     .fixed_mclk = 0
   };
-  i2s_driver_install(I2S_NUM_0, &rad_cfg, 0, NULL);
-  synthDriverActive = false;
+  i2s_pin_config_t pins = {
+    .bck_io_num = I2S_BCLK,
+    .ws_io_num = I2S_LRC,
+    .data_out_num = I2S_DOUT,
+    .data_in_num = I2S_PIN_NO_CHANGE
+  };
+  i2s_driver_install(I2S_NUM_0, &cfg, 0, NULL);
+  i2s_set_pin(I2S_NUM_0, &pins);
+  i2s_zero_dma_buffer(I2S_NUM_0);
+}
+
+void ensureSynthMode() {
+  if (synthModeActive) return;
   if (audioPtr != nullptr) {
-    audioPtr->setPinout(I2S_BCLK, I2S_LRC, I2S_DOUT);
+    audioPtr->stopSong();
+    delete audioPtr;
+    audioPtr = nullptr;
   }
+  i2s_stop(I2S_NUM_0);
+  i2s_driver_uninstall(I2S_NUM_0);
+  installBaseI2STx(16000);
+  synthModeActive = true;
 }
 
 void renderSynthToneI2S(const SynthCmd& cmd) {
   if (cmd.durMs == 0) return;
-  if (cmd.f1 == 0 && cmd.f2 == 0) { vTaskDelay(pdMS_TO_TICKS(cmd.durMs)); return; }
+  if (cmd.f1 == 0 && cmd.f2 == 0) {
+    vTaskDelay(pdMS_TO_TICKS(cmd.durMs));
+    return;
+  }
 
-  ensureSynthI2SDriver();
-  if (!synthDriverActive) return;
+  ensureSynthMode();
 
   uint32_t totalSamples = (16000UL * (uint32_t)cmd.durMs) / 1000UL;
   if (totalSamples < 64U) totalSamples = 64U;
 
   int32_t peakAmp = 3600;
-
   int16_t stereoBuf[128];
   float phase = 0.0f;
   uint32_t attSamples = (cmd.durMs <= 60) ? 32 : min((uint32_t)120, totalSamples / 6);
@@ -458,15 +446,12 @@ void renderSynthToneI2S(const SynthCmd& cmd) {
     size_t written = 0;
     i2s_write(I2S_NUM_0, stereoBuf, chunk * 4, &written, pdMS_TO_TICKS(50));
     done += chunk;
+    taskYIELD();
   }
 
   memset(stereoBuf, 0, sizeof(stereoBuf));
   size_t written = 0;
-  for (int z = 0; z < 4; z++) {
-    i2s_write(I2S_NUM_0, stereoBuf, sizeof(stereoBuf), &written, pdMS_TO_TICKS(30));
-  }
-  vTaskDelay(pdMS_TO_TICKS(35));
-  i2s_zero_dma_buffer(I2S_NUM_0);
+  i2s_write(I2S_NUM_0, stereoBuf, 64, &written, pdMS_TO_TICKS(20));
 }
 void audio_process_i2s(int16_t* outBuff, int32_t validSamples, bool *continueI2S) {
   *continueI2S = true;
@@ -515,8 +500,7 @@ String getRadioStationUrl(int idx) {
     case 1:  return h + "rusradio" + d + "hostingradio" + d + "ru/rusradio128" + d + "mp3";
     case 2:  return h + "nashe1" + d + "hostingradio" + d + "ru/nashe-128" + d + "mp3";
     case 3:  return h + "retroserver" + d + "streamr" + d + "ru:8043/retro128";
-    case 4:  return h + "jfm1" + d + "hostingradio" + d + "ru:14536/rcstream" + d + "mp3";
-
+    case 4:  return h + "radioclassic" + d + "hostingradio" + d + "ru:8050/radioclassic128" + d + "mp3";
     case 5:  return h + "radiorecord" + d + "hostingradio" + d + "ru/rr_main96" + d + "aacp";
     case 6:  return h + "dfm" + d + "hostingradio" + d + "ru/dfm128" + d + "mp3";
     case 7:  return h + "nashe1" + d + "hostingradio" + d + "ru/jazz-128" + d + "mp3";
@@ -541,45 +525,58 @@ void radioAudioTask(void* param) {
     if (pendingRadioStop) {
       pendingRadioStop = false;
       isRadioPlaying = false;
-      if (audioPtr != nullptr && !synthDriverActive) audioPtr->stopSong();
+      if (audioPtr != nullptr) {
+        audioPtr->stopSong();
+        delete audioPtr;
+        audioPtr = nullptr;
+      }
       i2s_zero_dma_buffer(I2S_NUM_0);
       setSafeStreamTitle("Эфир на паузе");
     }
     if (pendingRadioVol >= 0) {
       int v = pendingRadioVol;
       pendingRadioVol = -1;
-      if (audioPtr != nullptr && !synthDriverActive) audioPtr->setVolume(constrain(v, 0, 21));
+      if (audioPtr != nullptr) audioPtr->setVolume(constrain(v, 0, 21));
     }
 
     if (pendingRadioStart) {
       clearSoundQueue();
       pendingRadioStart = false;
       isRadioPlaying = false;
-      Serial.printf("Radio Start -> FreeHeap: %u | MaxAlloc: %u\n", ESP.getFreeHeap(), ESP.getMaxAllocHeap());
+
       if (isOfflineMode || WiFi.status() != WL_CONNECTED) {
         setSafeStreamTitle("Нет Wi-Fi для радио");
-      } else if (audioPtr == nullptr) {
-        setSafeStreamTitle("Аудио не готово");
-      } else if (ESP.getMaxAllocHeap() < 40000) {
+      } else if (ESP.getMaxAllocHeap() < 36000) {
         setSafeStreamTitle("Мало RAM: " + String(ESP.getMaxAllocHeap() / 1024) + "K");
       } else {
-        restoreRadioI2SDriver();
-        audioPtr->stopSong();
-        vTaskDelay(pdMS_TO_TICKS(60));
-        i2s_zero_dma_buffer(I2S_NUM_0);
-        applyAudioBoostSettings();
-        String url = getRadioStationUrl(currentRadioIndex);
-        setSafeStreamTitle("Подключение к эфиру...");
-        if (audioPtr->connecttohost(url.c_str())) {
-          isRadioPlaying = true;
-        } else {
-          isRadioPlaying = false;
-          setSafeStreamTitle("Станция недоступна");
+        if (synthModeActive) {
+          i2s_stop(I2S_NUM_0);
+          i2s_driver_uninstall(I2S_NUM_0);
+          synthModeActive = false;
+        }
+        if (audioPtr == nullptr) {
+          audioPtr = new Audio();
+          if (audioPtr != nullptr) {
+            audioPtr->setPinout(I2S_BCLK, I2S_LRC, I2S_DOUT);
+          }
+        }
+        if (audioPtr != nullptr) {
+          audioPtr->stopSong();
+          vTaskDelay(pdMS_TO_TICKS(40));
+          applyAudioBoostSettings();
+          String url = getRadioStationUrl(currentRadioIndex);
+          setSafeStreamTitle("Подключение к эфиру...");
+          if (audioPtr->connecttohost(url.c_str())) {
+            isRadioPlaying = true;
+          } else {
+            isRadioPlaying = false;
+            setSafeStreamTitle("Станция недоступна");
+          }
         }
       }
     }
 
-    if (isRadioPlaying && audioPtr != nullptr && !synthDriverActive) {
+    if (isRadioPlaying && audioPtr != nullptr) {
       audioPtr->loop();
       vTaskDelay(1);
     } else {
@@ -593,8 +590,13 @@ void radioAudioTask(void* param) {
       }
       portEXIT_CRITICAL(&radioMux);
 
-      if (hasTone) renderSynthToneI2S(cmd);
-      else vTaskDelay(pdMS_TO_TICKS(15));
+      if (hasTone) {
+        isSynthPlaying = true;
+        renderSynthToneI2S(cmd);
+      } else {
+        isSynthPlaying = false;
+        vTaskDelay(pdMS_TO_TICKS(15));
+      }
     }
   }
 }
@@ -604,21 +606,16 @@ void initI2SNoteDriver() {
     radioTitleMutex = xSemaphoreCreateMutex();
   }
   radioVolume = constrain(radioVolume, 0, 21);
-  if (audioPtr == nullptr) {
-    audioPtr = new Audio();
-    if (audioPtr != nullptr) {
-      audioPtr->setPinout(I2S_BCLK, I2S_LRC, I2S_DOUT);
-      applyAudioBoostSettings();
-    }
-  }
+  installBaseI2STx(16000);
+  synthModeActive = true;
+
   if (radioAudioTaskHandle == nullptr) {
-    xTaskCreatePinnedToCore(radioAudioTask, "RadioI2S", 16384, nullptr, 5, &radioAudioTaskHandle, 0);
+    xTaskCreatePinnedToCore(radioAudioTask, "RadioI2S", 16384, nullptr, 3, &radioAudioTaskHandle, 0);
   }
 }
 // =========================================================================
 // КОНЕЦ БЛОКА 3А ИЗ 25
 // =========================================================================
-
 
 // =========================================================================
 // НАЧАЛО БЛОКА 3Б ИЗ 25: МИКРОФОН INMP441 (DC-ФИЛЬТР) И ЗВУКОВЫЕ РЕАКЦИИ
@@ -649,7 +646,26 @@ void initI2SMicDriver() {
   if (i2s_set_pin(I2S_NUM_1, &mic_pins) != ESP_OK) {
     i2s_stop(I2S_NUM_1); i2s_driver_uninstall(I2S_NUM_1); micDetected = false; return;
   }
-  micDetected = true;
+
+  // Пробное чтение для проверки, подключён ли INMP441 физически
+  int32_t testBuf[64];
+  size_t bytesRead = 0;
+  delay(30);
+  i2s_read(I2S_NUM_1, testBuf, sizeof(testBuf), &bytesRead, pdMS_TO_TICKS(50));
+
+  int validCount = 0;
+  for (int i = 0; i < (int)(bytesRead / 4); i++) {
+    int32_t s = testBuf[i] >> 14;
+    if (s != 0 && s != -1 && abs(s) < 130000) validCount++;
+  }
+
+  if (validCount < 10) {
+    i2s_stop(I2S_NUM_1);
+    i2s_driver_uninstall(I2S_NUM_1);
+    micDetected = false;
+  } else {
+    micDetected = true;
+  }
 }
 
 void updateI2SMic() {
@@ -745,44 +761,147 @@ void playHappySound() { queueSynthTone(660, 880, 130, 1); queueSynthTone(0, 0, 3
 void playHourlyMelody() {
   if (isSilentNightTime()) return;
   clearSoundQueue();
-  int pick = random(0, 5);
+  int pick = random(0, 8);
   switch (pick) {
-    case 0: // 1. Куранты Биг-Бена (Вестминстер)
-      queueSynthTone(659, 659, 340, 2); queueSynthTone(0, 0, 60, 0);
-      queueSynthTone(523, 523, 340, 2); queueSynthTone(0, 0, 60, 0);
-      queueSynthTone(587, 587, 340, 2); queueSynthTone(0, 0, 60, 0);
-      queueSynthTone(392, 392, 580, 2);
+    case 0: // 1. Куранты Биг-Бена (полный перезвон)
+      queueSynthTone(659, 659, 340, 2); queueSynthTone(0, 0, 50, 0);
+      queueSynthTone(523, 523, 340, 2); queueSynthTone(0, 0, 50, 0);
+      queueSynthTone(587, 587, 340, 2); queueSynthTone(0, 0, 50, 0);
+      queueSynthTone(392, 392, 560, 2); queueSynthTone(0, 0, 120, 0);
+      queueSynthTone(392, 392, 340, 2); queueSynthTone(0, 0, 50, 0);
+      queueSynthTone(587, 587, 340, 2); queueSynthTone(0, 0, 50, 0);
+      queueSynthTone(659, 659, 340, 2); queueSynthTone(0, 0, 50, 0);
+      queueSynthTone(523, 523, 620, 2);
       break;
-    case 1: // 2. В лесу родилась ёлочка
-      queueSynthTone(392, 392, 260, 1); queueSynthTone(0, 0, 45, 0);
-      queueSynthTone(659, 659, 260, 1); queueSynthTone(0, 0, 45, 0);
-      queueSynthTone(659, 659, 260, 1); queueSynthTone(0, 0, 45, 0);
-      queueSynthTone(587, 587, 260, 1); queueSynthTone(0, 0, 45, 0);
-      queueSynthTone(659, 659, 420, 1);
+    case 1: // 2. В лесу родилась ёлочка (полный куплет: 27 нот)
+      queueSynthTone(392, 392, 230, 1); queueSynthTone(0, 0, 35, 0);
+      queueSynthTone(659, 659, 230, 1); queueSynthTone(0, 0, 35, 0);
+      queueSynthTone(659, 659, 230, 1); queueSynthTone(0, 0, 35, 0);
+      queueSynthTone(587, 587, 230, 1); queueSynthTone(0, 0, 35, 0);
+      queueSynthTone(659, 659, 230, 1); queueSynthTone(0, 0, 35, 0);
+      queueSynthTone(523, 523, 230, 1); queueSynthTone(0, 0, 35, 0);
+      queueSynthTone(392, 392, 230, 1); queueSynthTone(0, 0, 35, 0);
+      queueSynthTone(392, 392, 320, 1); queueSynthTone(0, 0, 75, 0);
+      queueSynthTone(392, 392, 230, 1); queueSynthTone(0, 0, 35, 0);
+      queueSynthTone(659, 659, 230, 1); queueSynthTone(0, 0, 35, 0);
+      queueSynthTone(659, 659, 230, 1); queueSynthTone(0, 0, 35, 0);
+      queueSynthTone(698, 698, 230, 1); queueSynthTone(0, 0, 35, 0);
+      queueSynthTone(587, 587, 230, 1); queueSynthTone(0, 0, 35, 0);
+      queueSynthTone(784, 784, 420, 1); queueSynthTone(0, 0, 90, 0);
+      queueSynthTone(784, 784, 230, 1); queueSynthTone(0, 0, 35, 0);
+      queueSynthTone(440, 440, 230, 1); queueSynthTone(0, 0, 35, 0);
+      queueSynthTone(440, 440, 230, 1); queueSynthTone(0, 0, 35, 0);
+      queueSynthTone(698, 698, 230, 1); queueSynthTone(0, 0, 35, 0);
+      queueSynthTone(698, 698, 230, 1); queueSynthTone(0, 0, 35, 0);
+      queueSynthTone(659, 659, 230, 1); queueSynthTone(0, 0, 35, 0);
+      queueSynthTone(587, 587, 230, 1); queueSynthTone(0, 0, 35, 0);
+      queueSynthTone(523, 523, 320, 1); queueSynthTone(0, 0, 75, 0);
+      queueSynthTone(392, 392, 230, 1); queueSynthTone(0, 0, 35, 0);
+      queueSynthTone(659, 659, 230, 1); queueSynthTone(0, 0, 35, 0);
+      queueSynthTone(659, 659, 230, 1); queueSynthTone(0, 0, 35, 0);
+      queueSynthTone(587, 587, 230, 1); queueSynthTone(0, 0, 35, 0);
+      queueSynthTone(659, 659, 230, 1); queueSynthTone(0, 0, 35, 0);
+      queueSynthTone(523, 523, 460, 1);
       break;
-    case 2: // 3. Super Mario
-      queueSynthTone(659, 659, 180, 2); queueSynthTone(0, 0, 45, 0);
-      queueSynthTone(659, 659, 180, 2); queueSynthTone(0, 0, 160, 0);
-      queueSynthTone(659, 659, 180, 2); queueSynthTone(0, 0, 160, 0);
-      queueSynthTone(523, 523, 180, 2); queueSynthTone(0, 0, 45, 0);
-      queueSynthTone(659, 659, 360, 2);
+    case 2: // 3. Super Mario (главная тема)
+      queueSynthTone(659, 659, 150, 2); queueSynthTone(0, 0, 35, 0);
+      queueSynthTone(659, 659, 150, 2); queueSynthTone(0, 0, 150, 0);
+      queueSynthTone(659, 659, 150, 2); queueSynthTone(0, 0, 150, 0);
+      queueSynthTone(523, 523, 150, 2); queueSynthTone(0, 0, 35, 0);
+      queueSynthTone(659, 659, 180, 2); queueSynthTone(0, 0, 120, 0);
+      queueSynthTone(784, 784, 260, 2); queueSynthTone(0, 0, 260, 0);
+      queueSynthTone(392, 392, 260, 2);
       break;
-    case 3: // 4. Nokia Tune
-      queueSynthTone(1318, 1318, 190, 2); queueSynthTone(0, 0, 35, 0);
-      queueSynthTone(1175, 1175, 190, 2); queueSynthTone(0, 0, 35, 0);
-      queueSynthTone(740,  740,  340, 2); queueSynthTone(0, 0, 35, 0);
-      queueSynthTone(831,  831,  380, 2);
+    case 3: // 4. Nokia Tune (полная фраза)
+      queueSynthTone(1318, 1318, 170, 2); queueSynthTone(0, 0, 25, 0);
+      queueSynthTone(1175, 1175, 170, 2); queueSynthTone(0, 0, 25, 0);
+      queueSynthTone(740,  740,  310, 2); queueSynthTone(0, 0, 25, 0);
+      queueSynthTone(831,  831,  310, 2); queueSynthTone(0, 0, 45, 0);
+      queueSynthTone(1108, 1108, 170, 2); queueSynthTone(0, 0, 25, 0);
+      queueSynthTone(988,  988,  170, 2); queueSynthTone(0, 0, 25, 0);
+      queueSynthTone(587,  587,  310, 2); queueSynthTone(0, 0, 25, 0);
+      queueSynthTone(659,  659,  310, 2); queueSynthTone(0, 0, 45, 0);
+      queueSynthTone(988,  988,  170, 2); queueSynthTone(0, 0, 25, 0);
+      queueSynthTone(880,  880,  170, 2); queueSynthTone(0, 0, 25, 0);
+      queueSynthTone(554,  554,  310, 2); queueSynthTone(0, 0, 25, 0);
+      queueSynthTone(659,  659,  310, 2); queueSynthTone(0, 0, 45, 0);
+      queueSynthTone(880,  880,  480, 2);
       break;
-    default: // 5. В траве сидел кузнечик
-      queueSynthTone(587, 587, 230, 1); queueSynthTone(0, 0, 40, 0);
-      queueSynthTone(440, 440, 230, 1); queueSynthTone(0, 0, 40, 0);
-      queueSynthTone(587, 587, 230, 1); queueSynthTone(0, 0, 40, 0);
-      queueSynthTone(440, 440, 230, 1); queueSynthTone(0, 0, 40, 0);
-      queueSynthTone(587, 587, 360, 1);
+    case 4: // 5. В траве сидел кузнечик (полный запев)
+      queueSynthTone(587, 587, 210, 1); queueSynthTone(0, 0, 35, 0);
+      queueSynthTone(440, 440, 210, 1); queueSynthTone(0, 0, 35, 0);
+      queueSynthTone(587, 587, 210, 1); queueSynthTone(0, 0, 35, 0);
+      queueSynthTone(440, 440, 210, 1); queueSynthTone(0, 0, 35, 0);
+      queueSynthTone(587, 587, 210, 1); queueSynthTone(0, 0, 35, 0);
+      queueSynthTone(554, 554, 210, 1); queueSynthTone(0, 0, 35, 0);
+      queueSynthTone(554, 554, 340, 1); queueSynthTone(0, 0, 75, 0);
+      queueSynthTone(554, 554, 210, 1); queueSynthTone(0, 0, 35, 0);
+      queueSynthTone(440, 440, 210, 1); queueSynthTone(0, 0, 35, 0);
+      queueSynthTone(554, 554, 210, 1); queueSynthTone(0, 0, 35, 0);
+      queueSynthTone(440, 440, 210, 1); queueSynthTone(0, 0, 35, 0);
+      queueSynthTone(554, 554, 210, 1); queueSynthTone(0, 0, 35, 0);
+      queueSynthTone(587, 587, 210, 1); queueSynthTone(0, 0, 35, 0);
+      queueSynthTone(587, 587, 380, 1);
+      break;
+    case 5: // 6. Pac-Man (тема начала игры)
+      queueSynthTone(494, 494, 130, 2); queueSynthTone(0, 0, 25, 0);
+      queueSynthTone(988, 988, 130, 2); queueSynthTone(0, 0, 25, 0);
+      queueSynthTone(740, 740, 130, 2); queueSynthTone(0, 0, 25, 0);
+      queueSynthTone(622, 622, 130, 2); queueSynthTone(0, 0, 25, 0);
+      queueSynthTone(988, 988, 90,  2); queueSynthTone(740, 740, 170, 2); queueSynthTone(0, 0, 30, 0);
+      queueSynthTone(622, 622, 240, 2); queueSynthTone(0, 0, 45, 0);
+      queueSynthTone(523, 523, 130, 2); queueSynthTone(0, 0, 25, 0);
+      queueSynthTone(1046,1046,130, 2); queueSynthTone(0, 0, 25, 0);
+      queueSynthTone(784, 784, 130, 2); queueSynthTone(0, 0, 25, 0);
+      queueSynthTone(659, 659, 130, 2); queueSynthTone(0, 0, 25, 0);
+      queueSynthTone(1046,1046,90,  2); queueSynthTone(784, 784, 170, 2); queueSynthTone(0, 0, 30, 0);
+      queueSynthTone(659, 659, 260, 2);
+      break;
+    case 6: // 7. Mortal Kombat (Techno Syndrome)
+      queueSynthTone(440, 440, 140, 2); queueSynthTone(0, 0, 25, 0);
+      queueSynthTone(440, 440, 140, 2); queueSynthTone(0, 0, 25, 0);
+      queueSynthTone(523, 523, 140, 2); queueSynthTone(0, 0, 25, 0);
+      queueSynthTone(440, 440, 140, 2); queueSynthTone(0, 0, 25, 0);
+      queueSynthTone(587, 587, 140, 2); queueSynthTone(0, 0, 25, 0);
+      queueSynthTone(440, 440, 140, 2); queueSynthTone(0, 0, 25, 0);
+      queueSynthTone(659, 659, 140, 2); queueSynthTone(0, 0, 25, 0);
+      queueSynthTone(587, 587, 140, 2); queueSynthTone(0, 0, 40, 0);
+      queueSynthTone(523, 523, 140, 2); queueSynthTone(0, 0, 25, 0);
+      queueSynthTone(523, 523, 140, 2); queueSynthTone(0, 0, 25, 0);
+      queueSynthTone(659, 659, 140, 2); queueSynthTone(0, 0, 25, 0);
+      queueSynthTone(523, 523, 140, 2); queueSynthTone(0, 0, 25, 0);
+      queueSynthTone(784, 784, 140, 2); queueSynthTone(0, 0, 25, 0);
+      queueSynthTone(523, 523, 140, 2); queueSynthTone(0, 0, 25, 0);
+      queueSynthTone(659, 659, 140, 2); queueSynthTone(0, 0, 25, 0);
+      queueSynthTone(523, 523, 240, 2);
+      break;
+    default: // 8. Axel F (Полицейский из Беверли-Хиллз)
+      queueSynthTone(659, 659, 220, 2); queueSynthTone(0, 0, 45, 0);
+      queueSynthTone(784, 784, 170, 2); queueSynthTone(0, 0, 35, 0);
+      queueSynthTone(659, 659, 130, 2); queueSynthTone(0, 0, 25, 0);
+      queueSynthTone(659, 659, 110, 2); queueSynthTone(0, 0, 20, 0);
+      queueSynthTone(880, 880, 140, 2); queueSynthTone(0, 0, 25, 0);
+      queueSynthTone(659, 659, 140, 2); queueSynthTone(0, 0, 25, 0);
+      queueSynthTone(587, 587, 140, 2); queueSynthTone(0, 0, 45, 0);
+      queueSynthTone(659, 659, 220, 2); queueSynthTone(0, 0, 45, 0);
+      queueSynthTone(988, 988, 170, 2); queueSynthTone(0, 0, 35, 0);
+      queueSynthTone(659, 659, 130, 2); queueSynthTone(0, 0, 25, 0);
+      queueSynthTone(659, 659, 110, 2); queueSynthTone(0, 0, 20, 0);
+      queueSynthTone(1046,1046,140, 2); queueSynthTone(0, 0, 25, 0);
+      queueSynthTone(988, 988, 140, 2); queueSynthTone(0, 0, 25, 0);
+      queueSynthTone(784, 784, 140, 2); queueSynthTone(0, 0, 25, 0);
+      queueSynthTone(659, 659, 140, 2); queueSynthTone(0, 0, 25, 0);
+      queueSynthTone(988, 988, 140, 2); queueSynthTone(0, 0, 25, 0);
+      queueSynthTone(1318,1318,140, 2); queueSynthTone(0, 0, 25, 0);
+      queueSynthTone(659, 659, 130, 2); queueSynthTone(0, 0, 20, 0);
+      queueSynthTone(587, 587, 140, 2); queueSynthTone(0, 0, 25, 0);
+      queueSynthTone(587, 587, 110, 2); queueSynthTone(0, 0, 20, 0);
+      queueSynthTone(494, 494, 140, 2); queueSynthTone(0, 0, 25, 0);
+      queueSynthTone(740, 740, 160, 2); queueSynthTone(0, 0, 25, 0);
+      queueSynthTone(659, 659, 340, 2);
       break;
   }
 }
-
 void playLevelUpMelody() {
   queueSynthTone(523, 659, 140, 1); queueSynthTone(0, 0, 30, 0);
   queueSynthTone(659, 784, 140, 1); queueSynthTone(0, 0, 30, 0);
@@ -878,7 +997,6 @@ void playRandomMelody() { playHappySound(); }
 // =========================================================================
 // КОНЕЦ БЛОКА 3Б ИЗ 25
 // =========================================================================
-
 
 // =========================================================================
 // НАЧАЛО БЛОКА 4 ИЗ 25: 10 ХАРАКТЕРОВ (100 ГЛАЗ/МОРДОЧЕК) И 23 ЭКРАНА
@@ -1074,6 +1192,8 @@ void loadPreferences() {
   aiApiKey               = prefs.getString(("key_" + String(aiProvider)).c_str(), prefs.getString("ai_key", ""));
   prefs.end();
 
+  if (cityName.isEmpty()) cityName = "Магнитогорск";
+  if (tzString.isEmpty()) tzString = "YEKT-5";
   if (currentPersonality < 0 || currentPersonality >= TOTAL_CHARS) currentPersonality = 0;
   if (currentSubMood < 0 || currentSubMood > 9) currentSubMood = 0;
   if (currentThemeIndex < 0 || currentThemeIndex > 8) currentThemeIndex = 0;
@@ -1103,14 +1223,13 @@ void savePreferences() {
 bool highBrightness = true;
 
 void setScreenBrightness(bool isHigh) {
+  if (isHigh && isSilentNightTime()) isHigh = false;
   highBrightness = isHigh;
-  ledcWrite(2, highBrightness ? 255 : 28);
+  ledcWrite(2, highBrightness ? 255 : 14);
 }
 // =========================================================================
 // КОНЕЦ БЛОКА 5 ИЗ 25
 // =========================================================================
-
-
 
 // =========================================================================
 // НАЧАЛО БЛОКА 6.1 ИЗ 25: ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ И КОТ-БАТОН (0..6) [160x128]
@@ -3387,7 +3506,7 @@ void handleConfigSave() {
   prefs.begin("kotbaton", false);
   prefs.putString("wifi_ssid", server.arg("ssid"));
   prefs.putString("wifi_pass", server.arg("pass"));
-  prefs.putString("city", server.arg("city").isEmpty() ? "Magnitogorsk" : server.arg("city"));
+  prefs.putString("city", server.arg("city").isEmpty() ? "Магнитогорск" : server.arg("city"));
   prefs.putString("tz", server.arg("tz").isEmpty() ? "YEKT-5" : server.arg("tz"));
   prefs.end();
   server.sendHeader("Connection", "close");
@@ -3408,6 +3527,7 @@ void handleConfigOffline() {
 // =========================================================================
 // КОНЕЦ БЛОКА 11А ИЗ 25
 // =========================================================================
+
 
 // =========================================================================
 // НАЧАЛО БЛОКА 11Б ИЗ 25: АВТОПОДКЛЮЧЕНИЕ WI-FI И ЭКРАН IP-АДРЕСА [160x128]
@@ -3731,38 +3851,43 @@ void getWeatherAndForecast() {
                "&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,pressure_msl,wind_speed_10m,wind_direction_10m" +
                "&daily=weather_code,temperature_2m_max&wind_speed_unit=ms&timezone=auto&forecast_days=3";
   String payload = fastHttpsGet(url, 8000);
-  if (payload.length() >= 50) {
-    JSONVar data = JSON.parse(payload);
-    if (JSON.typeof_(data) != "undefined") {
-      if (JSON.typeof_(data["current"]) == "object") {
-        JSONVar cur = data["current"];
-        temperature  = (double)cur["temperature_2m"];
-        feelsLike    = (double)cur["apparent_temperature"];
-        humidity     = (int)cur["relative_humidity_2m"];
-        int wCode    = (int)cur["weather_code"];
-        double pHpa  = (double)cur["pressure_msl"];
-        if (pHpa > 500.0) pressureMmHg = (int)round(pHpa * 0.750062);
-        windSpeedMs  = (double)cur["wind_speed_10m"];
-        windDirDeg   = (int)cur["wind_direction_10m"];
-        decodeWmoCode(wCode, weatherMain, weatherDesc);
-      }
+  int curPos = payload.indexOf("\"current\":");
+  if (curPos > 0) {
+    String curSub = payload.substring(curPos);
+    temperature  = extractJsonFloat(curSub, "\"temperature_2m\"");
+    feelsLike    = extractJsonFloat(curSub, "\"apparent_temperature\"");
+    humidity     = (int)round(extractJsonFloat(curSub, "\"relative_humidity_2m\""));
+    int wCode    = (int)round(extractJsonFloat(curSub, "\"weather_code\""));
+    float pHpa   = extractJsonFloat(curSub, "\"pressure_msl\"");
+    if (pHpa > 500.0f) pressureMmHg = (int)round(pHpa * 0.750062f);
+    windSpeedMs  = extractJsonFloat(curSub, "\"wind_speed_10m\"");
+    windDirDeg   = (int)round(extractJsonFloat(curSub, "\"wind_direction_10m\""));
+    decodeWmoCode(wCode, weatherMain, weatherDesc);
+  }
 
-      time_t now = time(nullptr);
-      struct tm t;
-      setenv("TZ", tzString.c_str(), 1); tzset();
-      localtime_r(&now, &t);
-      const char* days[] = { "Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб" };
-      if (JSON.typeof_(data["daily"]) == "object") {
-        JSONVar daily = data["daily"];
-        if (JSON.typeof_(daily["temperature_2m_max"]) == "array" && JSON.typeof_(daily["weather_code"]) == "array") {
-          int maxDays = min(3, daily["temperature_2m_max"].length());
-          for (int i = 0; i < maxDays; i++) {
-            fcast[i].temp = (int)round((double)daily["temperature_2m_max"][i]);
-            int dCode = (int)daily["weather_code"][i];
-            String dDesc; decodeWmoCode(dCode, fcast[i].iconType, dDesc);
-            fcast[i].dayName = days[(t.tm_wday + i) % 7];
-          }
-        }
+  int dailyPos = payload.indexOf("\"daily\":");
+  if (dailyPos > 0) {
+    String dailySub = payload.substring(dailyPos);
+    time_t now = time(nullptr);
+    struct tm t;
+    setenv("TZ", tzString.c_str(), 1); tzset();
+    localtime_r(&now, &t);
+    const char* days[] = { "Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб" };
+
+    int tArrPos = dailySub.indexOf("\"temperature_2m_max\":[");
+    int wArrPos = dailySub.indexOf("\"weather_code\":[");
+    if (tArrPos > 0 && wArrPos > 0) {
+      String tStr = dailySub.substring(tArrPos + 22, dailySub.indexOf(']', tArrPos));
+      String wStr = dailySub.substring(wArrPos + 16, dailySub.indexOf(']', wArrPos));
+      for (int i = 0; i < 3; i++) {
+        fcast[i].temp = (int)round(tStr.toFloat());
+        int dCode = wStr.toInt();
+        String dDesc; decodeWmoCode(dCode, fcast[i].iconType, dDesc);
+        fcast[i].dayName = days[(t.tm_wday + i) % 7];
+        int c1 = tStr.indexOf(',');
+        int c2 = wStr.indexOf(',');
+        if (c1 > 0) tStr = tStr.substring(c1 + 1);
+        if (c2 > 0) wStr = wStr.substring(c2 + 1);
       }
     }
   }
@@ -3787,7 +3912,6 @@ void fetchCurrencyRates() {
 // =========================================================================
 // КОНЕЦ БЛОКА 12 ИЗ 25
 // =========================================================================
-
 
 // =========================================================================
 // НАЧАЛО БЛОКА 13.1 ИЗ 25: ЗАПРОСЫ К НЕЙРОСЕТЯМ ИИ (Z.AI, GIGACHAT, DEEPSEEK, QWEN, GEMINI)
@@ -11056,7 +11180,7 @@ void drawKawaiiMorphPage() {
 // =========================================================================
 // НАЧАЛО БЛОКА 23.3 ИЗ 25: ЭКРАН 2 (ИНТЕРНЕТ-РАДИО — 20 ВОЛН)
 // =========================================================================
-void drawScrollingRadioTitle(const String& txt, int x, int y, int maxWidth, uint16_t col) {
+void drawScrollingRadioTitle(const String& txt, int x, int y, int maxWidth, uint16_t col, uint16_t frameCol = C_DARK_CARD) {
   u8g2_for_adafruit_gfx.setFont(u8g2_font_6x12_t_cyrillic);
   u8g2_for_adafruit_gfx.setForegroundColor(col);
   int tw = u8g2_for_adafruit_gfx.getUTF8Width(txt.c_str());
@@ -11078,10 +11202,15 @@ void drawScrollingRadioTitle(const String& txt, int x, int y, int maxWidth, uint
 
   u8g2_for_adafruit_gfx.setCursor(x - offset, y);
   u8g2_for_adafruit_gfx.print(txt);
+
+  int cardLeft = x - 4;
+  int cardRight = x + maxWidth + 3;
   display.fillRect(0, y - 11, x, 14, C_DARK_CARD);
   display.fillRect(x + maxWidth, y - 11, 160 - (x + maxWidth), 14, C_DARK_CARD);
-  display.fillRect(0, y - 11, 6, 14, C_BG);
-  display.fillRect(154, y - 11, 6, 14, C_BG);
+  display.fillRect(0, y - 11, cardLeft, 14, C_BG);
+  display.fillRect(cardRight + 1, y - 11, 160 - (cardRight + 1), 14, C_BG);
+  display.drawFastVLine(cardLeft, y - 11, 14, frameCol);
+  display.drawFastVLine(cardRight, y - 11, 14, frameCol);
 }
 
 void drawRadioPage() {
@@ -11101,8 +11230,9 @@ void drawRadioPage() {
   u8g2_for_adafruit_gfx.setCursor(124, 15);
   u8g2_for_adafruit_gfx.print(stNum);
 
+  uint16_t cardBorder = isRadioPlaying ? C_YELLOW : C_BLUE;
   display.fillRoundRect(6, 23, 148, 42, 6, C_DARK_CARD);
-  display.drawRoundRect(6, 23, 148, 42, 6, isRadioPlaying ? C_YELLOW : C_BLUE);
+  display.drawRoundRect(6, 23, 148, 42, 6, cardBorder);
 
   String stName = String(FPSTR(radioStationNames[currentRadioIndex]));
   u8g2_for_adafruit_gfx.setFont(u8g2_font_9x15_t_cyrillic);
@@ -11113,7 +11243,7 @@ void drawRadioPage() {
 
   String safeTitle = getSafeStreamTitle();
   String trackTxt = isRadioPlaying ? (safeTitle.length() > 0 ? safeTitle : "Поток подключен...") : "1 тап — включить эфир";
-  drawScrollingRadioTitle(trackTxt, 10, 58, 140, isRadioPlaying ? C_CYAN : C_LIGHT);
+  drawScrollingRadioTitle(trackTxt, 10, 58, 140, isRadioPlaying ? C_CYAN : C_LIGHT, cardBorder);
 
   display.fillRoundRect(6, 68, 148, 30, 5, C_DARK_CARD);
   uint16_t eqPal[6] = { C_GREEN, C_CYAN, C_YELLOW, C_ORANGE, C_PINK, C_PURPLE };
@@ -11184,7 +11314,7 @@ void drawRadioScreensaver() {
   String safeTitle = getSafeStreamTitle();
   String trackTxt = (safeTitle.length() > 0) ? safeTitle : "Музыкальный эфир Кота-Батона";
   display.fillRoundRect(4, 40, 152, 18, 4, C_DARK_CARD);
-  drawScrollingRadioTitle(trackTxt, 8, 53, 144, C_WHITE);
+  drawScrollingRadioTitle(trackTxt, 8, 53, 144, C_WHITE, C_DARK_CARD);
 
   uint16_t barCols[8] = { C_GREEN, C_CYAN, C_BLUE, C_PURPLE, C_PINK, C_RED, C_ORANGE, C_YELLOW };
   for (int b = 0; b < 16; b++) {
@@ -11201,7 +11331,6 @@ void drawRadioScreensaver() {
 // =========================================================================
 // КОНЕЦ БЛОКА 23.3 ИЗ 25
 // =========================================================================
-
 
 
 // =========================================================================
@@ -12430,6 +12559,7 @@ void loop() {
     if (currentNightState != lastNightState) {
       lastNightState = currentNightState;
       setScreenBrightness(currentNightState == 0);
+      if (currentNightState == 1) clearSoundQueue();
     }
 
     time_t nowSec = time(nullptr);
@@ -12454,8 +12584,8 @@ void loop() {
     }
   }
 
-  // Последовательные фоновые HTTPS-запросы (не блокируют радио и не перегружают RAM)
-  if (!isRadioPlaying && !pendingRadioStart) {
+  // Последовательные фоновые HTTPS-запросы (не блокируют радио и не обрывают мелодии)
+  if (!isRadioPlaying && !pendingRadioStart && !isSynthPlaying) {
     if (pendingWeatherUpdate) {
       isNetBusy = true;
       clearSoundQueue();
