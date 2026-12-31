@@ -313,6 +313,7 @@ volatile bool pendingRadioStop = false;
 volatile int pendingRadioVol = -1;
 volatile bool isNetBusy = false;
 volatile bool isSynthPlaying = false;
+volatile unsigned long radioReconnectAtMs = 0;
 bool synthModeActive = false;
 
 #define SYNTH_QUEUE_LEN 128
@@ -342,7 +343,7 @@ String getSafeStreamTitle() {
 }
 
 void queueSynthTone(uint16_t freq1, uint16_t freq2, uint16_t durMs, uint8_t waveType) {
-  if (soundMuted || isRadioPlaying || pendingRadioStart || isNetBusy) return;
+  if (soundMuted || isRadioPlaying || pendingRadioStart || pendingRadioStop || isNetBusy) return;
   if (isSilentNightTime() && !isAlarmRinging) return;
   portENTER_CRITICAL(&radioMux);
   uint8_t next = (synthHead + 1) % SYNTH_QUEUE_LEN;
@@ -408,7 +409,6 @@ void renderSynthToneI2S(const SynthCmd& cmd) {
     vTaskDelay(pdMS_TO_TICKS(cmd.durMs));
     return;
   }
-
   ensureSynthMode();
 
   uint32_t totalSamples = (16000UL * (uint32_t)cmd.durMs) / 1000UL;
@@ -448,7 +448,6 @@ void renderSynthToneI2S(const SynthCmd& cmd) {
     done += chunk;
     taskYIELD();
   }
-
   memset(stereoBuf, 0, sizeof(stereoBuf));
   size_t written = 0;
   i2s_write(I2S_NUM_0, stereoBuf, 64, &written, pdMS_TO_TICKS(20));
@@ -457,9 +456,7 @@ void audio_process_i2s(int16_t* outBuff, int32_t validSamples, bool *continueI2S
   *continueI2S = true;
   if (outBuff == nullptr || validSamples <= 0) return;
   for (int32_t i = 0; i < validSamples * 2; i++) {
-    int32_t s = (int32_t)outBuff[i] * 2;
-    if (s > 32767) s = 32767;
-    else if (s < -32768) s = -32768;
+    int32_t s = constrain((int32_t)outBuff[i] * 2, -32768, 32767);
     outBuff[i] = (int16_t)s;
   }
 }
@@ -475,12 +472,14 @@ void audio_showstreamtitle(const char *info) {
 
 void audio_info(const char *info) {
   if (!info) return;
-  String s = String(info);
-  if (s.indexOf("failed") >= 0 || s.indexOf("refused") >= 0 || s.indexOf("timeout") >= 0 ||
-      s.indexOf("404") >= 0 || s.indexOf("403") >= 0 || s.indexOf("400") >= 0) {
-    setSafeStreamTitle("Ошибка: " + s.substring(0, 20));
+  if (strstr(info, "failed") || strstr(info, "refused") || strstr(info, "timeout") ||
+      strstr(info, "404") || strstr(info, "403") || strstr(info, "400") ||
+      strstr(info, "Stream lost") || strstr(info, "Closing")) {
+    setSafeStreamTitle("Обрыв, реконнект...");
     isRadioPlaying = false;
-  } else if (s.indexOf("BitRate") >= 0) {
+    radioReconnectAtMs = millis() + 3000UL;
+  } else if (strstr(info, "BitRate")) {
+    radioReconnectAtMs = 0;
     setSafeStreamTitle("В эфире (поток ОК)");
   }
 }
@@ -499,8 +498,8 @@ String getRadioStationUrl(int idx) {
     case 0:  return h + "ep128" + d + "hostingradio" + d + "ru:8030/ep128";
     case 1:  return h + "rusradio" + d + "hostingradio" + d + "ru/rusradio128" + d + "mp3";
     case 2:  return h + "nashe1" + d + "hostingradio" + d + "ru/nashe-128" + d + "mp3";
-    case 3:  return h + "retroserver" + d + "streamr" + d + "ru:8043/retro128";
-    case 4:  return h + "radioclassic" + d + "hostingradio" + d + "ru:8050/radioclassic128" + d + "mp3";
+    case 3:  return h + "retro" + d + "hostingradio" + d + "ru:8014/retro128" + d + "mp3";
+    case 4:  return h + "jfm1" + d + "hostingradio" + d + "ru:14536/gcstream" + d + "mp3";
     case 5:  return h + "radiorecord" + d + "hostingradio" + d + "ru/rr_main96" + d + "aacp";
     case 6:  return h + "dfm" + d + "hostingradio" + d + "ru/dfm128" + d + "mp3";
     case 7:  return h + "nashe1" + d + "hostingradio" + d + "ru/jazz-128" + d + "mp3";
@@ -524,11 +523,11 @@ void radioAudioTask(void* param) {
   for (;;) {
     if (pendingRadioStop) {
       pendingRadioStop = false;
+      pendingRadioStart = false;
+      radioReconnectAtMs = 0;
       isRadioPlaying = false;
       if (audioPtr != nullptr) {
         audioPtr->stopSong();
-        delete audioPtr;
-        audioPtr = nullptr;
       }
       i2s_zero_dma_buffer(I2S_NUM_0);
       setSafeStreamTitle("Эфир на паузе");
@@ -542,12 +541,11 @@ void radioAudioTask(void* param) {
     if (pendingRadioStart) {
       clearSoundQueue();
       pendingRadioStart = false;
+      radioReconnectAtMs = 0;
       isRadioPlaying = false;
 
       if (isOfflineMode || WiFi.status() != WL_CONNECTED) {
         setSafeStreamTitle("Нет Wi-Fi для радио");
-      } else if (ESP.getMaxAllocHeap() < 36000) {
-        setSafeStreamTitle("Мало RAM: " + String(ESP.getMaxAllocHeap() / 1024) + "K");
       } else {
         if (synthModeActive) {
           i2s_stop(I2S_NUM_0);
@@ -555,14 +553,17 @@ void radioAudioTask(void* param) {
           synthModeActive = false;
         }
         if (audioPtr == nullptr) {
-          audioPtr = new Audio();
-          if (audioPtr != nullptr) {
-            audioPtr->setPinout(I2S_BCLK, I2S_LRC, I2S_DOUT);
+          if (ESP.getMaxAllocHeap() < 34000) {
+            setSafeStreamTitle("Мало RAM: " + String(ESP.getMaxAllocHeap() / 1024) + "K");
+            vTaskDelay(pdMS_TO_TICKS(100));
+            continue;
           }
+          audioPtr = new Audio();
+          if (audioPtr != nullptr) audioPtr->setPinout(I2S_BCLK, I2S_LRC, I2S_DOUT);
         }
         if (audioPtr != nullptr) {
           audioPtr->stopSong();
-          vTaskDelay(pdMS_TO_TICKS(40));
+          vTaskDelay(pdMS_TO_TICKS(50));
           applyAudioBoostSettings();
           String url = getRadioStationUrl(currentRadioIndex);
           setSafeStreamTitle("Подключение к эфиру...");
@@ -580,6 +581,10 @@ void radioAudioTask(void* param) {
       audioPtr->loop();
       vTaskDelay(1);
     } else {
+      if (radioReconnectAtMs > 0 && millis() >= radioReconnectAtMs) {
+        radioReconnectAtMs = 0;
+        pendingRadioStart = true;
+      }
       bool hasTone = false;
       SynthCmd cmd;
       portENTER_CRITICAL(&radioMux);
@@ -602,21 +607,21 @@ void radioAudioTask(void* param) {
 }
 
 void initI2SNoteDriver() {
-  if (radioTitleMutex == nullptr) {
-    radioTitleMutex = xSemaphoreCreateMutex();
-  }
+  if (radioTitleMutex == nullptr) radioTitleMutex = xSemaphoreCreateMutex();
   radioVolume = constrain(radioVolume, 0, 21);
   installBaseI2STx(16000);
   synthModeActive = true;
-
   if (radioAudioTaskHandle == nullptr) {
-    xTaskCreatePinnedToCore(radioAudioTask, "RadioI2S", 16384, nullptr, 3, &radioAudioTaskHandle, 0);
+    xTaskCreatePinnedToCore(radioAudioTask, "RadioI2S", 12288, nullptr, 1, &radioAudioTaskHandle, 1);
   }
 }
 // =========================================================================
 // КОНЕЦ БЛОКА 3А ИЗ 25
 // =========================================================================
 
+
+
+// =========================================================================
 // =========================================================================
 // НАЧАЛО БЛОКА 3Б ИЗ 25: МИКРОФОН INMP441 (DC-ФИЛЬТР) И ЗВУКОВЫЕ РЕАКЦИИ
 // =========================================================================
@@ -647,7 +652,6 @@ void initI2SMicDriver() {
     i2s_stop(I2S_NUM_1); i2s_driver_uninstall(I2S_NUM_1); micDetected = false; return;
   }
 
-  // Пробное чтение для проверки, подключён ли INMP441 физически
   int32_t testBuf[64];
   size_t bytesRead = 0;
   delay(30);
@@ -742,7 +746,6 @@ void updateI2SMic() {
 bool isSilentNightTime() {
   struct tm t; time_t now = time(nullptr);
   if (now < 1600000000) return false;
-  setenv("TZ", tzString.isEmpty() ? "YEKT-5" : tzString.c_str(), 1); tzset();
   localtime_r(&now, &t);
   int m = t.tm_hour * 60 + t.tm_min;
   return (m >= (22 * 60 + 30) || m < (6 * 60 + 30));
@@ -758,6 +761,7 @@ void prevRadioStation() { currentRadioIndex = (currentRadioIndex - 1 + TOTAL_RAD
 
 void playTapSound() { queueSynthTone(880, 1320, 42, 1); }
 void playHappySound() { queueSynthTone(660, 880, 130, 1); queueSynthTone(0, 0, 30, 0); queueSynthTone(880, 1320, 190, 1); }
+
 void playHourlyMelody() {
   if (isSilentNightTime()) return;
   clearSoundQueue();
@@ -3916,34 +3920,22 @@ void fetchCurrencyRates() {
 // =========================================================================
 // НАЧАЛО БЛОКА 13.1 ИЗ 25: ЗАПРОСЫ К НЕЙРОСЕТЯМ ИИ (Z.AI, GIGACHAT, DEEPSEEK, QWEN, GEMINI)
 // =========================================================================
-String parseApiErrorMessage(const String& payload, int httpCode) {
-  JSONVar errObj = JSON.parse(payload);
-  if (JSON.typeof_(errObj) != "undefined") {
-    if (JSON.typeof_(errObj["error"]) == "object" && JSON.typeof_(errObj["error"]["message"]) == "string") {
-      String msg = (const char*)errObj["error"]["message"];
-      if (msg.length() > 90) msg = msg.substring(0, 90) + "...";
-      return "HTTP " + String(httpCode) + ": " + msg;
-    }
-    if (JSON.typeof_(errObj["message"]) == "string") {
-      String msg = (const char*)errObj["message"];
-      if (msg.length() > 90) msg = msg.substring(0, 90) + "...";
-      return "HTTP " + String(httpCode) + ": " + msg;
-    }
-  }
+String parseApiErrorMessage(int httpCode) {
   if (httpCode == 401) return "HTTP 401: Неверный API-ключ";
   if (httpCode == 402) return "HTTP 402: Недостаточно средств на API";
   if (httpCode == 403) return "HTTP 403: Доступ запрещён";
   if (httpCode == 404) return "HTTP 404: Модель не найдена";
-  if (httpCode == 429) return "HTTP 429: Лимит запросов";
-  if (httpCode >= 500) return "HTTP " + String(httpCode) + ": Ошибка сервера ИИ";
+  if (httpCode == 429) return "HTTP 429: Лимит запросов ИИ";
+  if (httpCode == 503) return "HTTP 503: Сервер ИИ перегружен";
+  if (httpCode >= 500) return "HTTP " + String(httpCode) + ": Сбой сервера ИИ";
   return "HTTP ошибка " + String(httpCode);
 }
 
 bool refreshGigaChatToken(int timeoutMs) {
-  int safeT = constrain(timeoutMs, 15000, 22000);
+  int safeT = constrain(timeoutMs, 10000, 15000);
   if (gigaAccessToken.length() > 20 && millis() < gigaTokenExpires) return true;
   if (aiApiKey.isEmpty()) { lastAiError = "Пустой ключ GigaChat"; return false; }
-  if (ESP.getMaxAllocHeap() < 20000) { lastAiError = "Мало RAM (" + String(ESP.getMaxAllocHeap()) + ")"; return false; }
+  if (ESP.getMaxAllocHeap() < 24000) { lastAiError = "Мало RAM (" + String(ESP.getMaxAllocHeap()) + ")"; return false; }
 
   clearSoundQueue();
   WiFiClientSecure client;
@@ -3968,22 +3960,26 @@ bool refreshGigaChatToken(int timeoutMs) {
     http.addHeader("Authorization", "Basic " + aiApiKey);
 
     int code = http.POST("scope=GIGACHAT_API_PERS");
-    String payload = http.getString();
+    String payload = (code == 200) ? http.getString() : "";
     http.end();
     client.stop();
 
-    if (code == 200) {
-      JSONVar resp = JSON.parse(payload);
-      if (JSON.typeof_(resp["access_token"]) == "string") {
-        gigaAccessToken = (const char*)resp["access_token"];
-        gigaTokenExpires = millis() + 25UL * 60UL * 1000UL;
-        lastAiError = "";
-        return true;
+    if (code == 200 && payload.length() > 20) {
+      int tokPos = payload.indexOf("\"access_token\"");
+      if (tokPos >= 0) {
+        int q1 = payload.indexOf('"', tokPos + 14);
+        int q2 = payload.indexOf('"', q1 + 1);
+        if (q1 > 0 && q2 > q1) {
+          gigaAccessToken = payload.substring(q1 + 1, q2);
+          gigaTokenExpires = millis() + 25UL * 60UL * 1000UL;
+          lastAiError = "";
+          return true;
+        }
       }
       lastAiError = "GigaChat: нет токена";
       return false;
     } else {
-      lastAiError = (code < 0) ? ("GigaChat сеть (" + String(code) + ")") : parseApiErrorMessage(payload, code);
+      lastAiError = (code < 0) ? ("GigaChat сеть (" + String(code) + ")") : parseApiErrorMessage(code);
       return false;
     }
   }
@@ -3997,7 +3993,7 @@ String askAiAssistant(String prompt, int timeoutMs, bool bypassCooldown = false,
   if (isOfflineMode) { lastAiError = "Автономный режим (без Wi-Fi)"; return ""; }
   if (WiFi.status() != WL_CONNECTED) { lastAiError = "Нет Wi-Fi"; return ""; }
   if (aiApiKey.isEmpty()) { lastAiError = "API-ключ не задан"; return ""; }
-  if (ESP.getMaxAllocHeap() < 20000) {
+  if (ESP.getMaxAllocHeap() < 24000) {
     lastAiError = "Мало RAM (" + String(ESP.getMaxAllocHeap()) + " Б)";
     return "";
   }
@@ -4005,7 +4001,7 @@ String askAiAssistant(String prompt, int timeoutMs, bool bypassCooldown = false,
   lastAiCallTime = now;
 
   clearSoundQueue();
-  int safeTimeout = constrain(timeoutMs, 18000, 25000);
+  int safeTimeout = constrain(timeoutMs, 10000, 15000);
   String dot = ".";
   String apiHost = "", apiPath = "", apiModel = "";
   String authHeader = "Bearer " + aiApiKey;
@@ -4034,82 +4030,90 @@ String askAiAssistant(String prompt, int timeoutMs, bool bypassCooldown = false,
     apiModel = "glm-4.5-flash";
   }
 
-  WiFiClientSecure client;
-  client.setInsecure();
-  client.setTimeout(safeTimeout / 1000);
-  client.setHandshakeTimeout(safeTimeout / 1000);
-  HTTPClient http;
-  http.setReuse(false);
-  http.setTimeout(safeTimeout);
+  JSONVar body;
+  body["model"] = apiModel;
+  body["messages"][0]["role"] = "user";
+  body["messages"][0]["content"] = prompt;
+  body["temperature"] = 0.85;
+  body["max_tokens"] = 300;
+  if (aiProvider == 0 && !allowThinking) {
+    body["thinking"]["type"] = "disabled";
+  }
+  String jsonReq = JSON.stringify(body);
 
-  if (http.begin(client, apiHost, 443, apiPath, true)) {
-    http.addHeader("Content-Type", "application/json");
-    http.addHeader("Accept", "application/json");
-    http.addHeader("User-Agent", "KotBatonESP32/7.6Pro");
-    http.addHeader("Connection", "close");
-    http.addHeader("Authorization", authHeader);
+  for (int attempt = 0; attempt < 2; attempt++) {
+    if (attempt > 0) delay(1200);
 
-    JSONVar body;
-    body["model"] = apiModel;
-    body["messages"][0]["role"] = "user";
-    body["messages"][0]["content"] = prompt;
-    body["temperature"] = 0.85;
-    body["max_tokens"] = 350;
-    if (aiProvider == 0 && !allowThinking) {
-      body["thinking"]["type"] = "disabled";
-    }
+    WiFiClientSecure client;
+    client.setInsecure();
+    client.setTimeout(safeTimeout / 1000);
+    client.setHandshakeTimeout(safeTimeout / 1000);
+    HTTPClient http;
+    http.setReuse(false);
+    http.setTimeout(safeTimeout);
 
-    int code = http.POST(JSON.stringify(body));
-    String payload = http.getString();
-    http.end();
-    client.stop();
+    if (http.begin(client, apiHost, 443, apiPath, true)) {
+      http.addHeader("Content-Type", "application/json");
+      http.addHeader("Accept", "application/json");
+      http.addHeader("User-Agent", "KotBatonESP32/7.6Pro");
+      http.addHeader("Connection", "close");
+      http.addHeader("Authorization", authHeader);
 
-    if (code == 200) {
-      JSONVar resp = JSON.parse(payload);
-      if (JSON.typeof_(resp["choices"]) == "array" && resp["choices"].length() > 0) {
-        String result = "";
-        if (JSON.typeof_(resp["choices"][0]["message"]["content"]) == "string") {
-          result = (const char*)resp["choices"][0]["message"]["content"];
-        }
-        result.trim();
-        if (result.isEmpty() && JSON.typeof_(resp["choices"][0]["message"]["reasoning_content"]) == "string") {
-          result = (const char*)resp["choices"][0]["message"]["reasoning_content"];
-        }
-        int tStart = result.indexOf("<think>");
-        int tEnd = result.indexOf("</think>");
-        if (tStart >= 0 && tEnd > tStart) {
-          result.remove(tStart, (tEnd + 8) - tStart);
-        }
-        result.trim();
-        if (result.isEmpty()) { lastAiError = "Пустой ответ ИИ"; return ""; }
-        if (!allowThinking) {
-          result.replace("\n", " ");
-          result.replace("\r", " ");
-          result.replace("\"", "");
-          result.replace("*", "");
-          result.replace("#", "");
-          result.replace("_", " ");
-          while (result.indexOf("  ") >= 0) result.replace("  ", " ");
+      int code = http.POST(jsonReq);
+      String payload = (code == 200) ? http.getString() : "";
+      http.end();
+      client.stop();
+
+      if (code == 200 && payload.length() > 10) {
+        JSONVar resp = JSON.parse(payload);
+        payload = "";
+        if (JSON.typeof_(resp["choices"]) == "array" && resp["choices"].length() > 0) {
+          String result = "";
+          if (JSON.typeof_(resp["choices"][0]["message"]["content"]) == "string") {
+            result = (const char*)resp["choices"][0]["message"]["content"];
+          }
           result.trim();
+          if (result.isEmpty() && JSON.typeof_(resp["choices"][0]["message"]["reasoning_content"]) == "string") {
+            result = (const char*)resp["choices"][0]["message"]["reasoning_content"];
+          }
+          int tStart = result.indexOf("<think>");
+          int tEnd = result.indexOf("</think>");
+          if (tStart >= 0 && tEnd > tStart) {
+            result.remove(tStart, (tEnd + 8) - tStart);
+          }
+          result.trim();
+          if (result.isEmpty()) { lastAiError = "Пустой ответ ИИ"; return ""; }
+          if (!allowThinking) {
+            result.replace("\n", " ");
+            result.replace("\r", " ");
+            result.replace("\"", "");
+            result.replace("*", "");
+            result.replace("#", "");
+            result.replace("_", " ");
+            while (result.indexOf("  ") >= 0) result.replace("  ", " ");
+            result.trim();
+          }
+          lastAiError = "";
+          return result;
+        } else {
+          lastAiError = "Ошибка JSON ответа";
+          return "";
         }
-        lastAiError = "";
-        return result;
       } else {
-        lastAiError = "Ошибка JSON ответа";
+        lastAiError = (code < 0) ? ("Таймаут ИИ (" + String(code) + ")") : parseApiErrorMessage(code);
+        if (code == 401 && aiProvider == 3) gigaAccessToken = "";
+        if (code != 503 && code != 429) return "";
       }
     } else {
-      lastAiError = (code < 0) ? ("Таймаут ИИ (" + String(code) + ")") : parseApiErrorMessage(payload, code);
-      if (code == 401 && aiProvider == 3) gigaAccessToken = "";
+      lastAiError = "Ошибка HTTPS";
+      return "";
     }
-  } else {
-    lastAiError = "Ошибка HTTPS";
   }
   return "";
 }
 // =========================================================================
 // КОНЕЦ БЛОКА 13.1 ИЗ 25
 // =========================================================================
-
 
 // =========================================================================
 // НАЧАЛО БЛОКА 13.2 ИЗ 25: 30 ШУТОК И ГЕНЕРАТОР АНЕКДОТОВ ИИ
@@ -4175,11 +4179,14 @@ void fetchAiThought() {
     pushFrame();
   }
   const char* themes[] = {
-    "роботов и код", "котиков и питомцев", "гаджеты и интернет", "кофе и работу",
-    "погоду и космос", "повседневный юмор", "вкусную рыбку", "сказки и фантастику"
+    "путешествия и отпуск", "кулинарию и еду", "школу и учёбу", "спорт и зарядку",
+    "кино и супергероев", "животных в зоопарке", "космос и инопланетян", "историю и древний мир",
+    "автомобили и дороги", "музыку и танцы", "рыбалку и природу", "науку и изобретения",
+    "магазины и покупки", "погоду и времена года", "сказки и волшебство", "семью и друзей"
   };
-  String prompt = "Придумай 1 остроумный, добрый короткий анекдот или шутку про " + String(themes[random(0, 8)]) +
-                  " от лица милого настольного робота Кота-Батона. Без пошлости и грубости. 1-2 коротких предложения без смайлов.";
+  String prompt = "Расскажи 1 короткий, свежий и по-настоящему смешной анекдот или забавную историю на тему: " +
+                  String(themes[random(0, 16)]) +
+                  "   Без пошлости и грубости. 1-2 коротких предложения без смайлов.";
   String reply = askAiAssistant(prompt, 22000, true, 180, false);
   clearSoundQueue();
   isNetBusy = false;
@@ -4192,6 +4199,7 @@ void fetchAiThought() {
   }
   if (currentPage == 7) playHappySound();
 }
+
 // =========================================================================
 // КОНЕЦ БЛОКА 13.2 ИЗ 25
 // =========================================================================
@@ -4853,9 +4861,9 @@ void drawRpsPage() {
 // =========================================================================
 // НАЧАЛО БЛОКА 17.2А ИЗ 25: ТАМАГОЧИ-КОТ (ЛОГИКА И ПАМЯТЬ NVS)
 // =========================================================================
-int catFood   = 80;   // Сытость (0..100%)
-int catMood   = 80;   // Настроение / игра (0..100%)
-int catEnergy = 85;   // Бодрость / сон (0..100%)
+int catFood   = 85;   // Сытость (0..100%)
+int catMood   = 85;   // Настроение / игра (0..100%)
+int catEnergy = 90;   // Бодрость / сон (0..100%)
 int catXp     = 0;    // Опыт дружбы (каждые 100 XP = +1 LVL)
 bool catSleeping = false;
 
@@ -4868,9 +4876,9 @@ unsigned long catMsgUntil = 0;
 
 void loadTamagotchiCat() {
   prefs.begin("kotbaton", true);
-  catFood   = prefs.getInt("t_food", 80);
-  catMood   = prefs.getInt("t_mood", 80);
-  catEnergy = prefs.getInt("t_ener", 85);
+  catFood   = prefs.getInt("t_food", 85);
+  catMood   = prefs.getInt("t_mood", 85);
+  catEnergy = prefs.getInt("t_ener", 90);
   catXp     = prefs.getInt("t_xp", 0);
   prefs.end();
 }
@@ -4910,11 +4918,11 @@ void feedTamagotchiCat() {
     playTapSound();
     return;
   }
-  catFood   = min(100, catFood + 25);
-  catMood   = min(100, catMood + 5);
+  catFood   = min(100, catFood + 30);
+  catMood   = min(100, catMood + 10);
   addCatXp(15);
   catFeedAnimUntil = millis() + 2400UL;
-  catStatusMsg = "+25% Вкусная рыбка!";
+  catStatusMsg = "+30% Вкусная рыбка!";
   catMsgUntil = millis() + 2400UL;
   playLevelUpMelody();
   saveTamagotchiCat();
@@ -4922,15 +4930,15 @@ void feedTamagotchiCat() {
 
 void playTamagotchiCat() {
   catSleeping = false;
-  if (catEnergy < 15) {
-    catStatusMsg = "Устал, хочу спать...";
+  if (catEnergy < 10) {
+    catStatusMsg = "Немного устал, давай спать...";
     catMsgUntil = millis() + 2000UL;
     playTapSound();
     return;
   }
-  catMood   = min(100, catMood + 25);
-  catEnergy = max(0, catEnergy - 6);
-  catFood   = max(0, catFood - 4);
+  catMood   = min(100, catMood + 30);
+  catEnergy = max(0, catEnergy - 3);
+  catFood   = max(0, catFood - 2);
   addCatXp(20);
   catPlayAnimUntil = millis() + 2600UL;
   catStatusMsg = "Ура! Игра с клубком!";
@@ -4942,12 +4950,12 @@ void playTamagotchiCat() {
 void toggleSleepTamagotchiCat() {
   catSleeping = !catSleeping;
   if (catSleeping) {
-    catEnergy = min(100, catEnergy + 20);
+    catEnergy = min(100, catEnergy + 35);
     addCatXp(15);
-    catStatusMsg = "Котик уснул: Zzz...";
+    catStatusMsg = "Котик сладко спит: Zzz...";
   } else {
-    catEnergy = min(100, catEnergy + 10);
-    catStatusMsg = "Котик бодр и весел!";
+    catEnergy = min(100, catEnergy + 15);
+    catStatusMsg = "Мяу! Я выспался!";
   }
   catMsgUntil = millis() + 2200UL;
   playHappySound();
@@ -4956,16 +4964,16 @@ void toggleSleepTamagotchiCat() {
 
 void updateTamagotchiCat() {
   unsigned long now = millis();
-  if (now - lastCatTick < 300000UL) return;
+  if (now - lastCatTick < 1800000UL) return; // Раз в 30 минут (в 6 раз медленнее)
   lastCatTick = now;
 
   if (catSleeping || isSilentNightTime()) {
-    catEnergy = min(100, catEnergy + 8);
-    catFood   = max(0, catFood - 1);
+    catEnergy = min(100, catEnergy + 10);
+    catFood   = max(15, catFood - 1);
   } else {
-    catFood   = max(0, catFood - 2);
-    catMood   = max(0, catMood - 2);
-    catEnergy = max(0, catEnergy - 2);
+    catFood   = max(0, catFood - 1);
+    catMood   = max(0, catMood - 1);
+    catEnergy = max(0, catEnergy - 1);
   }
   saveTamagotchiCat();
 }
@@ -4995,116 +5003,124 @@ void drawTamagotchiCatPage() {
   int xpProg = map(catXp % 100, 0, 100, 0, 152);
   display.fillRect(4, 19, xpProg, 2, C_GREEN);
 
-  bool isHungry = (catFood < 35);
-  bool isSad    = (catMood < 35);
-  bool isSleepy = (catSleeping || catEnergy < 25);
+  bool isHungry = (catFood < 30);
+  bool isSad    = (catMood < 30);
+  bool isSleepy = (catSleeping || catEnergy < 20);
 
-  uint16_t furPalette[6] = { C_ORANGE, C_EYE_GOLD, C_CYAN, 0xF8B2, C_GREEN, C_PURPLE };
-  uint16_t furCol = isSleepy ? C_BLUE : furPalette[(level - 1) % 6];
-  uint16_t earInner = C_PINK;
+  // Мягкая пастельно-тёплая шерстка
+  uint16_t furPalette[6] = { 0xFD88, 0xFEA0, 0x87FF, 0xFCD6, 0x87F0, 0xC4DF };
+  uint16_t furCol = isSleepy ? 0x64DF : furPalette[(level - 1) % 6];
+  uint16_t earInner = 0xFB56;
 
-  // Крупная мордочка кота (центр X=80, Y=66)
   int cx = 80, cy = 66;
-  int bobY = (!isSleepy) ? (int)(sinf(now / 420.0f) * 2.0f) : 0;
+  int bobY = (!isSleepy) ? (int)(sinf(now / 450.0f) * 2.0f) : 0;
   cy += bobY;
 
-  // Ушки с розовыми раковинами
+  // Аккуратные пушистые ушки с розовыми раковинами
   if (isSad || isSleepy) {
-    display.fillTriangle(18, cy - 17, 32, cy - 31, 57, cy - 22, furCol);
-    display.fillTriangle(24, cy - 19, 33, cy - 27, 50, cy - 21, earInner);
-    display.fillTriangle(142, cy - 17, 128, cy - 31, 103, cy - 22, furCol);
-    display.fillTriangle(136, cy - 19, 127, cy - 27, 110, cy - 21, earInner);
+    display.fillTriangle(26, cy - 12, 34, cy - 28, 56, cy - 18, furCol);
+    display.fillTriangle(31, cy - 14, 36, cy - 24, 50, cy - 18, earInner);
+    display.fillTriangle(134, cy - 12, 126, cy - 28, 104, cy - 18, furCol);
+    display.fillTriangle(129, cy - 14, 124, cy - 24, 110, cy - 18, earInner);
   } else {
-    display.fillTriangle(22, cy - 16, 34, cy - 41, 60, cy - 23, furCol);
-    display.fillTriangle(28, cy - 18, 35, cy - 35, 52, cy - 22, earInner);
-    display.fillTriangle(138, cy - 16, 126, cy - 41, 100, cy - 23, furCol);
-    display.fillTriangle(132, cy - 18, 125, cy - 35, 108, cy - 22, earInner);
+    display.fillTriangle(28, cy - 10, 38, cy - 36, 60, cy - 18, furCol);
+    display.fillTriangle(33, cy - 12, 40, cy - 30, 54, cy - 18, earInner);
+    display.fillTriangle(132, cy - 10, 122, cy - 36, 100, cy - 18, furCol);
+    display.fillTriangle(127, cy - 12, 120, cy - 30, 106, cy - 18, earInner);
   }
 
-  // Голова
-  display.fillRoundRect(23, cy - 24, 114, 60, 24, furCol);
-  display.drawRoundRect(23, cy - 24, 114, 60, 24, C_WHITE);
+  // Мягкая округлая голова котика
+  display.fillRoundRect(28, cy - 21, 104, 54, 26, furCol);
+  display.drawRoundRect(28, cy - 21, 104, 54, 26, C_WHITE);
 
-  // Светлые щёчки и румянец
-  display.fillCircle(69, cy + 15, 12, C_WHITE);
-  display.fillCircle(91, cy + 15, 12, C_WHITE);
-  display.fillEllipse(43, cy + 9, 10, 4, C_PINK);
-  display.fillEllipse(117, cy + 9, 10, 4, C_PINK);
+  // Мягкий розовый румянец на щёчках
+  display.fillEllipse(44, cy + 8, 8, 4, 0xF9B4);
+  display.fillEllipse(116, cy + 8, 8, 4, 0xF9B4);
 
-  // Усы
-  display.drawLine(7, cy + 3, 29, cy + 6, C_WHITE);
-  display.drawLine(7, cy + 12, 29, cy + 11, C_WHITE);
-  display.drawLine(153, cy + 3, 131, cy + 6, C_WHITE);
-  display.drawLine(153, cy + 12, 131, cy + 11, C_WHITE);
+  // Тонкие аккуратные усики
+  display.drawLine(14, cy + 3, 30, cy + 5, C_WHITE);
+  display.drawLine(14, cy + 10, 30, cy + 10, C_WHITE);
+  display.drawLine(146, cy + 3, 130, cy + 5, C_WHITE);
+  display.drawLine(146, cy + 10, 130, cy + 10, C_WHITE);
 
-  // Выразительные глаза кота с тёмным контуром, радужкой и бликами
-  int lx = 55, rx = 105, ey = cy - 6;
+  // Кавайные большие блестящие глаза
+  int lx = 57, rx = 103, ey = cy - 4;
   if (now < catFeedAnimUntil || now < catPlayAnimUntil) {
-    for (int t = -2; t <= 2; t++) {
-      display.drawLine(lx - 12, ey + 3 + t, lx, ey - 6 + t, C_BG);
-      display.drawLine(lx, ey - 6 + t, lx + 12, ey + 3 + t, C_BG);
-      display.drawLine(rx - 12, ey + 3 + t, rx, ey - 6 + t, C_BG);
-      display.drawLine(rx, ey - 6 + t, rx + 12, ey + 3 + t, C_BG);
+    // Счастливые дуги ^_^
+    for (int t = -1; t <= 1; t++) {
+      display.drawLine(lx - 10, ey + 3 + t, lx, ey - 5 + t, C_BG);
+      display.drawLine(lx, ey - 5 + t, lx + 10, ey + 3 + t, C_BG);
+      display.drawLine(rx - 10, ey + 3 + t, rx, ey - 5 + t, C_BG);
+      display.drawLine(rx, ey - 5 + t, rx + 10, ey + 3 + t, C_BG);
     }
   } else if (isSleepy) {
-    // Спящие дуги с ресничками
-    display.drawFastHLine(lx - 11, ey, 22, C_BG);
-    display.drawFastHLine(lx - 10, ey + 1, 20, C_BG);
-    display.drawFastHLine(rx - 11, ey, 22, C_BG);
-    display.drawFastHLine(rx - 10, ey + 1, 20, C_BG);
-    display.drawBitmap(132, cy - 32 - ((now / 350) % 6), bmp_zzz, 16, 16, C_CYAN);
+    // Сладкие спящие глазки с ресничками
+    display.drawFastHLine(lx - 9, ey, 18, C_BG);
+    display.drawFastHLine(lx - 8, ey + 1, 16, C_BG);
+    display.drawLine(lx - 9, ey, lx - 12, ey - 3, C_BG);
+    display.drawFastHLine(rx - 9, ey, 18, C_BG);
+    display.drawFastHLine(rx - 8, ey + 1, 16, C_BG);
+    display.drawLine(rx + 9, ey, rx + 12, ey - 3, C_BG);
+    display.drawBitmap(130, cy - 30 - ((now / 350) % 6), bmp_zzz, 16, 16, C_CYAN);
   } else if (isHungry || isSad) {
-    display.fillCircle(lx, ey, 13, C_BG);
-    display.fillCircle(rx, ey, 13, C_BG);
-    display.fillCircle(lx, ey, 11, C_WHITE);
-    display.fillCircle(rx, ey, 11, C_WHITE);
-    display.fillCircle(lx, ey + 2, 7, C_BLUE);
-    display.fillCircle(rx, ey + 2, 7, C_BLUE);
-    display.fillCircle(lx - 3, ey - 3, 3, C_WHITE);
-    display.fillCircle(rx - 3, ey - 3, 3, C_WHITE);
+    // Милый жалобный взгляд с большими зрачками и бликами
+    display.fillCircle(lx, ey, 11, C_BG);
+    display.fillCircle(rx, ey, 11, C_BG);
+    display.fillCircle(lx, ey + 1, 8, C_BLUE);
+    display.fillCircle(rx, ey + 1, 8, C_BLUE);
+    display.fillCircle(lx - 3, ey - 3, 4, C_WHITE);
+    display.fillCircle(rx - 3, ey - 3, 4, C_WHITE);
+    display.fillCircle(lx + 4, ey + 3, 2, C_CYAN);
+    display.fillCircle(rx + 4, ey + 3, 2, C_CYAN);
+    // Слегка опущенные бровки «домиком»
+    display.drawLine(lx - 9, ey - 13, lx + 4, ey - 15, C_BG);
+    display.drawLine(rx + 9, ey - 13, rx - 4, ey - 15, C_BG);
   } else {
     bool blink = ((now % 3800) < 130);
     if (blink) {
-      display.fillRoundRect(lx - 12, ey - 1, 24, 3, 1, C_BG);
-      display.fillRoundRect(rx - 12, ey - 1, 24, 3, 1, C_BG);
+      display.fillRoundRect(lx - 10, ey - 1, 20, 3, 1, C_BG);
+      display.fillRoundRect(rx - 10, ey - 1, 20, 3, 1, C_BG);
     } else {
-      int lookX = (int)(sinf(now / 900.0f) * 3.0f);
-      // Тёмный контур + белок + крупный зрачок + двойной блик
-      display.fillCircle(lx, ey, 13, C_BG);
-      display.fillCircle(rx, ey, 13, C_BG);
-      display.fillCircle(lx, ey, 11, C_WHITE);
-      display.fillCircle(rx, ey, 11, C_WHITE);
-      display.fillCircle(lx + lookX, ey, 7, C_BG);
-      display.fillCircle(rx + lookX, ey, 7, C_BG);
-      display.fillCircle(lx - 3 + lookX, ey - 3, 3, C_WHITE);
-      display.fillCircle(rx - 3 + lookX, ey - 3, 3, C_WHITE);
-      display.fillCircle(lx + 3 + lookX, ey + 3, 1, C_CYAN);
-      display.fillCircle(rx + 3 + lookX, ey + 3, 1, C_CYAN);
+      int lookX = (int)(sinf(now / 900.0f) * 2.5f);
+      display.fillCircle(lx, ey, 11, C_BG);
+      display.fillCircle(rx, ey, 11, C_BG);
+      display.fillCircle(lx + lookX, ey + 1, 7, 0x051F);
+      display.fillCircle(rx + lookX, ey + 1, 7, 0x051F);
+      display.fillCircle(lx - 3 + lookX, ey - 3, 4, C_WHITE);
+      display.fillCircle(rx - 3 + lookX, ey - 3, 4, C_WHITE);
+      display.fillCircle(lx + 4 + lookX, ey + 4, 2, C_WHITE);
+      display.fillCircle(rx + 4 + lookX, ey + 4, 2, C_WHITE);
     }
   }
 
-  // Носик и ротик + анимации рыбки / клубка
-  display.fillTriangle(74, cy + 6, 86, cy + 6, 80, cy + 11, C_RED);
+  // Маленький аккуратный розовый носик-сердечко
+  display.fillTriangle(76, cy + 7, 84, cy + 7, 80, cy + 11, 0xF8B2);
+
+  // Милый ротик котика (ω) и анимации рыбки / клубка
   if (now < catFeedAnimUntil) {
-    display.fillCircle(80, cy + 17, 6, C_RED);
-    display.fillCircle(80, cy + 19, 4, C_PINK);
-    int fx = 124 - ((now / 40) % 22);
-    display.fillEllipse(fx, cy + 15, 8, 4, C_CYAN);
-    display.fillTriangle(fx + 6, cy + 15, fx + 12, cy + 11, fx + 12, cy + 19, C_CYAN);
+    display.fillEllipse(80, cy + 16, 5, 4, 0xF8B2);
+    display.drawEllipse(80, cy + 16, 5, 4, C_BG);
+    int fx = 122 - ((now / 40) % 20);
+    display.fillEllipse(fx, cy + 14, 7, 3, C_CYAN);
+    display.fillTriangle(fx + 5, cy + 14, fx + 10, cy + 10, fx + 10, cy + 18, C_CYAN);
   } else if (now < catPlayAnimUntil) {
-    display.drawCircle(74, cy + 15, 5, C_BG);
-    display.drawCircle(86, cy + 15, 5, C_BG);
-    int by = cy + 15 - abs((int)(sinf(now / 150.0f) * 14.0f));
-    display.fillCircle(138, by, 7, C_PINK);
-    display.drawCircle(138, by, 7, C_YELLOW);
+    display.drawCircle(75, cy + 14, 4, C_BG);
+    display.drawCircle(85, cy + 14, 4, C_BG);
+    display.fillRect(70, cy + 9, 20, 5, furCol);
+    int by = cy + 14 - abs((int)(sinf(now / 150.0f) * 13.0f));
+    display.fillCircle(138, by, 6, C_PINK);
+    display.drawCircle(138, by, 6, C_YELLOW);
   } else if (isHungry || isSad) {
-    display.drawCircle(80, cy + 19, 5, C_BG);
+    display.drawLine(74, cy + 17, 80, cy + 14, C_BG);
+    display.drawLine(80, cy + 14, 86, cy + 17, C_BG);
   } else {
-    display.drawLine(80, cy + 11, 72, cy + 17, C_BG);
-    display.drawLine(80, cy + 11, 88, cy + 17, C_BG);
+    // Мягкая кошачья улыбка ω
+    display.drawCircle(75, cy + 13, 4, C_BG);
+    display.drawCircle(85, cy + 13, 4, C_BG);
+    display.fillRect(70, cy + 8, 20, 5, furCol);
   }
 
-  // Облачко-подсказка желания
+  // Облачко-подсказка желания (появляется только если показатель < 30%)
   if (now >= catFeedAnimUntil && now >= catPlayAnimUntil && !catSleeping) {
     if (isHungry) {
       display.fillRoundRect(124, 23, 30, 15, 4, C_DARK_CARD);
@@ -5138,7 +5154,7 @@ void drawTamagotchiCatPage() {
   u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
   u8g2_for_adafruit_gfx.setCursor(6, 124);
   if (now < catMsgUntil) u8g2_for_adafruit_gfx.print(catStatusMsg);
-  else if (isHungry)     u8g2_for_adafruit_gfx.print("Хочу кушать! (1 тап)");
+  else if (isHungry)     u8g2_for_adafruit_gfx.print("Хочу рыбку! (1 тап)");
   else if (isSad)        u8g2_for_adafruit_gfx.print("Поиграй со мной! (2т)");
   else if (isSleepy)     u8g2_for_adafruit_gfx.print("Хочу спать... (3 тапа)");
   else                   u8g2_for_adafruit_gfx.print("1:Еда  2:Игра  3:Сон");
@@ -11291,7 +11307,6 @@ void drawRadioScreensaver() {
   char timeStr[16] = "LIVE FM";
   if (tNow >= 1600000000) {
     struct tm t;
-    setenv("TZ", tzString.c_str(), 1); tzset();
     localtime_r(&tNow, &t);
     snprintf(timeStr, sizeof(timeStr), "%02d:%02d", t.tm_hour, t.tm_min);
   }
@@ -11331,6 +11346,7 @@ void drawRadioScreensaver() {
 // =========================================================================
 // КОНЕЦ БЛОКА 23.3 ИЗ 25
 // =========================================================================
+
 
 
 // =========================================================================
@@ -12213,6 +12229,7 @@ void handleTripleTapAction() {
 // =========================================================================
 
 /// =========================================================================
+/// =========================================================================
 // НАЧАЛО БЛОКА 25Б-1 ИЗ 25: СЕНСОРНАЯ КНОПКА И SETUP() [160x128]
 // =========================================================================
 int touchIdleLevel = LOW;
@@ -12416,7 +12433,7 @@ void setup() {
     MDNS.begin("kotbaton");
     setupWebServerRoutes();
     showWebAppAddressScreen();
-    delay(1800);
+    delay(5000);
     display.fillScreen(C_BG);
     drawUltraProEye(leftEye, true);
     drawUltraProEye(rightEye, false);
@@ -12550,7 +12567,6 @@ void loop() {
     }
   }
 
-  // Ночной режим яркости, ежечасный сигнал и проверка будильника
   static int lastNightState = -1;
   static unsigned long lastTimeCheck = 0;
   if (now - lastTimeCheck > 5000UL) {
@@ -12565,8 +12581,6 @@ void loop() {
     time_t nowSec = time(nullptr);
     if (nowSec >= 1600000000) {
       struct tm t;
-      setenv("TZ", tzString.isEmpty() ? "YEKT-5" : tzString.c_str(), 1);
-      tzset();
       localtime_r(&nowSec, &t);
       if (t.tm_min == 0 && t.tm_sec < 10 && lastChimeHour != t.tm_hour) {
         lastChimeHour = t.tm_hour;
@@ -12584,7 +12598,6 @@ void loop() {
     }
   }
 
-  // Последовательные фоновые HTTPS-запросы (не блокируют радио и не обрывают мелодии)
   if (!isRadioPlaying && !pendingRadioStart && !isSynthPlaying) {
     if (pendingWeatherUpdate) {
       isNetBusy = true;
