@@ -5,6 +5,13 @@
 // =========================================================================
 #define BOT_MODEL 1
 
+// =========================================================================
+// ВЫБОР МОДЕЛИ УСТРОЙСТВА (ПОМЕНЯЙТЕ ОДНУ ЦИФРУ ПЕРЕД ПРОШИВКОЙ):
+// 1 = KotoBot (Кот) | 2 = FroggyBot (Лягушонок) | 3 = AquaBot (Рыбка)
+// 4 = ChickyBot (Цыплёнок) | 5 = RoboBot (Мини-робот)
+// =========================================================================
+#define BOT_MODEL 1
+
 // РАСПИНОВКА (ESP32-C3 SuperMini):
 // OLED 0.96" 128x64 (SSD1306, 0x3C): SDA = GPIO 8, SCL = GPIO 9, VCC = 3.3V
 // Бузер (пассивный): (+) = GPIO 4, (-) = GND | Сенсор TTP223: SIG = GPIO 7
@@ -15,7 +22,6 @@
 #include <Preferences.h>
 #include <ESPmDNS.h>
 #include <HTTPClient.h>
-#include <WiFiClientSecure.h>
 #include <Wire.h>
 #include <Adafruit_GFX.h>
 #include <Adafruit_SSD1306.h>
@@ -69,7 +75,6 @@ struct FaceParams {
 Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, -1);
 U8G2_FOR_ADAFRUIT_GFX u8g2_for_adafruit_gfx;
 WebServer server(80);
-WiFiClientSecure globalSecureClient;
 
 void pushFrame() { display.display(); }
 
@@ -90,7 +95,9 @@ void showWebAppAddressScreen();
 void setupWebServerRoutes();
 int getNextUniqueSaver(int totalSavers);
 bool smartConnectWiFi(bool silentBackground);
+void initPageOnEnter(int page, unsigned long now);
 // === КОНЕЦ БЛОКА 1 ===
+
 // =========================================================================
 // БЛОК 2: БИТОВЫЕ ИКОНКИ В PROGMEM (ЭКОНОМИЯ RAM)
 // =========================================================================
@@ -158,14 +165,13 @@ const unsigned char bmp_crown[] PROGMEM = { 0x00,0x00,0x01,0x80,0x21,0x84,0x33,0
 // БЛОК 3: НЕБЛОКИРУЮЩИЙ БУЗЕР, ОТКЛИК ТАЧА, ГОЛОС СУЩЕСТВА И 8 МЕЛОДИЙ
 // =========================================================================
 bool soundMuted = false;
-const float TEMPO_MUL = 1.18f;
 
 struct SoundNote {
   uint16_t freq;
   uint16_t dur;
 };
 
-#define MAX_SOUND_QUEUE 96
+#define MAX_SOUND_QUEUE 128
 #ifndef PLAY_MEL
   #define COUNT(a) (sizeof(a) / sizeof((a)[0]))
   #define PLAY_MEL(n, d) do { static_assert(sizeof(n) == sizeof(d), "n/d size mismatch"); playMelodyArr(n, d, COUNT(n)); } while(0)
@@ -174,7 +180,7 @@ struct SoundNote {
 SoundNote soundQueue[MAX_SOUND_QUEUE];
 int sqHead = 0, sqTail = 0;
 unsigned long sqNoteEndTime = 0;
-bool sqIsPause = false;
+bool sqIsGap = false;
 uint16_t sqCurrentFreq = 0;
 bool sqIsLongMelody = false;
 
@@ -190,7 +196,7 @@ bool isSilentNightTime() {
 void clearSoundQueue() {
   sqHead = 0; sqTail = 0;
   sqNoteEndTime = 0;
-  sqIsPause = false;
+  sqIsGap = false;
   sqCurrentFreq = 0;
   sqIsLongMelody = false;
   ledcWriteTone(0, 0);
@@ -214,16 +220,19 @@ void updateSoundPlayer() {
   unsigned long now = millis();
   if (sqNoteEndTime != 0 && now < sqNoteEndTime) return;
 
-  // Разделительная пауза 18 мс после каждой звучащей ноты для чёткого стаккато
-  if (!sqIsPause && sqNoteEndTime != 0 && sqCurrentFreq > 0 && sqHead != sqTail) {
-    ledcWriteTone(0, 0);
-    sqCurrentFreq = 0;
-    sqIsPause = true;
-    sqNoteEndTime = now + 18;
-    return;
+  // Короткое разделение (12 мс) только если следующая нота имеет ТУ ЖЕ частоту (стаккато)
+  if (!sqIsGap && sqNoteEndTime != 0 && sqCurrentFreq > 0 && sqHead != sqTail) {
+    uint16_t nextF = soundQueue[sqHead].freq;
+    if (nextF == sqCurrentFreq) {
+      ledcWriteTone(0, 0);
+      sqCurrentFreq = 0;
+      sqIsGap = true;
+      sqNoteEndTime = now + 14;
+      return;
+    }
   }
 
-  sqIsPause = false;
+  sqIsGap = false;
   if (sqHead == sqTail) {
     sqNoteEndTime = 0;
     sqCurrentFreq = 0;
@@ -236,8 +245,7 @@ void updateSoundPlayer() {
   sqHead = (sqHead + 1) % MAX_SOUND_QUEUE;
   sqCurrentFreq = n.freq;
   ledcWriteTone(0, n.freq);
-  int playMs = (n.freq > 0 && n.dur > 32) ? (n.dur - 16) : n.dur;
-  sqNoteEndTime = now + playMs;
+  sqNoteEndTime = now + n.dur;
 }
 
 void playMelodyArr(const int* freqs, const int* durs, int count, int defaultDur = 120) {
@@ -245,9 +253,8 @@ void playMelodyArr(const int* freqs, const int* durs, int count, int defaultDur 
   if (soundMuted || networkBusyLock || isSilentNightTime()) return;
   sqIsLongMelody = (count >= 10);
   for (int i = 0; i < count; i++) {
-    int rawDur = durs ? durs[i] : defaultDur;
-    int scaledDur = (int)round(rawDur * TEMPO_MUL);
-    playNote(freqs[i], scaledDur);
+    int dur = durs ? durs[i] : defaultDur;
+    playNote(freqs[i], dur);
   }
 }
 
@@ -255,83 +262,148 @@ void playTapSound() {
   if (soundMuted || networkBusyLock || isSilentNightTime()) return;
   if (sqIsLongMelody) return;
   clearSoundQueue();
-  playNote(784, 34);
-  playNote(1175, 42);
+  playNote(880, 32);
+  playNote(1319, 40);
 }
 
 void playPurrSound() {
   if (soundMuted || networkBusyLock || isSilentNightTime()) return;
   clearSoundQueue();
   for (int k = 0; k < 2; k++) {
-    for (int i = 0; i < 6; i++) playNote((i % 2 == 0) ? 155 : 210, 32);
-    playNote(0, 45);
+    for (int i = 0; i < 6; i++) playNote((i % 2 == 0) ? 165 : 220, 30);
+    playNote(0, 40);
   }
 }
 
-void playHappySound()    { clearSoundQueue(); playNote(587, 65); playNote(784, 65); playNote(1047, 110); }
-void playLevelUpMelody() { const int n[] = { 1319, 1568, 2637, 2093, 2349, 3136 }; playMelodyArr(n, nullptr, 6, 85); }
-void playSecretMelody()  { const int n[] = { 1568, 1480, 1245, 880, 831, 1319, 1661, 2093 }; playMelodyArr(n, nullptr, 8, 95); }
-void playMusicMelody()   { const int n[] = { 523, 659, 784, 1047, 784, 1047 }; playMelodyArr(n, nullptr, 6, 90); }
-void playR2D2Sound()     { const int n[] = { 1800, 2400, 1400, 2900, 1600, 2200, 3100 }; playMelodyArr(n, nullptr, 7, 60); }
+void playHappySound()    { clearSoundQueue(); playNote(587, 70); playNote(784, 70); playNote(1047, 130); }
+void playLevelUpMelody() { const int n[] = { 1319, 1568, 2637, 2093, 2349, 3136 }; playMelodyArr(n, nullptr, 6, 90); }
+void playSecretMelody()  { const int n[] = { 1568, 1480, 1245, 880, 831, 1319, 1661, 2093 }; playMelodyArr(n, nullptr, 8, 100); }
+void playMusicMelody()   { const int n[] = { 523, 659, 784, 1047, 784, 1047 }; playMelodyArr(n, nullptr, 6, 95); }
+void playR2D2Sound()     { const int n[] = { 1800, 2400, 1400, 2900, 1600, 2200, 3100 }; playMelodyArr(n, nullptr, 7, 65); }
 
-// 1. Имперский марш (Star Wars)
+// 1. Имперский марш (точные ноты и ритм)
 void playImperialMarch() {
   const int n[] = {
     440, 440, 440, 349, 523, 440, 349, 523, 440, 0,
     659, 659, 659, 698, 523, 415, 349, 523, 440, 0,
     880, 440, 440, 880, 831, 784, 740, 698, 740, 0,
     466, 622, 587, 554, 523, 494, 523, 0,
-    349, 415, 349, 440, 523, 440, 523, 659
+    349, 415, 349, 415, 523, 440, 523, 659
   };
   const int d[] = {
-    280, 280, 280, 210, 95, 280, 210, 95, 440, 100,
-    280, 280, 280, 210, 95, 280, 210, 95, 440, 100,
-    280, 210, 95, 280, 210, 95, 95, 95, 210, 90,
-    145, 280, 210, 95, 95, 95, 230, 90,
-    145, 280, 210, 95, 280, 210, 95, 460
+    340, 340, 340, 250, 110, 340, 250, 110, 520, 120,
+    340, 340, 340, 250, 110, 340, 250, 110, 520, 120,
+    340, 250, 110, 340, 250, 110, 110, 110, 240, 100,
+    170, 340, 250, 110, 110, 110, 260, 100,
+    170, 340, 250, 110, 340, 250, 110, 540
   };
   PLAY_MEL(n, d);
 }
-// 2. Терминатор
+
+// 2. Терминатор (главная тема)
 void playTerminatorMelody() {
-  const int n[] = { 392, 440, 466, 440, 349, 262, 0, 392, 440, 466, 440, 349, 587, 0, 392, 440, 466, 440, 349, 262, 0, 466, 440, 349, 392 };
-  const int d[] = { 165, 165, 330, 165, 330, 520, 140, 165, 165, 330, 165, 330, 540, 140, 165, 165, 330, 165, 330, 440, 100, 165, 165, 250, 580 };
+  const int n[] = {
+    392, 440, 466, 440, 349, 262, 0,
+    392, 440, 466, 440, 349, 587, 0,
+    392, 440, 466, 440, 349, 262, 0,
+    466, 440, 349, 392
+  };
+  const int d[] = {
+    190, 190, 380, 190, 380, 600, 150,
+    190, 190, 380, 190, 380, 620, 150,
+    190, 190, 380, 190, 380, 500, 120,
+    190, 190, 280, 650
+  };
   PLAY_MEL(n, d);
 }
-// 3. Миссия невыполнима
+
+// 3. Миссия невыполнима (5/4 ритм)
 void playMissionImpossible() {
-  const int n[] = { 784, 0, 784, 0, 932, 1047, 784, 0, 784, 0, 698, 740, 784, 0, 784, 0, 932, 1047, 784, 0, 784, 0, 698, 740, 932, 784, 587, 0, 932, 784, 554, 0, 932, 784, 523, 466, 523 };
-  const int d[] = { 170, 45, 170, 45, 150, 150, 170, 45, 170, 45, 150, 150, 170, 45, 170, 45, 150, 150, 170, 45, 170, 45, 150, 150, 120, 120, 350, 65, 120, 120, 350, 65, 120, 120, 330, 130, 360 };
+  const int n[] = {
+    784, 0, 784, 0, 932, 1047, 784, 0, 784, 0, 698, 740,
+    784, 0, 784, 0, 932, 1047, 784, 0, 784, 0, 698, 740,
+    932, 784, 587, 0, 932, 784, 554, 0, 932, 784, 523, 466, 523
+  };
+  const int d[] = {
+    200, 50, 200, 50, 170, 170, 200, 50, 200, 50, 170, 170,
+    200, 50, 200, 50, 170, 170, 200, 50, 200, 50, 170, 170,
+    140, 140, 420, 70, 140, 140, 420, 70, 140, 140, 380, 150, 420
+  };
   PLAY_MEL(n, d);
 }
+
 // 4. Пираты Карибского моря
 void playPiratesMelody() {
-  const int n[] = { 440, 523, 587, 587, 587, 659, 698, 698, 698, 784, 659, 659, 587, 523, 523, 587, 0, 440, 523, 587, 587, 587, 659, 698, 698, 698, 784, 659, 659, 587, 523, 587 };
-  const int d[] = { 120, 120, 230, 230, 120, 120, 230, 230, 120, 120, 230, 230, 120, 120, 120, 310, 80, 120, 120, 230, 230, 120, 120, 230, 230, 120, 120, 230, 230, 120, 120, 380 };
+  const int n[] = {
+    440, 523, 587, 587, 587, 659, 698, 698, 698, 784, 659, 659, 587, 523, 523, 587, 0,
+    440, 523, 587, 587, 587, 659, 698, 698, 698, 784, 659, 659, 587, 523, 587
+  };
+  const int d[] = {
+    140, 140, 270, 270, 140, 140, 270, 270, 140, 140, 270, 270, 140, 140, 140, 360, 90,
+    140, 140, 270, 270, 140, 140, 270, 270, 140, 140, 270, 270, 140, 140, 440
+  };
   PLAY_MEL(n, d);
 }
+
 // 5. Охотники за привидениями
 void playGhostbustersMelody() {
-  const int n[] = { 494, 494, 622, 494, 554, 440, 0, 494, 494, 494, 494, 440, 554, 494, 0, 494, 494, 622, 494, 554, 440, 0, 494, 494, 494, 494, 440, 554, 494 };
-  const int d[] = { 125, 125, 225, 225, 225, 340, 140, 125, 125, 125, 125, 225, 225, 340, 140, 125, 125, 225, 225, 225, 340, 140, 125, 125, 125, 125, 225, 225, 440 };
+  const int n[] = {
+    494, 494, 622, 494, 554, 440, 0,
+    494, 494, 494, 494, 440, 554, 494, 0,
+    494, 494, 622, 494, 554, 440, 0,
+    494, 494, 494, 494, 440, 554, 494
+  };
+  const int d[] = {
+    145, 145, 260, 260, 260, 390, 150,
+    145, 145, 145, 145, 260, 260, 390, 150,
+    145, 145, 260, 260, 260, 390, 150,
+    145, 145, 145, 145, 260, 260, 500
+  };
   PLAY_MEL(n, d);
 }
+
 // 6. Розовая пантера
 void playPinkPantherMelody() {
-  const int n[] = { 311, 330, 0, 370, 392, 0, 311, 330, 0, 370, 392, 0, 523, 494, 0, 330, 392, 0, 494, 466, 0, 440, 392, 330, 294, 330 };
-  const int d[] = { 125, 295, 110, 125, 295, 110, 125, 145, 35, 125, 145, 35, 145, 295, 35, 125, 145, 35, 295, 520, 70, 115, 115, 115, 115, 480 };
+  const int n[] = {
+    311, 330, 0, 370, 392, 0, 311, 330, 0, 370, 392, 0,
+    523, 494, 0, 330, 392, 0, 494, 466, 0, 440, 392, 330, 294, 330
+  };
+  const int d[] = {
+    150, 340, 120, 150, 340, 120, 150, 170, 40, 150, 170, 40,
+    170, 340, 40, 150, 170, 40, 340, 580, 80, 135, 135, 135, 135, 540
+  };
   PLAY_MEL(n, d);
 }
+
 // 7. Полицейский из Беверли-Хиллз (Axel F)
 void playAxelFMelody() {
-  const int n[] = { 349, 415, 349, 349, 466, 349, 311, 349, 523, 349, 349, 554, 523, 415, 349, 523, 698, 349, 311, 311, 262, 392, 349 };
-  const int d[] = { 235, 185, 125, 120, 180, 135, 145, 235, 185, 125, 120, 180, 155, 155, 145, 145, 145, 120, 145, 120, 145, 155, 480 };
+  const int n[] = {
+    349, 415, 349, 349, 466, 349, 311, 349,
+    523, 349, 349, 554, 523, 415, 349, 523,
+    698, 349, 311, 311, 262, 392, 349
+  };
+  const int d[] = {
+    270, 210, 145, 140, 210, 155, 165, 270,
+    210, 145, 140, 210, 180, 180, 165, 165,
+    165, 140, 165, 140, 165, 180, 540
+  };
   PLAY_MEL(n, d);
 }
+
 // 8. Mortal Kombat
 void playMortalKombatMelody() {
-  const int n[] = { 440, 440, 523, 440, 587, 440, 659, 587, 523, 523, 659, 523, 784, 523, 659, 523, 392, 392, 494, 392, 523, 392, 587, 523, 349, 349, 440, 349, 523, 494, 440 };
-  const int d[] = { 120, 120, 120, 120, 120, 120, 155, 120, 120, 120, 120, 120, 120, 120, 155, 120, 120, 120, 120, 120, 120, 120, 155, 120, 120, 120, 120, 120, 135, 135, 460 };
+  const int n[] = {
+    440, 440, 523, 440, 587, 440, 659, 587,
+    523, 523, 659, 523, 784, 523, 659, 523,
+    392, 392, 494, 392, 523, 392, 587, 523,
+    349, 349, 440, 349, 523, 494, 440
+  };
+  const int d[] = {
+    140, 140, 140, 140, 140, 140, 180, 140,
+    140, 140, 140, 140, 140, 140, 180, 140,
+    140, 140, 140, 140, 140, 140, 180, 140,
+    140, 140, 140, 140, 160, 160, 520
+  };
   PLAY_MEL(n, d);
 }
 
@@ -360,6 +432,8 @@ void playRandomMelody() {
   else playMortalKombatMelody();
 }
 // === КОНЕЦ БЛОКА 3 ===
+
+
 
 // =========================================================================
 // БЛОК 4: 5 ХАРАКТЕРОВ (30 МОРДОЧЕК В ЕДИНОМ МЕШКЕ) И 13 ЭКРАНОВ (0..12)
@@ -677,35 +751,79 @@ bool hasRealInternetAccess() {
 
 
 // =========================================================================
-// БЛОК 6: ПОРТАЛ НАСТРОЙКИ WI-FI И ЭКРАН IP (128x64)
+// БЛОК 6А: ПОРТАЛ НАСТРОЙКИ WI-FI С ПОШАГОВОЙ ИНСТРУКЦИЕЙ (128x64)
 // =========================================================================
 #define TX_POWER_AP  WIFI_POWER_8_5dBm
 #define TX_POWER_STA WIFI_POWER_8_5dBm
 
 unsigned long configPortalStartTime = 0;
-const unsigned long CONFIG_PORTAL_TIMEOUT_MS = 90000UL;
+const unsigned long CONFIG_PORTAL_TIMEOUT_MS = 120000UL;
 
 void drawConfigPortalScreen(int secLeft) {
+  unsigned long now = millis();
+  int clientCount = WiFi.softAPgetStationNum();
+
   display.clearDisplay();
   display.fillRect(0, 0, 128, 12, C_WHITE);
   u8g2_for_adafruit_gfx.setFont(u8g2_font_6x12_t_cyrillic);
   u8g2_for_adafruit_gfx.setFontMode(1);
   u8g2_for_adafruit_gfx.setForegroundColor(C_BG);
-  u8g2_for_adafruit_gfx.setCursor(18, 10);
-  u8g2_for_adafruit_gfx.print("НАСТРОЙКА WI-FI");
+
+  if (clientCount > 0) {
+    u8g2_for_adafruit_gfx.setCursor(10, 10);
+    u8g2_for_adafruit_gfx.print("ТЕЛЕФОН ПОДКЛЮЧЕН!");
+
+    u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
+    u8g2_for_adafruit_gfx.setCursor(2, 24);
+    u8g2_for_adafruit_gfx.print("1. Откройте браузер");
+    u8g2_for_adafruit_gfx.setCursor(2, 36);
+    u8g2_for_adafruit_gfx.print("2. Введите: 192.168.4.1");
+    u8g2_for_adafruit_gfx.setCursor(2, 48);
+    u8g2_for_adafruit_gfx.print("3. Выберите свой Wi-Fi");
+
+    display.drawFastHLine(2, 51, 124, C_WHITE);
+    u8g2_for_adafruit_gfx.setCursor(14, 62);
+    u8g2_for_adafruit_gfx.print("Жду ввода пароля...");
+    pushFrame();
+    return;
+  }
+
+  unsigned long slidePeriod = 3500UL;
+  int step = ((now - configPortalStartTime) / slidePeriod) % 3;
+  int slideProgress = ((now - configPortalStartTime) % slidePeriod) * 124 / slidePeriod;
+
+  u8g2_for_adafruit_gfx.setCursor(14, 10);
+  if (step == 0)      u8g2_for_adafruit_gfx.print("НАСТРОЙКА: ШАГ 1/3");
+  else if (step == 1) u8g2_for_adafruit_gfx.print("НАСТРОЙКА: ШАГ 2/3");
+  else                u8g2_for_adafruit_gfx.print("НАСТРОЙКА: ШАГ 3/3");
 
   u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
-  u8g2_for_adafruit_gfx.setCursor(2, 23); u8g2_for_adafruit_gfx.print("WiFi: " BOT_AP_SSID);
-  u8g2_for_adafruit_gfx.setCursor(2, 34); u8g2_for_adafruit_gfx.print("Пароль: 12345678");
-  u8g2_for_adafruit_gfx.setCursor(2, 45); u8g2_for_adafruit_gfx.print("IP: 192.168.4.1");
-
-  display.drawFastHLine(2, 49, 124, C_WHITE);
-  u8g2_for_adafruit_gfx.setCursor(2, 61);
-  if (WiFi.softAPgetStationNum() > 0) {
-    u8g2_for_adafruit_gfx.print("Телефон подключен...");
+  if (step == 0) {
+    u8g2_for_adafruit_gfx.setCursor(2, 24);
+    u8g2_for_adafruit_gfx.print("Зайдите в Wi-Fi телефона");
+    u8g2_for_adafruit_gfx.setCursor(2, 36);
+    u8g2_for_adafruit_gfx.print("Сеть: " BOT_AP_SSID);
+    u8g2_for_adafruit_gfx.setCursor(2, 48);
+    u8g2_for_adafruit_gfx.print("Пароль: 12345678");
+  } else if (step == 1) {
+    u8g2_for_adafruit_gfx.setCursor(2, 24);
+    u8g2_for_adafruit_gfx.print("Откройте любой браузер");
+    u8g2_for_adafruit_gfx.setCursor(2, 36);
+    u8g2_for_adafruit_gfx.print("В адресной строке:");
+    u8g2_for_adafruit_gfx.setCursor(26, 48);
+    u8g2_for_adafruit_gfx.print("192.168.4.1");
   } else {
-    u8g2_for_adafruit_gfx.print("Офлайн: " + String(secLeft) + "с (Тап-сейчас)");
+    u8g2_for_adafruit_gfx.setCursor(2, 24);
+    u8g2_for_adafruit_gfx.print("На странице выберите");
+    u8g2_for_adafruit_gfx.setCursor(2, 36);
+    u8g2_for_adafruit_gfx.print("свой домашний Wi-Fi,");
+    u8g2_for_adafruit_gfx.setCursor(2, 48);
+    u8g2_for_adafruit_gfx.print("пароль и жмите Сохранить");
   }
+
+  display.drawFastHLine(2, 51, slideProgress, C_WHITE);
+  u8g2_for_adafruit_gfx.setCursor(2, 62);
+  u8g2_for_adafruit_gfx.print("Офлайн: " + String(secLeft) + "с (Тап-пропуск)");
   pushFrame();
 }
 
@@ -714,21 +832,33 @@ void handleConfigRoot() {
                   "<title>" BOT_NAME_STR " Wi-Fi Setup</title><style>body{font-family:sans-serif;max-width:420px;margin:20px auto;padding:20px;background:#0c1929;color:#e8f4fc;}"
                   "input,select{width:100%;padding:11px;margin:6px 0 12px;border:1px solid #2d4a6f;border-radius:8px;box-sizing:border-box;background:#1a2d47;color:#e8f4fc;font-size:15px;}"
                   "button{width:100%;padding:13px;background:#0284c7;color:#fff;border:none;border-radius:8px;font-size:16px;font-weight:bold;margin-top:8px;cursor:pointer;}"
-                  ".off{background:#475569;margin-top:14px;}</style></head><body>"
-                  "<h2>Настройка Wi-Fi " BOT_NAME_STR "</h2><form action='/save' method='POST'>"
-                  "<label>Выберите найденную сеть:</label><select name='ssid'>");
+                  ".off{background:#475569;margin-top:14px;}.tip{background:#162a45;padding:10px;border-radius:8px;font-size:13px;margin-bottom:14px;border-left:4px solid #38bdf8;}</style></head><body>"
+                  "<h2>Привет! Я " BOT_NAME_STR "</h2>"
+                  "<div class='tip'>Выберите вашу домашнюю сеть Wi-Fi, введите от неё пароль и нажмите синюю кнопку ниже.</div>"
+                  "<form action='/save' method='POST'>"
+                  "<label>1. Ваша сеть Wi-Fi:</label><select name='ssid'>");
   html += scannedNetworksHtml;
-  html += F("</select><label>Пароль от Wi-Fi:</label><input name='pass' type='password' placeholder='Введите пароль...'>"
-            "<label>Город (на англ. или рус.):</label><input name='city' value='");
+  html += F("</select><label>2. Пароль от вашего Wi-Fi:</label><input name='pass' type='text' placeholder='Введите пароль...'>"
+            "<label>3. Ваш город (для погоды):</label><input name='city' value='");
   html += htmlEscape(city);
-  html += F("'><label>Часовой пояс (POSIX):</label><input name='tz' value='");
-  html += htmlEscape(tzString);
-  html += F("'><button type='submit'>Сохранить и подключить</button></form>"
-            "<form action='/offline' method='POST'><button type='submit' class='off'>Работать автономно (без Wi-Fi)</button></form></body></html>");
+  html += F("'><label>4. Часовой пояс:</label><select name='tz'>"
+            "<option value='MSK-3'>Москва / СПб / Казань (UTC+3)</option>"
+            "<option value='SAMT-4'>Самара / Ижевск (UTC+4)</option>"
+            "<option value='YEKT-5' selected>Екатеринбург / Челябинск / Уфа (UTC+5)</option>"
+            "<option value='OMST-6'>Омск (UTC+6)</option>"
+            "<option value='NOVT-7'>Новосибирск / Красноярск (UTC+7)</option>"
+            "<option value='IRKT-8'>Иркутск (UTC+8)</option>"
+            "<option value='YAKT-9'>Якутск (UTC+9)</option>"
+            "<option value='VLAT-10'>Владивосток (UTC+10)</option>"
+            "</select><button type='submit'>Сохранить и подключить</button></form>"
+            "<form action='/offline' method='POST'><button type='submit' class='off'>Работать без интернета (Офлайн)</button></form></body></html>");
   server.sendHeader("Connection", "close");
   server.send(200, "text/html", html);
 }
-
+// === КОНЕЦ БЛОКА 6А ===
+// =========================================================================
+// БЛОК 6Б: ПОДКЛЮЧЕНИЕ WI-FI И ЭКРАН АДРЕСА ПУЛЬТА (128x64)
+// =========================================================================
 void handleConfigSave() {
   if (!server.hasArg("ssid") || server.arg("ssid").length() == 0) {
     server.send(400, "text/plain", "Выберите сеть из списка"); return;
@@ -737,7 +867,7 @@ void handleConfigSave() {
              server.arg("city").isEmpty() ? "Magnitogorsk" : server.arg("city"),
              server.arg("tz").isEmpty() ? "YEKT-5" : server.arg("tz"));
   server.sendHeader("Connection", "close");
-  server.send(200, "text/html; charset=utf-8", "<html><body style='background:#0c1929;color:#fff;padding:40px;font-family:sans-serif;'><h2>Сохранено! Перезагрузка...</h2></body></html>");
+  server.send(200, "text/html; charset=utf-8", "<html><body style='background:#0c1929;color:#fff;padding:40px;font-family:sans-serif;text-align:center;'><h2>Готово! Подключаюсь к Wi-Fi...</h2><p>Посмотрите на экранчик робота — там появится адрес пульта управления.</p></body></html>");
   delay(1200);
   ESP.restart();
 }
@@ -860,36 +990,44 @@ bool smartConnectWiFi(bool silentBackground) {
 void showWebAppAddressScreen() {
   if (isOfflineMode || WiFi.status() != WL_CONNECTED) return;
   String ipStr = WiFi.localIP().toString();
-  String proto = "http"; proto += "://";
+  String ssidStr = WiFi.SSID();
+  if (ssidStr.length() > 15) ssidStr = ssidStr.substring(0, 14) + ".";
 
   display.clearDisplay();
-  display.fillRect(0, 0, 128, 13, C_WHITE);
+  display.fillRect(0, 0, 128, 12, C_WHITE);
   u8g2_for_adafruit_gfx.setFont(u8g2_font_6x12_t_cyrillic);
   u8g2_for_adafruit_gfx.setFontMode(1);
   u8g2_for_adafruit_gfx.setForegroundColor(C_BG);
-  u8g2_for_adafruit_gfx.setCursor(18, 10);
-  u8g2_for_adafruit_gfx.print("ВЕБ-ПУЛЬТ ГОТОВ");
+  u8g2_for_adafruit_gfx.setCursor(10, 10);
+  u8g2_for_adafruit_gfx.print("ПУЛЬТ В БРАУЗЕРЕ:");
 
   u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
   int wIp = u8g2_for_adafruit_gfx.getUTF8Width(ipStr.c_str());
-  u8g2_for_adafruit_gfx.setCursor(max(2, (128 - wIp) / 2), 28);
+  u8g2_for_adafruit_gfx.setCursor(max(2, (128 - wIp) / 2), 25);
   u8g2_for_adafruit_gfx.print(ipStr);
 
-  u8g2_for_adafruit_gfx.setCursor(4, 43);
-  u8g2_for_adafruit_gfx.print(proto + BOT_HOST_STR ".local");
+  String localUrl = "http://" BOT_HOST_STR ".local";
+  int wLoc = u8g2_for_adafruit_gfx.getUTF8Width(localUrl.c_str());
+  u8g2_for_adafruit_gfx.setCursor(max(2, (128 - wLoc) / 2), 38);
+  u8g2_for_adafruit_gfx.print(localUrl);
 
-  u8g2_for_adafruit_gfx.setCursor(4, 58);
-  u8g2_for_adafruit_gfx.print("WiFi: " + WiFi.SSID().substring(0, 15));
+  display.drawFastHLine(2, 43, 124, C_WHITE);
+  u8g2_for_adafruit_gfx.setCursor(2, 54);
+  u8g2_for_adafruit_gfx.print("WiFi: " + ssidStr);
+
+  u8g2_for_adafruit_gfx.setCursor(2, 63);
+  u8g2_for_adafruit_gfx.print("Меню: зажать тач 0.8с");
 
   pushFrame();
   playHappySound();
-  delay(3500);
+  delay(5500);
 }
-// === КОНЕЦ БЛОКА 6 ===
+// === КОНЕЦ БЛОКА 6Б ===
+
 
 
 // =========================================================================
-// БЛОК 7: ПОГОДА И КУРСЫ ЦБ РФ (БЕЗ ARDUINO_JSON)
+// БЛОК 7: ПОГОДА И ОФИЦИАЛЬНЫЕ КУРСЫ ЦБ РФ (ЧИСТЫЙ HTTP БЕЗ УТЕЧЕК RAM)
 // =========================================================================
 float rateUsdRub = 0.0;
 float rateEurRub = 0.0;
@@ -921,33 +1059,55 @@ float extractJsonFloatFrom(const String& src, const String& key, int startPos = 
   return src.substring(start, end).toFloat();
 }
 
-String fastHttpsGet(const String& url, int timeoutMs = 4500) {
-  if (ESP.getMaxAllocHeap() < 24000) return "";
+// Лёгкий HTTP-запрос (тратит < 3 КБ RAM и не вызывает ребут на ESP32-C3)
+String fastHttpGet(const String& url, int timeoutMs = 4500) {
   networkBusyLock = true;
   clearSoundQueue();
-  delay(35);
+  yield();
 
-  globalSecureClient.stop();
-  globalSecureClient.setInsecure();
-  globalSecureClient.setTimeout(timeoutMs / 1000);
-  globalSecureClient.setHandshakeTimeout(5);
+  WiFiClient plainClient;
+  plainClient.setTimeout(timeoutMs / 1000);
 
   HTTPClient http;
   http.setReuse(false);
   http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
   http.setTimeout(timeoutMs);
+
   String payload = "";
-  if (http.begin(globalSecureClient, url)) {
-    http.addHeader("User-Agent", BOT_NAME_STR "ESP32/9.0");
-    http.addHeader("Accept", "application/json");
-    if (http.GET() == 200) payload = http.getString();
+  if (http.begin(plainClient, url)) {
+    http.addHeader("User-Agent", BOT_NAME_STR "ESP32/9.2");
+    http.addHeader("Connection", "close");
+    if (http.GET() == 200) {
+      payload = http.getString();
+    }
     http.end();
   }
-  globalSecureClient.stop();
-  delay(25);
+  plainClient.stop();
   networkBusyLock = false;
   yield();
   return payload;
+}
+
+float parseCbrXmlRate(const String& xml, const char* charCodeTag) {
+  int codePos = xml.indexOf(charCodeTag);
+  if (codePos < 0) return 0.0f;
+
+  int nomStart = xml.indexOf("<Nominal>", codePos);
+  int nomEnd   = xml.indexOf("</Nominal>", nomStart);
+  float nominal = 1.0f;
+  if (nomStart > 0 && nomEnd > nomStart) {
+    nominal = xml.substring(nomStart + 9, nomEnd).toFloat();
+    if (nominal <= 0.0f) nominal = 1.0f;
+  }
+
+  int valStart = xml.indexOf("<Value>", codePos);
+  int valEnd   = xml.indexOf("</Value>", valStart);
+  if (valStart < 0 || valEnd <= valStart) return 0.0f;
+
+  String valStr = xml.substring(valStart + 7, valEnd);
+  valStr.replace(',', '.');
+  float val = valStr.toFloat();
+  return (val > 0.0f) ? (val / nominal) : 0.0f;
 }
 
 const unsigned char* getBigIcon(String w) {
@@ -978,10 +1138,10 @@ void decodeWmoCode(int code, String &mainOut, String &descOut) {
 
 bool updateCityCoordinates() {
   if (cachedCoordsCity.equalsIgnoreCase(city) && (cityLat != 0.0 || cityLon != 0.0)) return true;
-  String dot = ".", proto = "https"; proto += "://";
+  String dot = ".", proto = "http"; proto += "://";
   String geoUrl = proto + "geocoding-api" + dot + "open-meteo" + dot + "com/v1/search?name=" +
                   urlEncode(city) + "&count=1&language=en&format=json";
-  String geoJson = fastHttpsGet(geoUrl, 4500);
+  String geoJson = fastHttpGet(geoUrl, 4500);
   if (geoJson.length() < 30) return false;
   float lat = extractJsonFloatFrom(geoJson, "\"latitude\"");
   float lon = extractJsonFloatFrom(geoJson, "\"longitude\"");
@@ -1003,12 +1163,12 @@ void getWeatherAndForecast() {
   if (isOfflineMode || WiFi.status() != WL_CONNECTED) return;
   updateCityCoordinates();
 
-  String dot = ".", proto = "https"; proto += "://";
+  String dot = ".", proto = "http"; proto += "://";
   String url = proto + "api" + dot + "open-meteo" + dot + "com/v1/forecast?latitude=" + String(cityLat, 2) +
                "&longitude=" + String(cityLon, 2) +
                "&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,pressure_msl,wind_speed_10m,wind_direction_10m" +
                "&daily=weather_code,temperature_2m_max&wind_speed_unit=ms&timezone=auto&forecast_days=3";
-  String payload = fastHttpsGet(url, 4500);
+  String payload = fastHttpGet(url, 4500);
   if (payload.length() >= 50) {
     int curIdx = payload.indexOf("\"current\":");
     if (curIdx > 0) {
@@ -1050,20 +1210,21 @@ void getWeatherAndForecast() {
 
 void fetchCurrencyRates() {
   if (isOfflineMode || WiFi.status() != WL_CONNECTED) return;
-  String dot = ".", proto = "https"; proto += "://";
-  String cbrPayload = fastHttpsGet(proto + "www" + dot + "cbr-xml-daily" + dot + "ru/latest" + dot + "js", 4500);
-  if (cbrPayload.length() > 20) {
-    float invUsd = extractJsonFloatFrom(cbrPayload, "\"USD\"");
-    float invEur = extractJsonFloatFrom(cbrPayload, "\"EUR\"");
-    float invCny = extractJsonFloatFrom(cbrPayload, "\"CNY\"");
-    if (invUsd > 0.0001) rateUsdRub = 1.0 / invUsd;
-    if (invEur > 0.0001) rateEurRub = 1.0 / invEur;
-    if (invCny > 0.0001) rateCnyRub = 1.0 / invCny;
+  String dot = ".", proto = "http"; proto += "://";
+  String cbrXml = fastHttpGet(proto + "www" + dot + "cbr" + dot + "ru/scripts/XML_daily" + dot + "asp", 5000);
+  if (cbrXml.length() > 100) {
+    float usd = parseCbrXmlRate(cbrXml, "<CharCode>USD</CharCode>");
+    float eur = parseCbrXmlRate(cbrXml, "<CharCode>EUR</CharCode>");
+    float cny = parseCbrXmlRate(cbrXml, "<CharCode>CNY</CharCode>");
+    if (usd > 0.01f) rateUsdRub = usd;
+    if (eur > 0.01f) rateEurRub = eur;
+    if (cny > 0.01f) rateCnyRub = cny;
   }
-  cbrPayload = "";
+  cbrXml = "";
   ratesLoadedOnce = true;
 }
 // === КОНЕЦ БЛОКА 7 ===
+
 
 // =========================================================================
 // БЛОК 8А: ТАМАГОЧИ — ЛОГИКА УХОДА (РИТМ 1 РАЗ В ДЕНЬ)
@@ -3648,51 +3809,48 @@ void setupWebServerRoutes() {
 }
 // === КОНЕЦ БЛОКА 18 ===
 // =========================================================================
-// БЛОК 19: ДЕЙСТВИЯ ТАЧ-КНОПКИ, ПАСХАЛКИ И SETUP()
+// БЛОК 19: ДЕЙСТВИЯ ТАЧ-КНОПКИ (ЛОГИКА КОТ-БАТОН), ПАСХАЛКИ И SETUP()
 // =========================================================================
 unsigned long superCatUntil = 0;
 unsigned long purrHeartsUntil = 0;
 int petStreakCount = 0;
 unsigned long lastPetTapTime = 0;
-bool diagScreenActive = false;
 
-void drawDiagnosticsOverlay() {
-  display.fillRect(2, 2, 124, 60, C_BG);
-  display.drawRoundRect(2, 2, 124, 60, 4, C_WHITE);
+int touchIdleLevel = LOW;
+bool showingWebAddress = false;
+unsigned long webAddressShownTime = 0;
 
-  u8g2_for_adafruit_gfx.setFont(u8g2_font_6x12_t_cyrillic);
-  u8g2_for_adafruit_gfx.setFontMode(1);
-  u8g2_for_adafruit_gfx.setForegroundColor(C_WHITE);
-  u8g2_for_adafruit_gfx.setCursor(14, 12);
-  u8g2_for_adafruit_gfx.print("РЕНТГЕН " BOT_NAME_STR);
-
-  float chipTemp = temperatureRead();
-  unsigned long upSec = millis() / 1000UL;
-  int rssi = (WiFi.status() == WL_CONNECTED) ? WiFi.RSSI() : 0;
-
-  u8g2_for_adafruit_gfx.setCursor(6, 24); u8g2_for_adafruit_gfx.print("CPU: " + String(chipTemp, 1) + "C  160МГц");
-  u8g2_for_adafruit_gfx.setCursor(6, 36); u8g2_for_adafruit_gfx.print("RAM: " + String(ESP.getFreeHeap() / 1024) + "КБ  Др:" + String(affectionLevel) + "%");
-  u8g2_for_adafruit_gfx.setCursor(6, 48); u8g2_for_adafruit_gfx.print("WiFi:" + (rssi != 0 ? (String(rssi) + "dBm") : "Офл") + " " + String(upSec / 60) + "м");
-  u8g2_for_adafruit_gfx.setCursor(18, 59); u8g2_for_adafruit_gfx.print("1 тап: закрыть");
+void initPageOnEnter(int page, unsigned long now) {
+  clockSubPage = 0;
+  weatherSubPage = 0;
+  sunSubPage = 0;
+  if (page == 0) {
+    currentMood = getNextCharacterMood();
+    lastRandomMood = now;
+  } else if (page == 1) {
+    setNextEmotion(0, false, 900UL);
+  } else if (page == 8) {
+    rpsSpinning = false;
+  } else if (page == 9) {
+    diceD6Spin = false;
+  } else if (page == 10) {
+    coinSpin = false;
+  } else if (page == 11) {
+    initDayCard();
+  }
 }
 
 void wakeFromScreensaver(unsigned long now) {
   autoScreensaverActive = false;
   currentPage = 0;
-  clockSubPage = 0;
-  weatherSubPage = 0;
-  sunSubPage = 0;
+  initPageOnEnter(0, now);
   lastUserInteraction = now;
-
-  resetAllMoodsBag();
-  currentMood = getNextCharacterMood();
-  lastRandomMood = now;
   playHappySound();
 }
 
 void handleSingleTapAction() {
-  if (diagScreenActive) {
-    diagScreenActive = false;
+  if (showingWebAddress) {
+    showingWebAddress = false;
     playTapSound();
     return;
   }
@@ -3713,7 +3871,7 @@ void handleSingleTapAction() {
       playTapSound();
     }
   } else if (currentPage == 1) {
-    // 1 тап на живом существе -> Выражение Любви и нежности
+    // 1 тап на живом существе -> Любовь и нежность
     setNextEmotion(11, true, 1200UL);
     if (millis() - lastPetTapTime < 4500UL) petStreakCount++;
     else petStreakCount = 1;
@@ -3727,7 +3885,7 @@ void handleSingleTapAction() {
   else if (currentPage == 3)    { weatherSubPage = (weatherSubPage + 1) % 3; playTapSound(); }
   else if (currentPage == 5)    { sunSubPage = (sunSubPage + 1) % 2; playTapSound(); }
   else if (currentPage == 6)    feedTamagotchiCat();
-  else if (currentPage == 7)    { pendingRatesUpdate = true; }
+  else if (currentPage == 7)    { pendingRatesUpdate = true; playTapSound(); }
   else if (currentPage == 8)    { startRpsGame(); currentPage = 8; }
   else if (currentPage == 9)    { rollDiceD6(); currentPage = 9; }
   else if (currentPage == 10)   { flipCoin(); currentPage = 10; }
@@ -3738,10 +3896,11 @@ void handleSingleTapAction() {
 
 void handleDoubleTapAction() {
   if (currentPage == 1) {
-    // 2 тапа на живом существе -> Выражение Интереса и вопроса (?)
+    // 2 тапа на живом существе -> Интерес и вопрос (?)
     setNextEmotion(12, true, 1200UL);
   } else if (currentPage == 3) {
     pendingWeatherUpdate = true;
+    playTapSound();
   } else if (currentPage == 6) {
     playTamagotchiCat();
   } else {
@@ -3752,12 +3911,13 @@ void handleDoubleTapAction() {
 
 void handleTripleTapAction() {
   if (currentPage == 1) {
-    // 3 тапа на живом существе -> Выражение Обиды (надутые щёки)
+    // 3 тапа на живом существе -> Обида (надутые щёки)
     setNextEmotion(21, true, 1200UL);
   } else if (currentPage == 6) {
     toggleSleepTamagotchiCat();
   } else {
     currentPage = (currentPage - 1 + TOTAL_PAGES) % TOTAL_PAGES;
+    initPageOnEnter(currentPage, millis());
     playTapSound();
   }
 }
@@ -3767,44 +3927,76 @@ void processTouchSensor() {
 
   unsigned long now = millis();
   static bool idleLevelKnown = false;
-  static int idleLevel = LOW;
   static unsigned long lastDebounceTime = 0;
   static bool prevStableState = false;
   static bool isSuperLongHandled = false;
-  static unsigned long longReleaseCooldown = 0;
-  static int pageBeforeLongPress = 0;
 
   int rawRead = digitalRead(TOUCH_PIN);
-  if (!idleLevelKnown) { idleLevel = rawRead; idleLevelKnown = true; }
+  if (!idleLevelKnown) { touchIdleLevel = rawRead; idleLevelKnown = true; }
 
-  bool rawPressed = (rawRead != idleLevel);
+  bool rawPressed = (rawRead != touchIdleLevel);
   if (rawPressed != lastPinState) {
     lastDebounceTime = now;
     lastPinState = rawPressed;
   }
-  if ((now - lastDebounceTime) < 70) return;
+  if ((now - lastDebounceTime) < 45) return;
 
   bool pinState = rawPressed;
+
   if (pinState && !prevStableState) {
     pressStartTime = now;
     isLongPressHandled = false;
     isSuperLongHandled = false;
-    pageBeforeLongPress = currentPage;
+    if (!sqIsLongMelody && !isSilentNightTime()) {
+      playNote(1150, 22);
+    }
   }
 
+  // Удержание 4.0 сек -> показать IP-адрес веб-пульта
   if (pinState && !isSuperLongHandled && (now - pressStartTime >= 4000UL)) {
     isSuperLongHandled = true;
-    currentPage = pageBeforeLongPress;
-    diagScreenActive = true;
-    autoScreensaverActive = false;
-    lastUserInteraction = now;
-    playR2D2Sound();
-  }
-
-  if (pinState && !isLongPressHandled && (now - pressStartTime >= LONG_PRESS_TIME)) {
     isLongPressHandled = true;
     tapCounter = 0;
     lastUserInteraction = now;
+    autoScreensaverActive = false;
+    if (!isOfflineMode && WiFi.status() == WL_CONNECTED) {
+      showingWebAddress = true;
+      webAddressShownTime = now;
+      showWebAppAddressScreen();
+    } else {
+      playTapSound();
+    }
+  }
+
+  // Срабатывание удержания (0.8 сек) СТРОГО при отпускании пальца (как в Кот-Батон)
+  if (!pinState && prevStableState) {
+    unsigned long holdDuration = now - pressStartTime;
+
+    if (!isSuperLongHandled && holdDuration >= LONG_PRESS_TIME) {
+      tapCounter = 0;
+      lastUserInteraction = now;
+
+      if (showingWebAddress) {
+        showingWebAddress = false;
+        playTapSound();
+      } else if (autoScreensaverActive) {
+        wakeFromScreensaver(now);
+      } else {
+        currentPage = (currentPage + 1) % TOTAL_PAGES;
+        initPageOnEnter(currentPage, now);
+        if (currentPage == 1) playKawaiiVoiceGroup(targetFace.voiceGrp);
+        else playTapSound();
+      }
+    } else if (!isSuperLongHandled && holdDuration >= 45UL) {
+      tapCounter++;
+      lastTapTime = now;
+      lastUserInteraction = now;
+    }
+  }
+
+  if (tapCounter > 0 && !pinState && (now - lastTapTime > DOUBLE_TAP_DELAY)) {
+    int count = tapCounter;
+    tapCounter = 0;
 
     if (autoScreensaverActive) {
       wakeFromScreensaver(now);
@@ -3812,46 +4004,17 @@ void processTouchSensor() {
       return;
     }
 
-    currentPage = (currentPage + 1) % TOTAL_PAGES;
-
-    if (currentPage == 1)      setNextEmotion(0, false, 900UL);
-    else if (currentPage == 2) clockSubPage = 0;
-    else if (currentPage == 3) weatherSubPage = 0;
-    else if (currentPage == 5) sunSubPage = 0;
-    else if (currentPage == 8) rpsSpinning = false;
-    else if (currentPage == 9) diceD6Spin = false;
-    else if (currentPage == 10) coinSpin = false;
-    else if (currentPage == 11) initDayCard();
-
-    playTapSound();
-    lastUserInteraction = millis();
-  }
-
-  if (!pinState && prevStableState) {
-    if (isLongPressHandled || isSuperLongHandled) {
-      longReleaseCooldown = now + 150UL;
-      tapCounter = 0;
-    } else if (now >= longReleaseCooldown && (now - pressStartTime >= 70)) {
-      if (autoScreensaverActive) {
-        wakeFromScreensaver(now);
-      } else {
-        tapCounter++;
-        lastTapTime = now;
-        lastUserInteraction = now;
-      }
-    }
-  }
-
-  if (tapCounter > 0 && !pinState && (now - lastTapTime > DOUBLE_TAP_DELAY)) {
-    int count = tapCounter;
-    tapCounter = 0;
     if (count >= 5 && currentPage == 0) {
       superCatUntil = millis() + 10000UL;
       currentMood = MOOD_STAR_EYES;
       playImperialMarch();
-    } else if (count == 1) handleSingleTapAction();
-    else if (count == 2) handleDoubleTapAction();
-    else handleTripleTapAction();
+    } else if (count == 1) {
+      handleSingleTapAction();
+    } else if (count == 2) {
+      handleDoubleTapAction();
+    } else {
+      handleTripleTapAction();
+    }
     lastUserInteraction = millis();
   }
   prevStableState = pinState;
@@ -3863,6 +4026,7 @@ void setup() {
 
   pinMode(TOUCH_PIN, INPUT);
   delay(50);
+  touchIdleLevel = digitalRead(TOUCH_PIN);
 
   ledcSetup(0, 2000, 8);
   ledcAttachPin(BUZZER_PIN, 0);
@@ -3906,6 +4070,7 @@ void setup() {
 }
 // === КОНЕЦ БЛОКА 19 ===
 
+
 // =========================================================================
 // БЛОК 20: ГЛАВНЫЙ ЦИКЛ LOOP() (КОНЕЦ ЕДИНОЙ ПРОШИВКИ ДЛЯ 5 МОДЕЛЕЙ)
 // =========================================================================
@@ -3948,29 +4113,22 @@ void loop() {
     server.handleClient();
   }
   if (inConfigMode) {
-    static int lastSecShown = -1;
+    static unsigned long lastPortalDraw = 0;
     static int lastClientCount = -1;
-    static bool cfgTouchInit = false;
-    static int cfgTouchIdle = LOW;
     static unsigned long cfgTouchSince = 0;
-
-    if (!cfgTouchInit) {
-      cfgTouchIdle = digitalRead(TOUCH_PIN);
-      cfgTouchInit = true;
-    }
 
     unsigned long elapsed = millis() - configPortalStartTime;
     int clients = WiFi.softAPgetStationNum();
     int secLeft = (elapsed < CONFIG_PORTAL_TIMEOUT_MS) ? ((CONFIG_PORTAL_TIMEOUT_MS - elapsed) / 1000) : 0;
 
-    if (secLeft != lastSecShown || clients != lastClientCount) {
-      lastSecShown = secLeft;
+    if (now - lastPortalDraw >= 150UL || clients != lastClientCount) {
+      lastPortalDraw = now;
       lastClientCount = clients;
       drawConfigPortalScreen(secLeft);
     }
 
     bool cfgTouched = false;
-    if (digitalRead(TOUCH_PIN) != cfgTouchIdle) {
+    if (digitalRead(TOUCH_PIN) != touchIdleLevel) {
       if (cfgTouchSince == 0) cfgTouchSince = millis();
       else if (millis() - cfgTouchSince >= 80UL) cfgTouched = true;
     } else {
@@ -3978,7 +4136,6 @@ void loop() {
     }
 
     if ((clients == 0 && elapsed >= CONFIG_PORTAL_TIMEOUT_MS) || cfgTouched) {
-      cfgTouchInit = false;
       cfgTouchSince = 0;
       inConfigMode = false;
       isOfflineMode = true;
@@ -3996,6 +4153,15 @@ void loop() {
   processTouchSensor();
   updateTamagotchiCat();
   updateSoundPlayer();
+
+  if (showingWebAddress) {
+    if (millis() - webAddressShownTime > 4500UL) {
+      showingWebAddress = false;
+    } else {
+      delay(15);
+      return;
+    }
+  }
 
   // Автоматическое приглушение экрана ночью (21:30 - 06:30)
   static int lastNightState = -1;
@@ -4099,10 +4265,6 @@ void loop() {
     drawMiniHeartAt(14, 26 - floatY, 3, C_WHITE);
     drawMiniHeartAt(114, 22 - floatY, 3, C_WHITE);
     drawMiniHeartAt(64, 14 - (floatY / 2), 2, C_WHITE);
-  }
-
-  if (diagScreenActive) {
-    drawDiagnosticsOverlay();
   }
 
   pushFrame();
