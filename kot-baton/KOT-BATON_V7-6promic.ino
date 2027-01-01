@@ -160,7 +160,7 @@ void registerKawaiiTouch();
 
 // Интернет-Радио (Экран 2 — 20 волн)
 volatile bool isRadioPlaying = false;
-int currentRadioIndex = 0;
+int currentRadioIndex = 3;  // [v6] Ретро FM как станция по умолчанию
 int radioVolume = 19;
 String radioStreamTitle = "";
 
@@ -173,7 +173,7 @@ uint8_t micSpectrum[12] = {0};
 #define TOTAL_RADIO_STATIONS 20
 const char* const radioStationNames[TOTAL_RADIO_STATIONS] PROGMEM = {
   "Европа Плюс", "Русское Радио", "Наше Радио", "Ретро FM",
-  "Радио Классик", "Радио Рекорд", "DFM Dance", "Радио Jazz",
+  "Relax FM", "Радио Рекорд", "DFM Dance", "Радио Jazz",
   "Детское FM", "Радио Маяк", "Вести FM", "Радио Ваня",
   "Хит FM", "Радио 7", "Монте-Карло", "MAXIMUM",
   "Новое Радио", "Европа Топ 40", "Радио России", "Культура FM"
@@ -325,7 +325,37 @@ TaskHandle_t radioAudioTaskHandle = nullptr;
 portMUX_TYPE radioMux = portMUX_INITIALIZER_UNLOCKED;
 SemaphoreHandle_t radioTitleMutex = nullptr;
 
+// =========================================================================
+// [v6] ЖУРНАЛ СОБЫТИЙ /log: кольцевой буфер последних 64 сообщений в RAM.
+// Смотреть: http://kotbaton.local/log или http://<IP>/log — "чёрный ящик".
+// =========================================================================
+#include <stdarg.h>
+
+#define LOG_MAX 64
+char     logBuf[LOG_MAX][64];              // RAM: пустая строка = пустая ячейка
+uint16_t logStamp[LOG_MAX];                // секунда от старта устройства
+uint8_t  logHead = 0;
+portMUX_TYPE logMux = portMUX_INITIALIZER_UNLOCKED;
+
+const char* OTA_WEB_USER = "admin";        // [v6] логин для /update — поменяй на свой
+const char* OTA_WEB_PASS = "kotbaton";     // [v6] ПАРОЛЬ для /update — поменяй на свой!
+
+void logMsg(const char* fmt, ...) {
+  char tmp[64];
+  va_list args;
+  va_start(args, fmt);
+  vsnprintf(tmp, sizeof(tmp), fmt, args);
+  va_end(args);
+  portENTER_CRITICAL(&logMux);
+  strlcpy(logBuf[logHead], tmp, sizeof(logBuf[0]));
+  logStamp[logHead] = (uint16_t)((millis() / 1000UL) & 0xFFFF);
+  logHead = (logHead + 1) % LOG_MAX;
+  portEXIT_CRITICAL(&logMux);
+  Serial.println(tmp);
+}
+
 void setSafeStreamTitle(const String& title) {
+  logMsg("TITLE: %s", title.c_str());  // [v6]
   if (radioTitleMutex == nullptr) return;
   if (xSemaphoreTake(radioTitleMutex, pdMS_TO_TICKS(100)) == pdTRUE) {
     radioStreamTitle = title;
@@ -354,15 +384,19 @@ void queueSynthTone(uint16_t freq1, uint16_t freq2, uint16_t durMs, uint8_t wave
   portEXIT_CRITICAL(&radioMux);
 }
 
+// [v2] Флаг перенесён сюда: сброс DMA теперь выполняет ТОЛЬКО аудио-таск.
+// Раньше i2s_zero_dma_buffer() вызывался из loop() в 12 местах параллельно
+// с i2s_write() аудио-таска — источник спонтанных Guru Meditation.
+volatile bool pendingI2sZero = false;
+int radioFailCount = 0;  // [v6] счётчик неудачных подключений станции
+
 void clearSoundQueue() {
   portENTER_CRITICAL(&radioMux);
   synthHead = 0;
   synthTail = 0;
   portEXIT_CRITICAL(&radioMux);
   isSynthPlaying = false;
-  if (!isRadioPlaying && synthModeActive) {
-    i2s_zero_dma_buffer(I2S_NUM_0);
-  }
+  pendingI2sZero = true;  // [v2] ноль DMA сделает аудио-таск в безопасный момент
 }
 
 void installBaseI2STx(uint32_t rate) {
@@ -478,9 +512,11 @@ void audio_info(const char *info) {
     setSafeStreamTitle("Обрыв, реконнект...");
     isRadioPlaying = false;
     radioReconnectAtMs = millis() + 3000UL;
+    logMsg("AUDIO: %s", info);  // [v6]
   } else if (strstr(info, "BitRate")) {
     radioReconnectAtMs = 0;
     setSafeStreamTitle("В эфире (поток ОК)");
+    logMsg("Эфир ОК: %s", info);  // [v6]
   }
 }
 
@@ -498,8 +534,8 @@ String getRadioStationUrl(int idx) {
     case 0:  return h + "ep128" + d + "hostingradio" + d + "ru:8030/ep128";
     case 1:  return h + "rusradio" + d + "hostingradio" + d + "ru/rusradio128" + d + "mp3";
     case 2:  return h + "nashe1" + d + "hostingradio" + d + "ru/nashe-128" + d + "mp3";
-    case 3:  return h + "retro" + d + "hostingradio" + d + "ru:8014/retro128" + d + "mp3";
-    case 4:  return h + "jfm1" + d + "hostingradio" + d + "ru:14536/gcstream" + d + "mp3";
+    case 3:  return h + "retroserver" + d + "streamr" + d + "ru:8043/retro128";  // [v4] старый адрес retro.hostingradio.ru:8014 умер, ЕМГ переехал на streamr
+    case 4:  return h + "pub0101" + d + "101" + d + "ru/stream/air/aac/64/200";  // [v6] Relax FM (101.ru), AAC 64 — ночное лёгкое радио
     case 5:  return h + "radiorecord" + d + "hostingradio" + d + "ru/rr_main96" + d + "aacp";
     case 6:  return h + "dfm" + d + "hostingradio" + d + "ru/dfm128" + d + "mp3";
     case 7:  return h + "nashe1" + d + "hostingradio" + d + "ru/jazz-128" + d + "mp3";
@@ -524,18 +560,38 @@ void radioAudioTask(void* param) {
     if (pendingRadioStop) {
       pendingRadioStop = false;
       pendingRadioStart = false;
-      radioReconnectAtMs = 0;
       isRadioPlaying = false;
       if (audioPtr != nullptr) {
         audioPtr->stopSong();
       }
+      // [v2] Обнуляем ПОСЛЕ stopSong(): при штатной остановке библиотека шлёт
+      // в audio_info строку "Closing..." — если обнулить раньше, обработчик
+      // воспринимает её как обрыв и ставит radioReconnectAtMs заново.
+      radioReconnectAtMs = 0;
       i2s_zero_dma_buffer(I2S_NUM_0);
       setSafeStreamTitle("Эфир на паузе");
     }
+    if (pendingI2sZero) {  // [v2] сброс DMA выполняется только здесь, из аудио-таска
+      pendingI2sZero = false;
+      if (!isRadioPlaying && synthModeActive) i2s_zero_dma_buffer(I2S_NUM_0);
+    }
+    static int fadeApplied = 0, fadeTarget = 0;  // [v6] текущая и целевая громкость
+    static unsigned long lastVolStep = 0;
     if (pendingRadioVol >= 0) {
       int v = pendingRadioVol;
       pendingRadioVol = -1;
-      if (audioPtr != nullptr) audioPtr->setVolume(constrain(v, 0, 21));
+      fadeTarget = constrain(v, 0, 21);  // [v6] громкость меняется плавно
+      if (audioPtr != nullptr && !isRadioPlaying) {  // радио не играет — ставим сразу
+        fadeApplied = fadeTarget;
+        audioPtr->setVolume(fadeApplied);
+      }
+    }
+    // [v6] Фейд громкости: шаг 1 за 300 мс (весь диапазон ~6 секунд)
+    if (isRadioPlaying && audioPtr != nullptr && fadeApplied != fadeTarget &&
+        millis() - lastVolStep >= 300) {
+      lastVolStep = millis();
+      fadeApplied += (fadeTarget > fadeApplied) ? 1 : -1;
+      audioPtr->setVolume(fadeApplied);
     }
 
     if (pendingRadioStart) {
@@ -546,6 +602,7 @@ void radioAudioTask(void* param) {
 
       if (isOfflineMode || WiFi.status() != WL_CONNECTED) {
         setSafeStreamTitle("Нет Wi-Fi для радио");
+        radioReconnectAtMs = millis() + 60000UL;  // [v6] повторим через минуту
       } else {
         if (synthModeActive) {
           i2s_stop(I2S_NUM_0);
@@ -569,9 +626,21 @@ void radioAudioTask(void* param) {
           setSafeStreamTitle("Подключение к эфиру...");
           if (audioPtr->connecttohost(url.c_str())) {
             isRadioPlaying = true;
+            audioPtr->setVolume(0);   // [v6] фейд-ин: старт без резкого звука
+            fadeApplied = 0;
+            fadeTarget = constrain(radioVolume, 0, 21);
+            logMsg("Радио: поток пошёл");  // [v6]
           } else {
             isRadioPlaying = false;
-            setSafeStreamTitle("Станция недоступна");
+            radioFailCount++;  // [v6]
+            if (radioFailCount <= 3) {
+              setSafeStreamTitle("Станция недоступна, повтор...");
+              radioReconnectAtMs = millis() + 120000UL;  // [v6] автоповтор через 2 мин
+              logMsg("Радио: не подключился (попытка %d)", radioFailCount);  // [v6]
+            } else {
+              setSafeStreamTitle("Станция недоступна");
+              logMsg("Радио: сдался после 3 попыток");  // [v6]
+            }
           }
         }
       }
@@ -615,6 +684,108 @@ void initI2SNoteDriver() {
     xTaskCreatePinnedToCore(radioAudioTask, "RadioI2S", 12288, nullptr, 1, &radioAudioTaskHandle, 1);
   }
 }
+
+// =========================================================================
+// [v2] ЖУРНАЛ КРАХОВ: живёт в RTC-памяти, переживает panic/watchdog/soft-резет.
+// Пропадает только при полном снятии питания. Смотреть: /diag в веб-пульте.
+// =========================================================================
+#include <esp_system.h>
+#include <esp_heap_caps.h>
+
+#define CJ_MAGIC   0xC0DE1234UL
+#define CJ_MAX     8
+
+struct CJEntry {
+  uint32_t stamp;              // millis() в момент события
+  char     tag[20];
+};
+
+RTC_NOINIT_ATTR uint32_t cjMagic;
+RTC_NOINIT_ATTR uint32_t cjBoots;        // ребутов подряд без снятия питания
+RTC_NOINIT_ATTR uint32_t cjResetCause;   // причина текущего ребута
+RTC_NOINIT_ATTR uint32_t cjUptime;       // сек непрерывной работы сеанса
+RTC_NOINIT_ATTR uint32_t cjMinHeap;      // минимум кучи за сеанс
+RTC_NOINIT_ATTR uint32_t cjMaxAlloc;     // минимум непрерывного блока за сеанс
+RTC_NOINIT_ATTR CJEntry  cjLog[CJ_MAX];
+RTC_NOINIT_ATTR uint8_t  cjHead;
+
+struct LastRun {                         // сводка о прошлом сеансе
+  uint32_t cause, uptime, minHeap, maxAlloc;
+  char     lastTag[20];
+};
+LastRun lastRun;
+
+const char* resetReasonName(uint32_t r) {
+  switch (r) {
+    case ESP_RST_POWERON:   return "POWERON (подали питание)";
+    case ESP_RST_SW:        return "SW (софт: OTA / restart)";
+    case ESP_RST_PANIC:     return "PANIC (исключение!)";
+    case ESP_RST_INT_WDT:   return "INT_WDT (interrupt watchdog!)";
+    case ESP_RST_TASK_WDT:  return "TASK_WDT (task watchdog!)";
+    case ESP_RST_WDT:       return "WDT (другой watchdog)";
+    case ESP_RST_BROWNOUT:  return "BROWNOUT (просадка питания!)";
+    case ESP_RST_DEEPSLEEP: return "DEEPSLEEP";
+    default:                return "UNKNOWN";
+  }
+}
+
+void cjNote(const char* tag) {           // метка события, ~2 микросекунды
+  if (cjMagic != CJ_MAGIC) return;
+  CJEntry& e = cjLog[cjHead];
+  e.stamp = millis();
+  strlcpy(e.tag, tag, sizeof(e.tag));
+  cjHead = (cjHead + 1) % CJ_MAX;
+}
+
+void cjBoot() {                          // ПЕРВАЯ строка setup()
+  uint32_t rr = (uint32_t)esp_reset_reason();
+  if (cjMagic == CJ_MAGIC) {             // питание не пропадало — данные честные
+    cjBoots++;
+    lastRun.cause    = cjResetCause;
+    lastRun.uptime   = cjUptime;
+    lastRun.minHeap  = cjMinHeap;
+    lastRun.maxAlloc = cjMaxAlloc;
+    strlcpy(lastRun.lastTag, cjLog[(cjHead + CJ_MAX - 1) % CJ_MAX].tag, sizeof(lastRun.lastTag));
+  } else {                               // питание срывалось целиком (или холодный старт)
+    cjBoots = 0;
+    cjHead  = 0;
+    memset(cjLog, 0, sizeof(cjLog));
+    strlcpy(lastRun.lastTag, "-", sizeof(lastRun.lastTag));
+  }
+  lastRun.cause    = rr;
+  lastRun.uptime   = 0;
+  lastRun.minHeap  = 0;
+  lastRun.maxAlloc = 0;
+  cjMagic      = CJ_MAGIC;
+  cjResetCause = rr;
+  cjMinHeap    = ESP.getFreeHeap();
+  cjMaxAlloc   = ESP.getMaxAllocHeap();
+  cjUptime     = 0;
+  logMsg("BOOT: %s", resetReasonName(rr));  // [v6]
+}
+
+void cjTick() {                          // вызывать из loop(): обновляет статистику
+  static uint32_t last = 0;
+  if (millis() - last < 5000) return;
+  last = millis();
+  if (cjMagic != CJ_MAGIC) return;
+  uint32_t h = ESP.getFreeHeap();
+  if (h < cjMinHeap) cjMinHeap = h;
+  uint32_t a = ESP.getMaxAllocHeap();
+  if (a < cjMaxAlloc) cjMaxAlloc = a;
+  cjUptime = millis() / 1000;
+}
+
+void onOOM(size_t sz, uint32_t caps, const char* func) {  // [v3] сигнатура под esp_alloc_failed_hook_t
+  (void)caps;
+  char buf[24];
+  snprintf(buf, sizeof(buf), "OOM %u %s", (unsigned)sz, func ? func : "?");
+  cjNote(buf);                 // в колбэке память выделять НЕЛЬЗЯ — только пишем
+  logMsg("%s", buf);  // [v6]
+}
+// =========================================================================
+// [v2] КОНЕЦ ЖУРНАЛА КРАХОВ
+// =========================================================================
 // =========================================================================
 // КОНЕЦ БЛОКА 3А ИЗ 25
 // =========================================================================
@@ -754,8 +925,21 @@ bool isSilentNightTime() {
 void playNote(int freq, int dur) { if (freq > 0 && dur > 0) queueSynthTone(freq, freq, dur, 0); }
 void updateSoundPlayer() {}
 void setRadioVolume(int vol) { radioVolume = constrain(vol, 0, 21); pendingRadioVol = radioVolume; }
-void startWebRadio(int idx) { if (idx >= 0 && idx < TOTAL_RADIO_STATIONS) currentRadioIndex = idx; setSafeStreamTitle("Подключение..."); pendingRadioStop = false; pendingRadioStart = true; }
-void stopWebRadio() { pendingRadioStart = false; pendingRadioStop = true; }
+void startWebRadio(int idx) {
+  cjNote("RADIO_START");  // [v2]
+  radioFailCount = 0;  // [v6] новая попытка — сбрасываем счётчик неудач
+  if (idx >= 0 && idx < TOTAL_RADIO_STATIONS) currentRadioIndex = idx;
+  logMsg("Радио: старт %s", radioStationNames[currentRadioIndex]);  // [v6]
+  setSafeStreamTitle("Подключение...");
+  pendingRadioStop = false;
+  pendingRadioStart = true;
+}
+void stopWebRadio() {
+  cjNote("RADIO_STOP");  // [v2]
+  logMsg("Радио: пауза");  // [v6]
+  pendingRadioStart = false;
+  pendingRadioStop = true;
+}
 void nextRadioStation() { currentRadioIndex = (currentRadioIndex + 1) % TOTAL_RADIO_STATIONS; startWebRadio(currentRadioIndex); }
 void prevRadioStation() { currentRadioIndex = (currentRadioIndex - 1 + TOTAL_RADIO_STATIONS) % TOTAL_RADIO_STATIONS; startWebRadio(currentRadioIndex); }
 
@@ -764,6 +948,7 @@ void playHappySound() { queueSynthTone(660, 880, 130, 1); queueSynthTone(0, 0, 3
 
 void playHourlyMelody() {
   if (isSilentNightTime()) return;
+  cjNote("HMELODY");  // [v2]
   clearSoundQueue();
   int pick = random(0, 8);
   switch (pick) {
@@ -1179,7 +1364,7 @@ void loadPreferences() {
   birthMonth             = prefs.getInt("b_month", 0);
   birthDay               = prefs.getInt("b_day", 0);
   radioVolume            = prefs.getInt("radVol", 14);
-  currentRadioIndex      = prefs.getInt("radIdx", 0);
+  currentRadioIndex      = prefs.getInt("radIdx", 3);  // [v6] по умолчанию Ретро FM
   alarmEnabled           = prefs.getBool("alarm_en", false);
   alarmHour              = constrain(prefs.getInt("alarm_h", 7), 0, 23);
   alarmMinute            = constrain(prefs.getInt("alarm_m", 30), 0, 59);
@@ -3579,7 +3764,7 @@ bool smartConnectWiFi(bool silentBackground) {
     WiFi.begin(wifiSsid.c_str(), wifiPass.c_str());
     unsigned long st = millis();
     while (WiFi.status() != WL_CONNECTED && millis() - st < 8500) delay(200);
-    if (WiFi.status() == WL_CONNECTED) return true;
+    if (WiFi.status() == WL_CONNECTED) { logMsg("Wi-Fi: подключён (%s)", wifiSsid.c_str()); return true; }  // [v6]
     WiFi.disconnect(true);
     delay(150);
   }
@@ -3741,8 +3926,11 @@ float extractJsonFloat(const String& src, const String& key) {
 }
 
 String fastHttpsGet(const String& url, int timeoutMs = 8000) {
-  if (ESP.getMaxAllocHeap() < 20000) return "";
+  // [v2] Порог поднят с 20000: рукопожатию TLS по умолчанию нужно ~45 КБ
+  // непрерывной кучи — при 20 КБ mbedTLS падал и валил всю прошивку.
+  if (ESP.getMaxAllocHeap() < 30000) return "";
   clearSoundQueue();
+  cjNote("TLS_GET");  // [v2]
 
   WiFiClientSecure client;
   client.setInsecure();
@@ -3753,11 +3941,14 @@ String fastHttpsGet(const String& url, int timeoutMs = 8000) {
   http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
   http.setTimeout(timeoutMs);
   String payload = "";
+  payload.reserve(4096);  // [v2] меньше реаллокаций — меньше фрагментации кучи
   if (http.begin(client, url)) {
     http.addHeader("User-Agent", "KotBatonESP32/7.6Pro");
     http.addHeader("Accept", "application/json");
     http.addHeader("Connection", "close");
-    if (http.GET() == 200) payload = http.getString();
+    int httpCode = http.GET();
+    if (httpCode == 200) payload = http.getString();
+    else logMsg("HTTP %d: %s", httpCode, url.c_str());  // [v6]
     http.end();
   }
   client.stop();
@@ -3847,6 +4038,7 @@ void fetchAirAndGeomag() {
 
 void getWeatherAndForecast() {
   if (isOfflineMode || WiFi.status() != WL_CONNECTED) return;
+  cjNote("WEATHER");  // [v2]
   updateCityCoordinates();
 
   String dot = ".", proto = "https"; proto += "://";
@@ -3935,9 +4127,10 @@ bool refreshGigaChatToken(int timeoutMs) {
   int safeT = constrain(timeoutMs, 10000, 15000);
   if (gigaAccessToken.length() > 20 && millis() < gigaTokenExpires) return true;
   if (aiApiKey.isEmpty()) { lastAiError = "Пустой ключ GigaChat"; return false; }
-  if (ESP.getMaxAllocHeap() < 24000) { lastAiError = "Мало RAM (" + String(ESP.getMaxAllocHeap()) + ")"; return false; }
+  if (ESP.getMaxAllocHeap() < 30000) { lastAiError = "Мало RAM (" + String(ESP.getMaxAllocHeap()) + ")"; return false; }  // [v2] порог 24000 -> 30000
 
   clearSoundQueue();
+  cjNote("AI_TOKEN");  // [v2]
   WiFiClientSecure client;
   client.setInsecure();
   client.setTimeout(safeT / 1000);
@@ -3993,7 +4186,7 @@ String askAiAssistant(String prompt, int timeoutMs, bool bypassCooldown = false,
   if (isOfflineMode) { lastAiError = "Автономный режим (без Wi-Fi)"; return ""; }
   if (WiFi.status() != WL_CONNECTED) { lastAiError = "Нет Wi-Fi"; return ""; }
   if (aiApiKey.isEmpty()) { lastAiError = "API-ключ не задан"; return ""; }
-  if (ESP.getMaxAllocHeap() < 24000) {
+  if (ESP.getMaxAllocHeap() < 30000) {  // [v2] порог 24000 -> 30000
     lastAiError = "Мало RAM (" + String(ESP.getMaxAllocHeap()) + " Б)";
     return "";
   }
@@ -4001,6 +4194,7 @@ String askAiAssistant(String prompt, int timeoutMs, bool bypassCooldown = false,
   lastAiCallTime = now;
 
   clearSoundQueue();
+  cjNote("AI_CALL");  // [v2]
   int safeTimeout = constrain(timeoutMs, 10000, 15000);
   String dot = ".";
   String apiHost = "", apiPath = "", apiModel = "";
@@ -11980,6 +12174,9 @@ void setupWebServerRoutes() {
   server.on("/scanwifi", HTTP_GET, handleScanWifi);
   server.on("/savewifi", HTTP_GET, handleSaveWifi);
   server.on("/update", HTTP_POST, []() {
+    if (!server.authenticate(OTA_WEB_USER, OTA_WEB_PASS)) {  // [v6] защита OTA паролем
+      return server.requestAuthentication();
+    }
     server.sendHeader("Connection", "close");
     server.send(Update.hasError() ? 500 : 200, "text/plain", Update.hasError() ? "FAIL" : "OK");
     delay(600);
@@ -11994,6 +12191,39 @@ void setupWebServerRoutes() {
     } else if (upload.status == UPLOAD_FILE_END) {
       Update.end(true);
     }
+  });
+  // [v2] Диагностика крахов: http://kotbaton.local/diag или http://<IP>/diag
+  server.on("/diag", HTTP_GET, []() {
+    String s = "=== КОТ-БАТОН: ДИАГНОСТИКА ===\n";
+    s += "Heap сейчас:     " + String((unsigned int)ESP.getFreeHeap()) + " Б\n";
+    s += "MaxAlloc сейчас: " + String((unsigned int)ESP.getMaxAllocHeap()) + " Б\n";
+    s += "Причина ребута:  " + String(resetReasonName(cjResetCause)) + "\n";
+    s += "Ребутов подряд:  " + String((unsigned int)cjBoots) + "\n";
+    s += "--- Прошлый сеанс ---\n";
+    s += "Проработал: " + String((unsigned int)lastRun.uptime) + " c";
+    s += ", минимум heap: " + String((unsigned int)lastRun.minHeap);
+    s += ", maxAlloc: " + String((unsigned int)lastRun.maxAlloc);
+    s += ", метка: " + String(lastRun.lastTag) + "\n";
+    s += "--- Журнал последних событий ---\n";
+    for (uint8_t i = 0; i < CJ_MAX; i++) {
+      CJEntry& e = cjLog[(cjHead + i) % CJ_MAX];
+      if (e.stamp) s += String(e.stamp / 1000) + " c: " + e.tag + "\n";
+    }
+    server.send(200, "text/plain; charset=utf-8", s);
+  });
+  // [v6] Журнал событий: http://kotbaton.local/log или http://<IP>/log
+  server.on("/log", HTTP_GET, []() {
+    String s = "=== КОТ-БАТОН: ЖУРНАЛ СОБЫТИЙ ===\n";
+    uint32_t nowSec = millis() / 1000UL;
+    for (uint8_t i = 0; i < LOG_MAX; i++) {
+      uint8_t li = (logHead + i) % LOG_MAX;
+      if (logStamp[li] == 0 && logBuf[li][0] == 0) continue;
+      char line[84];
+      snprintf(line, sizeof(line), "[%6u c] %s\n", (unsigned)logStamp[li], logBuf[li]);
+      s += line;
+    }
+    s += "Сейчас: " + String((unsigned int)nowSec) + " c\n";
+    server.send(200, "text/plain; charset=utf-8", s);
   });
   server.begin();
 }
@@ -12378,15 +12608,20 @@ void handleTouchButton() {
 }
 
 void setup() {
+  cjBoot();  // [v2] ПЕРВОЕ действие: фиксируем причину ребута
+  heap_caps_register_failed_alloc_callback(onOOM);  // [v2] хук нехватки памяти
+  cjNote("BOOT");
   Serial.begin(115200);
   randomSeed(esp_random());
 
   loadPreferences();
   loadTamagotchiCat();
+  cjNote("NVS_OK");  // [v2]
 
   // Выделяем буфер I2S Audio в самом начале, пока память не фрагментирована
   initI2SNoteDriver();
   initI2SMicDriver();
+  cjNote("I2S_INIT");  // [v2]
 
   pinMode(TOUCH_PIN, INPUT);
   delay(20);
@@ -12426,6 +12661,7 @@ void setup() {
   playHappySound();
 
   if (smartConnectWiFi(false)) {
+    cjNote("WIFI_OK");  // [v2]
     WiFi.hostname("kotbaton");
     configTime(0, 0, "ntp1.vniiftri.ru", "ntp.msk-ix.ru", "ru.pool.ntp.org");
     setenv("TZ", tzString.isEmpty() ? "YEKT-5" : tzString.c_str(), 1);
@@ -12454,6 +12690,7 @@ void setup() {
   lastActivity = millis();
   lastUserInteraction = millis();
   lastAutoScreenTime = millis();
+  cjNote("READY");  // [v2]
 }
 // =========================================================================
 // КОНЕЦ БЛОКА 25Б-1 ИЗ 25
@@ -12507,7 +12744,7 @@ void drawAlarmRingingPage() {
 
 void loop() {
   unsigned long now = millis();
-
+  cjTick();  // [v2] статистика кучи/аптайма для журнала
   static unsigned long lastWifiRetry = 0;
   if (!inConfigMode && isOfflineMode && !wifiSsid.isEmpty() && (now - lastWifiRetry > 600000UL)) {
     lastWifiRetry = now;
@@ -12589,6 +12826,8 @@ void loop() {
       if (alarmEnabled && !isAlarmRinging && t.tm_hour == alarmHour && t.tm_min == alarmMinute && lastTriggeredAlarmDay != t.tm_yday) {
         lastTriggeredAlarmDay = t.tm_yday;
         isAlarmRinging = true;
+        logMsg("Будильник: звонит");  // [v6]
+        cjNote("ALARM_ON");  // [v2]
         alarmRingStartMs = now;
         isAsleep = false;
         setScreenBrightness(true);
